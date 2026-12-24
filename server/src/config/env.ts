@@ -38,7 +38,32 @@ interface EnvConfig {
   };
   RATE_LIMIT_WINDOW_MS: string
   RATE_LIMIT_MAX_REQUESTS: string
+  // Platform commission percent (default 10). Order PAID hole
+  // seller earning theke ei percent kata hoy.
+  PLATFORM_COMMISSION_PERCENT: number;
+  // Optional: thakle cache Redis-e, na thakle in-memory.
+  REDIS_URL?: string;
+  CACHE_TTL_SECONDS: number;
+  MEDIA_MAX_FILE_SIZE_MB: number;
+  MEDIA_MAX_FILES: number;
 }
+
+const parsePositiveInt = (value: string | undefined, fallback: number) => {
+  const parsed = parseInt(value ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+};
+
+const parseCommissionPercent = (value: string | undefined) => {
+  if (!value) return 10;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+    throw new AppError(
+      status.INTERNAL_SERVER_ERROR,
+      "PLATFORM_COMMISSION_PERCENT must be a number between 0 and 100.",
+    );
+  }
+  return parsed;
+};
 
 const loadEnvVars = (): EnvConfig => {
   const requiredEnvVars = [
@@ -64,10 +89,6 @@ const loadEnvVars = (): EnvConfig => {
     "EMAIL_SENDER_SMTP_HOST",
     "EMAIL_SENDER_SMTP_PORT",
     "EMAIL_SENDER_SMTP_FROM",
-    "CLOUDINARY_CLOUD_NAME",
-    "CLOUDINARY_API_KEY",
-    "CLOUDINARY_API_SECRET",
-    "CLOUDINARY_UPLOAD_PRESET",
     "RATE_LIMIT_WINDOW_MS",
     "RATE_LIMIT_MAX_REQUESTS"
   ];
@@ -109,13 +130,23 @@ const loadEnvVars = (): EnvConfig => {
       SMTP_FROM: process.env.EMAIL_SENDER_SMTP_FROM as string,
     },
     CLOUDINARY: {
-      CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME as string,
-      CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY as string,
-      CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET as string,
-      CLOUDINARY_UPLOAD_PRESET: process.env.CLOUDINARY_UPLOAD_PRESET as string,
+      CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME ?? "",
+      CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY ?? "",
+      CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET ?? "",
+      CLOUDINARY_UPLOAD_PRESET: process.env.CLOUDINARY_UPLOAD_PRESET ?? "",
     },
     RATE_LIMIT_WINDOW_MS: process.env.RATE_LIMIT_WINDOW_MS as string,
-    RATE_LIMIT_MAX_REQUESTS: process.env.RATE_LIMIT_MAX_REQUESTS as string
+    RATE_LIMIT_MAX_REQUESTS: process.env.RATE_LIMIT_MAX_REQUESTS as string,
+    PLATFORM_COMMISSION_PERCENT: parseCommissionPercent(
+      process.env.PLATFORM_COMMISSION_PERCENT,
+    ),
+    REDIS_URL: process.env.REDIS_URL || undefined,
+    CACHE_TTL_SECONDS: parsePositiveInt(process.env.CACHE_TTL_SECONDS, 60),
+    MEDIA_MAX_FILE_SIZE_MB: parsePositiveInt(
+      process.env.MEDIA_MAX_FILE_SIZE_MB,
+      5,
+    ),
+    MEDIA_MAX_FILES: parsePositiveInt(process.env.MEDIA_MAX_FILES, 10),
   };
 };
 

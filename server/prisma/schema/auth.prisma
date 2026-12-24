@@ -27,7 +27,12 @@ model User {
     reports   Report[]
     payments  Payment[]
     cartItems CartItem[]
+    orders    Order[]
+    soldItems OrderItem[]     @relation("OrderItemSeller")
+    earnings  SellerEarning[] @relation("SellerEarningSeller")
 
+    @@index([role, status])
+    @@index([createdAt])
     @@map("user")
 }
 

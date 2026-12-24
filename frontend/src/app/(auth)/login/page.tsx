@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 
+import { Suspense } from 'react'
 import LoginForm from '@/components/modules/auth/LoginForm/LoginForm'
-import React from 'react'
 
 export default function page() {
     return (
         <div>
-            <LoginForm key={1} />
+            <Suspense fallback={null}>
+                <LoginForm />
+            </Suspense>
         </div>
     )
 }

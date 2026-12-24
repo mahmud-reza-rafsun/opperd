@@ -3,7 +3,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { LayoutDashboard, User as UserIcon, LogOut, Loader2, Settings } from 'lucide-react';
+import { User as UserIcon, LogOut, Loader2, Settings } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';

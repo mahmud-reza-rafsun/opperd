@@ -1,16 +1,30 @@
 import { prisma } from "../../database/prisma";
 import { ICreateCategory } from "../../interface/category.interface";
+import {
+    bumpCacheVersion,
+    cacheGet,
+    cacheSet,
+    getCacheVersion,
+} from "../../config/cache";
+
+const CATEGORY_CACHE_NAMESPACE = "categories";
 
 
 const createCategory = async (payload: ICreateCategory) => {
-    const { name, slug, image } = payload;
+    const { name, slug, image, parentId } = payload;
     const data = await prisma.category.create({
-        data: { name, slug, image } as any,
+        data: { name, slug, image, parentId: parentId ?? null },
     });
+    await bumpCacheVersion(CATEGORY_CACHE_NAMESPACE);
     return data;
 };
 
 const getAllCategories = async () => {
+    const version = await getCacheVersion(CATEGORY_CACHE_NAMESPACE);
+    const cacheKey = `categories:v${version}:tree`;
+    const cached = await cacheGet<unknown[]>(cacheKey);
+    if (cached) return cached;
+
     const data = await prisma.category.findMany({
         where: { parentId: null, isActive: true },
         include: {
@@ -23,6 +37,7 @@ const getAllCategories = async () => {
         },
         orderBy: { name: "asc" },
     });
+    await cacheSet(cacheKey, data);
     return data;
 };
 
@@ -48,12 +63,16 @@ const getCategoryBySlug = async (slug: string) => {
     return data;
 };
 
-const updateCategory = async (id: string, payload: ICreateCategory) => {
-    const { name, slug, image } = payload;
+const updateCategory = async (
+    id: string,
+    payload: Partial<ICreateCategory> & { isActive?: boolean },
+) => {
+    const { name, slug, image, parentId, isActive } = payload;
     const data = await prisma.category.update({
         where: { id },
-        data: { name, slug, image },
+        data: { name, slug, image, parentId, isActive },
     });
+    await bumpCacheVersion(CATEGORY_CACHE_NAMESPACE);
     return data;
 };
 
@@ -62,6 +81,7 @@ const deleteCategory = async (id: string) => {
         where: { id },
         data: { isActive: false },
     });
+    await bumpCacheVersion(CATEGORY_CACHE_NAMESPACE);
     return data;
 };
 

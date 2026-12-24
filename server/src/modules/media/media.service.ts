@@ -1,12 +1,109 @@
+import status from "http-status";
 import { envVars } from "../../config/env";
-import { cloudinaryUpload, deleteFileFromCloudinary } from "../../config/media";
+import {
+  assertCloudinaryConfigured,
+  buildOptimizedUrl,
+  cloudinaryUpload,
+  deleteFileFromCloudinary,
+  uploadFileToCloudinary,
+} from "../../config/media";
+import { AppError } from "../../shared/errors/appError";
 import {
   MediaSignInput,
   MediaUploadDeleteInput,
   MediaUploadPresignInput,
 } from "../../types/media.type";
 
+const ALLOWED_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+];
+
+export interface UploadedImage {
+  url: string;
+  optimizedUrl: string;
+  thumbnailUrl: string;
+  publicId: string;
+  width?: number;
+  height?: number;
+  format?: string;
+  bytes?: number;
+}
+
+// Multiple image upload -> Cloudinary. Product post-er jonno
+// folder default "opperd/products".
+const uploadImages = async (
+  files: Express.Multer.File[],
+  folder = "opperd/products",
+): Promise<{ urls: string[]; images: UploadedImage[] }> => {
+  assertCloudinaryConfigured();
+
+  if (!files || files.length === 0) {
+    throw new AppError(
+      status.BAD_REQUEST,
+      "No image file provided. Send multipart form-data with field name 'files'.",
+    );
+  }
+  if (files.length > envVars.MEDIA_MAX_FILES) {
+    throw new AppError(
+      status.BAD_REQUEST,
+      `You can upload up to ${envVars.MEDIA_MAX_FILES} images at a time.`,
+    );
+  }
+
+  const maxBytes = envVars.MEDIA_MAX_FILE_SIZE_MB * 1024 * 1024;
+  for (const file of files) {
+    if (!ALLOWED_IMAGE_TYPES.includes(file.mimetype)) {
+      throw new AppError(
+        status.BAD_REQUEST,
+        `"${file.originalname}" is not a supported image. Allowed: JPG, PNG, WEBP, GIF, AVIF.`,
+      );
+    }
+    if (file.size > maxBytes) {
+      throw new AppError(
+        status.BAD_REQUEST,
+        `"${file.originalname}" is larger than ${envVars.MEDIA_MAX_FILE_SIZE_MB}MB.`,
+      );
+    }
+  }
+
+  const uploaded: UploadedImage[] = [];
+  try {
+    for (const file of files) {
+      const result = await uploadFileToCloudinary(
+        file.buffer,
+        file.originalname,
+        folder,
+      );
+      uploaded.push({
+        url: result.secure_url,
+        optimizedUrl: buildOptimizedUrl(result.secure_url, 1200),
+        thumbnailUrl: buildOptimizedUrl(result.secure_url, 400),
+        publicId: result.public_id,
+        width: result.width,
+        height: result.height,
+        format: result.format,
+        bytes: result.bytes,
+      });
+    }
+  } catch (error) {
+    // All-or-nothing: majhkhane fail hole ager gula muche dao
+    await Promise.allSettled(
+      uploaded.map((image) =>
+        cloudinaryUpload.uploader.destroy(image.publicId),
+      ),
+    );
+    throw error;
+  }
+
+  return { urls: uploaded.map((image) => image.url), images: uploaded };
+};
+
 const signMedia = async (payload: MediaSignInput) => {
+  assertCloudinaryConfigured();
   const { publicId, transformation } = payload;
 
   const options = transformation ? { transformation } : undefined;
@@ -17,6 +114,7 @@ const signMedia = async (payload: MediaSignInput) => {
 };
 
 const createMediaPresign = async (payload: MediaUploadPresignInput) => {
+  assertCloudinaryConfigured();
   const timestamp = Math.floor(Date.now() / 1000);
   const paramsToSign: Record<string, string | number> = { timestamp };
 
@@ -63,6 +161,7 @@ const createMediaPresign = async (payload: MediaUploadPresignInput) => {
 };
 
 const deleteMediaUploads = async (payload: MediaUploadDeleteInput) => {
+  assertCloudinaryConfigured();
   const keys = payload.keys ?? [];
   const urls = payload.urls ?? [];
 
@@ -80,9 +179,13 @@ const deleteMediaUploads = async (payload: MediaUploadDeleteInput) => {
       let ok = false;
       for (const t of tryTypes) {
         try {
-          await cloudinaryUpload.uploader.destroy(key, { resource_type: t });
-          ok = true;
-          break;
+          const result = await cloudinaryUpload.uploader.destroy(key, {
+            resource_type: t,
+          });
+          if (result?.result === "ok") {
+            ok = true;
+            break;
+          }
         } catch {
           // try next
         }
@@ -107,6 +210,7 @@ const deleteMediaUploads = async (payload: MediaUploadDeleteInput) => {
 };
 
 export const mediaService = {
+  uploadImages,
   signMedia,
   createMediaPresign,
   deleteMediaUploads,

@@ -79,9 +79,18 @@ export const checkAuth = (...authRoles: Role[]) =>
         }
       }
 
-      const accessToken = cookieUtils.getCookie(req, "accessToken");
+      const bearerToken = req.headers.authorization?.startsWith("Bearer ")
+        ? req.headers.authorization.slice("Bearer ".length)
+        : undefined;
+      const accessToken =
+        cookieUtils.getCookie(req, "accessToken") || bearerToken;
 
       if (!accessToken) {
+        // Better-auth session diye already verified hole access token
+        // cookie charai cholbe
+        if (req.user?.id) {
+          return next();
+        }
         throw new AppError(
           status.UNAUTHORIZED,
           "Unauthorized access! No access token provided.",

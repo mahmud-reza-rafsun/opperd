@@ -2,6 +2,7 @@ export interface ICreateCategory {
     name: string;
     slug: string;
     image: string;
+    parentId?: string | null;
 }
 
 export interface IUpdateCategory {

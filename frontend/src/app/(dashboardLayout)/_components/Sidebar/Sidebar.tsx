@@ -5,8 +5,10 @@ import {
     Info,
     Flame,
     UserCircle,
-    ChevronRight,
     Users,
+    Package,
+    ShoppingBag,
+    Wallet,
 } from "lucide-react";
 
 import Link from "next/link";
@@ -38,6 +40,16 @@ const navConfig = {
             href: "/users",
             icon: Users,
         },
+        {
+            title: "Products",
+            href: "/manage-products",
+            icon: Package,
+        },
+        {
+            title: "Orders",
+            href: "/manage-orders",
+            icon: ShoppingBag,
+        },
     ],
     CX_ADMIN: [
         {
@@ -66,6 +78,26 @@ const navConfig = {
             title: "Dashboard",
             href: "/dashboard",
             icon: LayoutDashboard,
+        },
+        {
+            title: "My Products",
+            href: "/dashboard#my-products",
+            icon: Package,
+        },
+        {
+            title: "My Orders",
+            href: "/dashboard#my-orders",
+            icon: ShoppingBag,
+        },
+        {
+            title: "Sales & Earnings",
+            href: "/dashboard#sales-earnings",
+            icon: Wallet,
+        },
+        {
+            title: "Profile",
+            href: "/dashboard#profile",
+            icon: UserCircle,
         },
     ],
 };

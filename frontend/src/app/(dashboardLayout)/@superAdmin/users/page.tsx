@@ -1,21 +1,29 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/components/ui/table";
+import { EmptyState, ErrorState, ListSkeleton } from "@/components/orders/order-ui";
+import { dashboardService } from "@/service/dashboard.service";
+import { asList, normalizeUser } from "@/types/order.type";
+import { AdminUsersTable } from "../../_components/Admin/AdminTables";
 
 export const metadata: Metadata = {
     title: "Admin — Users",
     description: "Manage Opperd users from the admin dashboard.",
 };
 
-// Admin users list UI. User list API integration baki ache —
-// API ready hole ekhane fetch kore table e bosate hobe.
+async function UsersList() {
+    const res = await dashboardService.getAdminUsers();
+    const users = asList(res.data, ["users"]).map(normalizeUser);
+
+    if (res.error) {
+        return <ErrorState message={res.error} showLogin={res.status === 401} />;
+    }
+    if (users.length === 0) {
+        return <EmptyState title="No users yet" message="Registered users will appear here." />;
+    }
+    return <AdminUsersTable users={users} />;
+}
+
 export default function Page() {
     return (
         <main className="mx-auto w-full max-w-6xl px-3 py-6 sm:px-6 sm:py-8 lg:px-8">
@@ -25,26 +33,9 @@ export default function Page() {
                     <CardTitle>All users</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-                        <Table className="min-w-[640px]">
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Name</TableHead>
-                                    <TableHead>Email</TableHead>
-                                    <TableHead>Role</TableHead>
-                                    <TableHead>Status</TableHead>
-                                    <TableHead>Joined</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                <TableRow>
-                                    <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
-                                        No users to show yet.
-                                    </TableCell>
-                                </TableRow>
-                            </TableBody>
-                        </Table>
-                    </div>
+                    <Suspense fallback={<ListSkeleton rows={6} />}>
+                        <UsersList />
+                    </Suspense>
                 </CardContent>
             </Card>
         </main>

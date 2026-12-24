@@ -1,4 +1,3 @@
-import { setAccessTokenCookie, setBetterAuthSessionCookie, setRawCookiesFromResponse, setRefreshTokenCookie } from "@/lib/cookie";
 import { env } from "@/lib/env";
 import { cookies } from "next/headers";
 
@@ -36,32 +35,100 @@ export const productService = {
         }
     },
 
-
-    getAllProducts: async function () {
+    // Cloudinary upload: backend POST /api/v1/media/upload (multipart).
+    // File gula server action theke FormData hishebe ashe, auth cookie +
+    // bearer token shoho backend-e forward kori. Response theke URL
+    // ber kori — shape jemon-i hok (urls/images/data[].url/secure_url).
+    uploadMedia: async function (formData: FormData) {
         try {
             const cookieStore = await cookies();
+            const token = cookieStore.get("accessToken")?.value;
 
-            const response = await fetch(`${BACKEND_URL}/api/v1/products`, {
-                method: "GET",
+            const res = await fetch(`${BACKEND_URL}/api/v1/media/upload`, {
+                method: "POST",
                 headers: {
-                    "Content-Type": "application/json",
+                    ...(token && { Authorization: `Bearer ${token}` }),
                     Cookie: cookieStore.toString(),
                 },
+                body: formData,
                 cache: "no-store",
             });
 
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => null);
+            const result = await res.json().catch(() => null);
+
+            if (!res.ok || !result || result.success === false) {
                 return {
                     data: null,
-                    error: errorData?.message || "Failed to fetch Products",
+                    error:
+                        result?.message ||
+                        result?.error ||
+                        (res.status === 401 || res.status === 403
+                            ? "Please log in to upload images."
+                            : "Image upload failed. Please try again."),
+                    status: res.status,
                 };
             }
 
-            const data = await response.json();
-            return { data, error: null };
+            const urls = extractUploadUrls(result?.data ?? result);
+            if (urls.length === 0) {
+                return {
+                    data: null,
+                    error: "Image upload failed: no image URL returned.",
+                    status: res.status,
+                };
+            }
+
+            return { data: urls, error: null, status: res.status };
         } catch (error: any) {
-            return { data: null, error: error?.message || "Something went wrong" };
+            return {
+                data: null,
+                error: error?.message || "Image upload failed. Please try again.",
+                status: 0,
+            };
+        }
+    },
+
+    getAllProducts: async function (params?: {
+        page?: number;
+        limit?: number;
+        categoryId?: string;
+    }) {
+        try {
+            const cookieStore = await cookies();
+            const query = new URLSearchParams();
+            if (params?.page) query.set("page", String(params.page));
+            if (params?.limit) query.set("limit", String(params.limit));
+            if (params?.categoryId) query.set("categoryId", params.categoryId);
+            const qs = query.toString();
+
+            const response = await fetch(
+                `${BACKEND_URL}/api/v1/products${qs ? `?${qs}` : ""}`,
+                {
+                    method: "GET",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Cookie: cookieStore.toString(),
+                    },
+                    cache: "no-store",
+                }
+            );
+
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.success === false) {
+                return {
+                    data: null,
+                    error: result?.message || "Failed to fetch Products",
+                    status: response.status,
+                };
+            }
+
+            return { data: result, error: null, status: response.status };
+        } catch (error: any) {
+            return {
+                data: null,
+                error: error?.message || "Something went wrong",
+                status: 0,
+            };
         }
     },
     getSingleProducts: async function ({ id }: { id: string }) {
@@ -77,18 +144,25 @@ export const productService = {
                 cache: "no-store",
             });
 
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => null);
+            const data = await response.json().catch(() => null);
+            if (!response.ok || data?.success === false) {
                 return {
                     data: null,
-                    error: errorData?.message || "Failed to fetch single Products",
+                    error: data?.message || "Failed to fetch single Products",
+                    status: response.status,
                 };
             }
-
-            const data = await response.json();
-            return { data, error: null };
+            // backend data:null dile product nai (not-found)
+            if (!data?.data && !data?.id) {
+                return { data: null, error: "Product not found", status: 404 };
+            }
+            return { data, error: null, status: response.status };
         } catch (error: any) {
-            return { data: null, error: error?.message || "Something went wrong" };
+            return {
+                data: null,
+                error: error?.message || "Something went wrong",
+                status: 0,
+            };
         }
     },
 
@@ -128,4 +202,30 @@ export const productService = {
         }
     },
 
+}
+
+// Upload response-er bivinno shape theke URL list ber kori:
+// ["url"], {urls:[]}, {images:[]}, [{url}], [{secure_url}], {url}
+function extractUploadUrls(payload: any): string[] {
+    const urls: string[] = [];
+    const visit = (value: any) => {
+        if (!value) return;
+        if (typeof value === "string") {
+            if (/^https?:\/\//.test(value) && !urls.includes(value)) urls.push(value);
+            return;
+        }
+        if (Array.isArray(value)) {
+            value.forEach(visit);
+            return;
+        }
+        if (typeof value === "object") {
+            visit(value.secure_url ?? value.secureUrl ?? value.url ?? value.path);
+            visit(value.urls);
+            visit(value.images);
+            visit(value.files);
+            visit(value.data);
+        }
+    };
+    visit(payload);
+    return urls;
 }

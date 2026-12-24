@@ -19,6 +19,10 @@ const createCategory = catchAsync(async (req: Request, res: Response) => {
 
 const getAllCategories = catchAsync(async (req: Request, res: Response) => {
     const data = await categoryService.getAllCategories();
+    res.setHeader(
+        "Cache-Control",
+        "public, max-age=300, stale-while-revalidate=60",
+    );
 
     sendResponse(res, {
         status: status.OK,

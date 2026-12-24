@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import { useCart } from '@/hooks/useCart';
+import { ProductThumb } from '@/components/orders/product-thumb';
+import { formatMoney } from '@/types/order.type';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
@@ -36,23 +38,17 @@ export default function CartView() {
                     {items.map((item) => (
                         <Card key={item.id}>
                             <CardContent className="flex flex-wrap items-center gap-3 sm:flex-nowrap sm:gap-4">
-                                {item.image ? (
-                                    // eslint-disable-next-line @next/next/no-img-element
-                                    <img
-                                        src={item.image}
-                                        alt={item.name}
-                                        className="h-16 w-16 shrink-0 rounded-lg object-cover sm:h-20 sm:w-20"
-                                    />
-                                ) : (
-                                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg bg-muted sm:h-20 sm:w-20">
-                                        <ShoppingCart className="h-6 w-6 text-muted-foreground" />
-                                    </div>
-                                )}
+                                <ProductThumb
+                                    src={item.image}
+                                    alt={item.name}
+                                    className="h-16 w-16 sm:h-20 sm:w-20"
+                                    sizes="(max-width: 640px) 64px, 80px"
+                                />
 
                                 <div className="min-w-32 flex-1">
                                     <p className="line-clamp-2 break-words font-medium">{item.name}</p>
                                     <p className="text-sm text-muted-foreground">
-                                        ৳{item.price.toLocaleString('en-BD')} each
+                                        {formatMoney(item.price)} each
                                     </p>
                                 </div>
 
@@ -78,7 +74,7 @@ export default function CartView() {
                                 </div>
 
                                 <p className="ml-auto font-semibold sm:ml-0 sm:w-24 sm:shrink-0 sm:text-right">
-                                    ৳{(item.price * item.qty).toLocaleString('en-BD')}
+                                    {formatMoney(item.price * item.qty)}
                                 </p>
 
                                 <Button
@@ -108,11 +104,11 @@ export default function CartView() {
                             <span className="text-muted-foreground">
                                 Items ({items.reduce((sum, item) => sum + item.qty, 0)})
                             </span>
-                            <span>৳{subtotal.toLocaleString('en-BD')}</span>
+                            <span>{formatMoney(subtotal)}</span>
                         </div>
                         <div className="flex items-center justify-between border-t pt-3 font-semibold">
                             <span>Subtotal</span>
-                            <span>৳{subtotal.toLocaleString('en-BD')}</span>
+                            <span>{formatMoney(subtotal)}</span>
                         </div>
                         <p className="text-xs text-muted-foreground">
                             Delivery charge will be calculated at checkout.

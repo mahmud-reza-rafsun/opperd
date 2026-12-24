@@ -9,7 +9,6 @@ import { useLocation } from "@/hooks/useLocation";
 import SellProduct from "./SellProduct";
 import { useUser } from "@/hooks/useUser";
 import UserMenu from "@/components/modules/user/User";
-import { useAuthModal } from "@/hooks/useAuthModal";
 import SearchBar from "../SearchBar/SearchBar";
 import { CartDrawer } from "./AddToCard";
 

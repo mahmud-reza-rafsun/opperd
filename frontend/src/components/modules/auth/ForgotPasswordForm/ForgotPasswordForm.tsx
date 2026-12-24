@@ -2,6 +2,8 @@
 import Link from 'next/link';
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { toast } from 'sonner';
+import { ForgetPasswordAction, ResetPasswordAction } from '../actions/ForgotPasswordActions';
 
 type Step = 'email' | 'otp' | 'password' | 'done';
 
@@ -44,7 +46,7 @@ const CheckIcon: React.FC = () => (
 );
 
 const primaryButtonClass =
-    "inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-white dark:ring-offset-neutral-950 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/40 dark:focus-visible:ring-white/60 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-linear-to-b from-[#4a4a4a] via-[#2a2a2a] to-[#121212] text-white hover:brightness-110 active:scale-95 dark:ring-1 dark:ring-white/15 h-11 px-4 py-2 w-full sm:h-10";
+    "inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-white dark:ring-offset-neutral-950 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/40 dark:focus-visible:ring-white/60 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-blue-600 text-white hover:bg-blue-700 active:scale-95 dark:ring-1 dark:ring-white/15 h-11 px-4 py-2 w-full sm:h-10";
 
 const otpBoxClass =
     "h-12 w-full min-w-0 rounded-md border border-neutral-200 bg-white text-center text-lg font-medium text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white ring-offset-white dark:ring-offset-neutral-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 transition-all duration-200";
@@ -138,6 +140,8 @@ const ForgotPasswordForm: React.FC = () => {
     const [confirmPassword, setConfirmPassword] = useState<string>('');
     const [showPassword, setShowPassword] = useState<boolean>(false);
     const [height, setHeight] = useState<number | null>(null);
+    const [isLoading, setIsLoading] = useState<boolean>(false);
+    const [formError, setFormError] = useState<string>('');
 
     const cardRef = useRef<HTMLDivElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
@@ -172,12 +176,31 @@ const ForgotPasswordForm: React.FC = () => {
         setStep(next);
     };
 
-    const handleEmailSubmit = (e: React.FormEvent) => {
+    const handleEmailSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        // TODO: call your API to send the OTP to `email`
-        setOtp(Array(OTP_LENGTH).fill(''));
-        setResendIn(RESEND_SECONDS);
-        goTo('otp');
+        const cleanEmail = email.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+            setFormError('Please enter a valid email address.');
+            return;
+        }
+        setFormError('');
+        setIsLoading(true);
+        try {
+            const result = await ForgetPasswordAction({ email: cleanEmail });
+            if (!result.success) {
+                setFormError(result.error || 'Could not send reset code.');
+                return;
+            }
+            setEmail(cleanEmail);
+            toast.success('Reset code sent to your email!');
+            setOtp(Array(OTP_LENGTH).fill(''));
+            setResendIn(RESEND_SECONDS);
+            goTo('otp');
+        } catch {
+            setFormError('Could not send reset code. Please try again.');
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     const handleOtpChange = (index: number, value: string) => {
@@ -200,16 +223,37 @@ const ForgotPasswordForm: React.FC = () => {
         otpRefs.current[Math.min(digits.length, OTP_LENGTH - 1)]?.focus();
     };
 
-    const handleResend = () => {
-        // TODO: call your API to resend the OTP
-        setOtp(Array(OTP_LENGTH).fill(''));
-        setResendIn(RESEND_SECONDS);
-        otpRefs.current[0]?.focus();
+    const handleResend = async () => {
+        if (resendIn > 0 || isLoading) return;
+        setFormError('');
+        setIsLoading(true);
+        try {
+            const result = await ForgetPasswordAction({ email });
+            if (!result.success) {
+                setFormError(result.error || 'Could not resend code.');
+                return;
+            }
+            toast.success('A new reset code has been sent!');
+            setOtp(Array(OTP_LENGTH).fill(''));
+            setResendIn(RESEND_SECONDS);
+            otpRefs.current[0]?.focus();
+        } catch {
+            setFormError('Could not resend code. Please try again.');
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     const handleOtpSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        // TODO: call your API to verify `otp.join('')`
+        // Backend-e OTP verify + password reset ek call-e hoy, tai ekhane
+        // shudhu code ta niye password step-e jai; vul code hole reset
+        // call-e error asbe ebong user code abar dite parbe.
+        if (otp.some((d) => !d)) {
+            setFormError('Please enter the 6-digit code.');
+            return;
+        }
+        setFormError('');
         goTo('password');
     };
 
@@ -220,10 +264,28 @@ const ForgotPasswordForm: React.FC = () => {
                 ? 'Passwords do not match'
                 : '';
 
-    const handlePasswordSubmit = (e: React.FormEvent) => {
+    const handlePasswordSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        // TODO: call your API to set the new password
-        goTo('done');
+        if (newPassword.length < 8 || newPassword !== confirmPassword) return;
+        setFormError('');
+        setIsLoading(true);
+        try {
+            const result = await ResetPasswordAction({
+                email,
+                otp: otp.join(''),
+                newPassword,
+            });
+            if (!result.success) {
+                setFormError(result.error || 'Could not reset password.');
+                return;
+            }
+            toast.success('Password updated successfully!');
+            goTo('done');
+        } catch {
+            setFormError('Could not reset password. Please try again.');
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     const content = STEP_CONTENT[step];
@@ -290,8 +352,11 @@ const ForgotPasswordForm: React.FC = () => {
                                                     />
                                                 </div>
 
-                                                <button type="submit" disabled={!email} className={primaryButtonClass}>
-                                                    Reset Password
+                                                {formError && (
+                                                    <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm break-words text-red-600 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{formError}</p>
+                                                )}
+                                                <button type="submit" disabled={!email || isLoading} className={primaryButtonClass}>
+                                                    {isLoading ? 'Sending code...' : 'Reset Password'}
                                                 </button>
                                             </form>
                                         )}
@@ -320,9 +385,12 @@ const ForgotPasswordForm: React.FC = () => {
                                                     ))}
                                                 </div>
 
+                                                {formError && (
+                                                    <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm break-words text-red-600 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{formError}</p>
+                                                )}
                                                 <button
                                                     type="submit"
-                                                    disabled={otp.some((d) => !d)}
+                                                    disabled={otp.some((d) => !d) || isLoading}
                                                     className={primaryButtonClass}
                                                 >
                                                     Verify Code
@@ -332,7 +400,7 @@ const ForgotPasswordForm: React.FC = () => {
                                                     <button
                                                         type="button"
                                                         onClick={handleResend}
-                                                        disabled={resendIn > 0}
+                                                        disabled={resendIn > 0 || isLoading}
                                                         className={linkButtonClass}
                                                     >
                                                         {resendIn > 0 ? `Resend code in ${resendIn}s` : 'Resend code'}
@@ -378,13 +446,23 @@ const ForgotPasswordForm: React.FC = () => {
                                                 {passwordError && (
                                                     <p className="text-xs text-red-600 dark:text-red-400">{passwordError}</p>
                                                 )}
+                                                {formError && (
+                                                    <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm break-words text-red-600 dark:border-red-900 dark:bg-red-950 dark:text-red-300">{formError}</p>
+                                                )}
 
                                                 <button
                                                     type="submit"
-                                                    disabled={newPassword.length < 8 || newPassword !== confirmPassword}
+                                                    disabled={newPassword.length < 8 || newPassword !== confirmPassword || isLoading}
                                                     className={primaryButtonClass}
                                                 >
-                                                    Update Password
+                                                    {isLoading ? 'Updating...' : 'Update Password'}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setFormError(''); goTo('otp', -1); }}
+                                                    className={linkButtonClass + ' text-sm'}
+                                                >
+                                                    Re-enter code
                                                 </button>
                                             </form>
                                         )}

@@ -1,0 +1,487 @@
+import status from "http-status";
+import {
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+  Prisma,
+  ProductStatus,
+  Role,
+  SellerEarningStatus,
+} from "@prisma/client";
+import { prisma } from "../../database/prisma";
+import { envVars } from "../../config/env";
+import { AppError } from "../../shared/errors/appError";
+import {
+  buildPaginationMeta,
+  getPagination,
+} from "../../shared/utils/pagination";
+import { bumpCacheVersion } from "../../config/cache";
+import { PRODUCT_CACHE_NAMESPACE } from "../product/product.service";
+import {
+  ICreateOrder,
+  IOrderPaymentInfo,
+  IUpdateOrderStatus,
+} from "../../interface/order.interface";
+
+const isAdmin = (role?: Role) =>
+  role === Role.SUPER_ADMIN || role === Role.CX_ADMIN;
+
+const orderInclude = {
+  items: {
+    include: {
+      product: {
+        select: { id: true, productTitle: true, thumbnail: true, images: true, status: true },
+      },
+      seller: { select: { id: true, name: true, email: true } },
+    },
+  },
+  buyer: { select: { id: true, name: true, email: true } },
+  payments: {
+    select: {
+      id: true,
+      amount: true,
+      currency: true,
+      status: true,
+      method: true,
+      transactionId: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: "desc" as const },
+  },
+} satisfies Prisma.OrderInclude;
+
+type OrderWithRelations = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
+
+// Frontend-er jonno paymentStatus shoho sajano order
+const serializeOrder = (order: OrderWithRelations) => ({
+  ...order,
+  paymentStatus:
+    order.status === OrderStatus.CANCELLED
+      ? "CANCELLED"
+      : order.paidAt ||
+          order.payments.some((p) => p.status === PaymentStatus.COMPLETED)
+        ? "PAID"
+        : "PENDING",
+});
+
+/**
+ * Commission hishab: gross theke platform percent kata hoy.
+ * PLATFORM_COMMISSION_PERCENT env, default 10.
+ */
+export const calculateCommission = (
+  grossAmount: Prisma.Decimal | number,
+  commissionPercent: number = envVars.PLATFORM_COMMISSION_PERCENT,
+) => {
+  const gross = new Prisma.Decimal(grossAmount);
+  const commissionAmount = gross
+    .mul(commissionPercent)
+    .div(100)
+    .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  const sellerAmount = gross.minus(commissionAmount).toDecimalPlaces(2);
+  return {
+    grossAmount: gross.toDecimalPlaces(2),
+    commissionPercent: new Prisma.Decimal(commissionPercent),
+    commissionAmount,
+    sellerAmount,
+  };
+};
+
+const createOrder = async (buyerId: string, payload: ICreateOrder) => {
+  const productIds = payload.items.map((item) => item.productId);
+
+  const order = await prisma.$transaction(async (tx) => {
+    const products = await tx.product.findMany({
+      where: { id: { in: productIds }, isDeleted: false },
+    });
+
+    if (products.length !== productIds.length) {
+      throw new AppError(status.NOT_FOUND, "One or more products not found");
+    }
+
+    for (const product of products) {
+      if (product.status !== ProductStatus.ACTIVE) {
+        throw new AppError(
+          status.CONFLICT,
+          `"${product.productTitle}" is not available for order (status: ${product.status})`,
+        );
+      }
+      if (product.sellerId === buyerId) {
+        throw new AppError(
+          status.BAD_REQUEST,
+          "You cannot order your own product",
+        );
+      }
+    }
+
+    const currencies = new Set(products.map((p) => p.currency));
+    if (currencies.size > 1) {
+      throw new AppError(
+        status.BAD_REQUEST,
+        "All products in one order must have the same currency",
+      );
+    }
+    const currency = products[0].currency;
+
+    // Dam sob server-side product theke, client-er pathano dam na
+    const items = payload.items.map((item) => {
+      const product = products.find((p) => p.id === item.productId)!;
+      const unitPrice = new Prisma.Decimal(product.price);
+      return {
+        productId: product.id,
+        sellerId: product.sellerId,
+        productTitle: product.productTitle,
+        unitPrice,
+        quantity: item.quantity,
+        totalPrice: unitPrice.mul(item.quantity).toDecimalPlaces(2),
+      };
+    });
+
+    const subtotal = items
+      .reduce((sum, item) => sum.plus(item.totalPrice), new Prisma.Decimal(0))
+      .toDecimalPlaces(2);
+    const shippingFee = new Prisma.Decimal(0);
+    const totalAmount = subtotal.plus(shippingFee);
+
+    // Race-safe reserve: ACTIVE thaklei RESERVED hobe, onno keu
+    // age order kore felle count milbe na -> transaction rollback
+    const reserved = await tx.product.updateMany({
+      where: { id: { in: productIds }, status: ProductStatus.ACTIVE },
+      data: { status: ProductStatus.RESERVED },
+    });
+    if (reserved.count !== productIds.length) {
+      throw new AppError(
+        status.CONFLICT,
+        "One or more products were just reserved by another buyer",
+      );
+    }
+
+    return tx.order.create({
+      data: {
+        buyerId,
+        status: OrderStatus.PENDING,
+        paymentMethod: payload.paymentMethod ?? PaymentMethod.CASH_ON_DELIVERY,
+        currency,
+        subtotal,
+        shippingFee,
+        totalAmount,
+        shippingName: payload.shippingName,
+        shippingPhone: payload.shippingPhone,
+        shippingAddress: payload.shippingAddress,
+        shippingCity: payload.shippingCity,
+        shippingCountry: payload.shippingCountry,
+        shippingPostalCode: payload.shippingPostalCode,
+        note: payload.note,
+        items: { create: items },
+      },
+      include: orderInclude,
+    });
+  });
+
+  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  return serializeOrder(order);
+};
+
+const getMyOrders = async (
+  buyerId: string,
+  query: Record<string, unknown> = {},
+) => {
+  const { page, limit, skip, take } = getPagination(query, 10);
+  const where: Prisma.OrderWhereInput = { buyerId };
+  if (
+    typeof query.status === "string" &&
+    Object.values(OrderStatus).includes(query.status as OrderStatus)
+  ) {
+    where.status = query.status as OrderStatus;
+  }
+
+  const [orders, total] = await Promise.all([
+    prisma.order.findMany({
+      where,
+      include: orderInclude,
+      orderBy: { createdAt: "desc" },
+      skip,
+      take,
+    }),
+    prisma.order.count({ where }),
+  ]);
+
+  return {
+    data: orders.map(serializeOrder),
+    meta: buildPaginationMeta(total, page, limit),
+  };
+};
+
+// Admin order list (pagination + status filter)
+const getAllOrders = async (query: Record<string, unknown> = {}) => {
+  const { page, limit, skip, take } = getPagination(query, 20);
+  const where: Prisma.OrderWhereInput = {};
+  if (
+    typeof query.status === "string" &&
+    Object.values(OrderStatus).includes(query.status as OrderStatus)
+  ) {
+    where.status = query.status as OrderStatus;
+  }
+
+  const [orders, total] = await Promise.all([
+    prisma.order.findMany({
+      where,
+      include: orderInclude,
+      orderBy: { createdAt: "desc" },
+      skip,
+      take,
+    }),
+    prisma.order.count({ where }),
+  ]);
+
+  return {
+    data: orders.map(serializeOrder),
+    meta: buildPaginationMeta(total, page, limit),
+  };
+};
+
+const getOrderById = async (id: string, user: { id: string; role: Role }) => {
+  const order = await prisma.order.findUnique({
+    where: { id },
+    include: orderInclude,
+  });
+  if (!order) {
+    throw new AppError(status.NOT_FOUND, "Order not found");
+  }
+
+  const isBuyer = order.buyerId === user.id;
+  const isSeller = order.items.some((item) => item.sellerId === user.id);
+  if (!isBuyer && !isSeller && !isAdmin(user.role)) {
+    throw new AppError(status.FORBIDDEN, "You cannot view this order");
+  }
+  return serializeOrder(order);
+};
+
+/**
+ * Payment module gateway success hole eta call korbe.
+ * - Order PAID kore, paidAt set kore
+ * - Payment record toiri kore (orderId shoho)
+ * - Product gula SOLD kore
+ * - Proti item-e seller earning (gross/commission/sellerAmount) banay
+ * Idempotent: ek-i order/transaction abar call hole duplicate hobe na.
+ */
+export const markOrderPaid = async (
+  orderId: string,
+  paymentInfo: IOrderPaymentInfo = {},
+) => {
+  const result = await prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      include: { items: true },
+    });
+    if (!order) {
+      throw new AppError(status.NOT_FOUND, "Order not found");
+    }
+    if (order.status === OrderStatus.CANCELLED) {
+      throw new AppError(status.CONFLICT, "Cannot pay for a cancelled order");
+    }
+
+    if (
+      paymentInfo.amount !== undefined &&
+      Math.abs(paymentInfo.amount - Number(order.totalAmount)) > 0.01
+    ) {
+      throw new AppError(status.CONFLICT, "Paid amount does not match order total");
+    }
+    if (paymentInfo.currency && paymentInfo.currency !== order.currency) {
+      throw new AppError(status.CONFLICT, "Paid currency does not match order currency");
+    }
+
+    // Payment module agei PENDING payment baniye gateway success-e COMPLETED
+    // kore, tarpor ekhane call kore — tai ek-i transaction/order-er payment
+    // thakle notun payment banano jabe na, kintu order PAID + SOLD + earning
+    // tokhono ensure korte hobe (early return korle segulo bad pore jeto).
+    let existingPayment = paymentInfo.transactionId
+      ? await tx.payment.findUnique({
+          where: { transactionId: paymentInfo.transactionId },
+        })
+      : null;
+    if (existingPayment && existingPayment.orderId !== orderId) {
+      throw new AppError(status.CONFLICT, "Transaction already used for another order");
+    }
+    if (!existingPayment) {
+      existingPayment = await tx.payment.findFirst({
+        where: { orderId, status: PaymentStatus.COMPLETED },
+      });
+    }
+
+    if (!existingPayment) {
+      await tx.payment.create({
+        data: {
+          buyerId: order.buyerId,
+          orderId: order.id,
+          amount: paymentInfo.amount ?? order.totalAmount,
+          currency: paymentInfo.currency ?? order.currency,
+          status: PaymentStatus.COMPLETED,
+          method: paymentInfo.method ?? order.paymentMethod,
+          transactionId: paymentInfo.transactionId,
+          gatewayResponse: (paymentInfo.gatewayResponse ??
+            undefined) as Prisma.InputJsonValue | undefined,
+        },
+      });
+    } else if (existingPayment.status !== PaymentStatus.COMPLETED) {
+      await tx.payment.update({
+        where: { id: existingPayment.id },
+        data: {
+          status: PaymentStatus.COMPLETED,
+          ...(paymentInfo.method ? { method: paymentInfo.method } : {}),
+          ...(paymentInfo.gatewayResponse
+            ? {
+                gatewayResponse: paymentInfo.gatewayResponse as Prisma.InputJsonValue,
+              }
+            : {}),
+        },
+      });
+    }
+
+    // SHIPPED/DELIVERED order pichiye PAID kora jabe na, shudhu paidAt heal hobe
+    await tx.order.update({
+      where: { id: orderId },
+      data: {
+        ...(order.status === OrderStatus.PENDING
+          ? { status: OrderStatus.PAID }
+          : {}),
+        ...(order.paidAt ? {} : { paidAt: new Date() }),
+        ...(paymentInfo.method ? { paymentMethod: paymentInfo.method } : {}),
+      },
+    });
+
+    await tx.product.updateMany({
+      where: { id: { in: order.items.map((item) => item.productId) } },
+      data: { status: ProductStatus.SOLD },
+    });
+
+    // Seller earning: orderItemId unique, tai duplicate hobe na
+    for (const item of order.items) {
+      const existing = await tx.sellerEarning.findUnique({
+        where: { orderItemId: item.id },
+      });
+      if (existing) continue;
+
+      const commission = calculateCommission(item.totalPrice);
+      await tx.sellerEarning.create({
+        data: {
+          sellerId: item.sellerId,
+          orderId: order.id,
+          orderItemId: item.id,
+          grossAmount: commission.grossAmount,
+          commissionPercent: commission.commissionPercent,
+          commissionAmount: commission.commissionAmount,
+          sellerAmount: commission.sellerAmount,
+          currency: order.currency,
+          status: SellerEarningStatus.PENDING,
+        },
+      });
+    }
+
+    return tx.order.findUniqueOrThrow({
+      where: { id: orderId },
+      include: orderInclude,
+    });
+  });
+
+  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  return serializeOrder(result);
+};
+
+// Admin status change. Valid transition chara hobe na.
+const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  PENDING: [OrderStatus.PAID, OrderStatus.CANCELLED],
+  PAID: [OrderStatus.SHIPPED, OrderStatus.CANCELLED],
+  SHIPPED: [OrderStatus.DELIVERED],
+  DELIVERED: [OrderStatus.COMPLETED],
+  COMPLETED: [],
+  CANCELLED: [],
+};
+
+const updateOrderStatus = async (id: string, payload: IUpdateOrderStatus) => {
+  const order = await prisma.order.findUnique({
+    where: { id },
+    include: { items: true },
+  });
+  if (!order) {
+    throw new AppError(status.NOT_FOUND, "Order not found");
+  }
+
+  if (order.status === payload.status) {
+    // Tracking number update-er jonno same status allow
+    if (payload.trackingNumber) {
+      const updated = await prisma.order.update({
+        where: { id },
+        data: { trackingNumber: payload.trackingNumber },
+        include: orderInclude,
+      });
+      return serializeOrder(updated);
+    }
+    throw new AppError(status.BAD_REQUEST, `Order is already ${payload.status}`);
+  }
+
+  if (!ALLOWED_TRANSITIONS[order.status].includes(payload.status)) {
+    throw new AppError(
+      status.BAD_REQUEST,
+      `Cannot change order status from ${order.status} to ${payload.status}`,
+    );
+  }
+
+  // PAID korte hole commission/payment shoho markOrderPaid diyei hobe
+  if (payload.status === OrderStatus.PAID) {
+    return markOrderPaid(id, { method: order.paymentMethod });
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    if (payload.status === OrderStatus.CANCELLED) {
+      // Product abar ACTIVE (reserved/sold jai thakuk, banned na)
+      await tx.product.updateMany({
+        where: {
+          id: { in: order.items.map((item) => item.productId) },
+          status: { in: [ProductStatus.RESERVED, ProductStatus.SOLD] },
+        },
+        data: { status: ProductStatus.ACTIVE },
+      });
+      await tx.sellerEarning.updateMany({
+        where: { orderId: id, status: { not: SellerEarningStatus.PAID } },
+        data: { status: SellerEarningStatus.CANCELLED },
+      });
+      // Taka neya thakle payment REFUNDED mark (gateway refund payment module-er kaj)
+      await tx.payment.updateMany({
+        where: { orderId: id, status: PaymentStatus.COMPLETED },
+        data: { status: PaymentStatus.REFUNDED, refundedAt: new Date() },
+      });
+    }
+
+    if (payload.status === OrderStatus.COMPLETED) {
+      // Earning ekhon payout-er jonno available
+      await tx.sellerEarning.updateMany({
+        where: { orderId: id, status: SellerEarningStatus.PENDING },
+        data: { status: SellerEarningStatus.AVAILABLE },
+      });
+    }
+
+    return tx.order.update({
+      where: { id },
+      data: {
+        status: payload.status,
+        ...(payload.trackingNumber
+          ? { trackingNumber: payload.trackingNumber }
+          : {}),
+      },
+      include: orderInclude,
+    });
+  });
+
+  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  return serializeOrder(updated);
+};
+
+export const orderService = {
+  createOrder,
+  getMyOrders,
+  getAllOrders,
+  getOrderById,
+  updateOrderStatus,
+  markOrderPaid,
+  calculateCommission,
+};

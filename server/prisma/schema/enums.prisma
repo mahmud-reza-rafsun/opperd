@@ -74,10 +74,29 @@ enum PaymentStatus {
 
 enum PaymentMethod {
   STRIPE
+  SSLCOMMERZ
   BKASH
   NAGAD
   BANK_TRANSFER
   CASH_ON_DELIVERY
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  SHIPPED
+  DELIVERED
+  COMPLETED
+  CANCELLED
+}
+
+// Seller earning lifecycle: order PAID hole PENDING, COMPLETED hole
+// AVAILABLE (payout er jonno ready), payout hole PAID.
+enum SellerEarningStatus {
+  PENDING
+  AVAILABLE
+  PAID
+  CANCELLED
 }
 
 enum PaymentType {

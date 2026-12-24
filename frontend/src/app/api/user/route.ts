@@ -1,4 +1,3 @@
-import { authService } from "@/service/auth.service";
 import { userService } from "@/service/user.service";
 import { NextResponse } from "next/server";
 

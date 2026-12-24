@@ -18,6 +18,16 @@ export async function proxy(request: NextRequest) {
             return NextResponse.redirect(loginUrl);
         }
 
+        // Admin page gulo shudhu admin role er jonno
+        const adminPaths = ["/users", "/manage-products", "/manage-orders"];
+        if (
+            adminPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`)) &&
+            role !== Roles.superAdmin &&
+            role !== Roles.cxAdmin
+        ) {
+            return NextResponse.redirect(new URL("/dashboard", request.url));
+        }
+
         if (pathname === "/dashboard") {
             return NextResponse.next();
         }
@@ -40,5 +50,5 @@ export async function proxy(request: NextRequest) {
     }
 }
 export const config = {
-    matcher: ["/dashboard/:path*"],
+    matcher: ["/dashboard/:path*", "/users/:path*", "/manage-products/:path*", "/manage-orders/:path*"],
 };

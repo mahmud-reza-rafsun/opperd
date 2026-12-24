@@ -1,30 +1,13 @@
 import { Request, Response } from "express";
 import status from "http-status";
 import { envVars } from "../../config/env";
-import { auth } from "../../lib/auth";
 import { cookieUtils } from "../../shared/utils/cookie";
 import { tokenUtils } from "../../shared/utils/token";
 import { authService } from "./auth.service";
-import type { NeedsVerification, SocialProvider } from "../../types/auth.type";
+import type { NeedsVerification } from "../../types/auth.type";
 import { catchAsync } from "../../shared/utils/catchAsync";
 import { sendResponse } from "../../shared/utils/sendResponse";
 import { AppError } from "../../shared/errors/appError";
-
-const getSocialAuthPayload = (
-  provider: SocialProvider,
-  redirectPath: string,
-) => {
-  const authBaseUrl = envVars.APP_URL || envVars.BETTER_AUTH_URL;
-  const encodedRedirectPath = encodeURIComponent(redirectPath);
-  const callbackURL = `${authBaseUrl}/api/v1/auth/${provider}/success?redirect=${encodedRedirectPath}`;
-  const signInEndpoint = `/api/auth/sign-in/social`;
-
-  return {
-    provider,
-    callbackURL,
-    signInEndpoint,
-  };
-};
 
 const registerUser = catchAsync(async (req: Request, res: Response) => {
   const payload = req.body;

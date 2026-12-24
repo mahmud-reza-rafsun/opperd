@@ -1,24 +1,31 @@
-export type Product = {
-    data: {
+export type ProductItem = {
+    id: string;
+    productTitle: string;
+    description?: string;
+    price: string | number;
+    currency?: string;
+    // backend-e string column: single URL, comma-separated, ba JSON array string
+    images?: string | string[] | null;
+    thumbnail?: string | null;
+    productCondition?: string;
+    listingType?: string;
+    location?: string;
+    deliveryDays?: number;
+    tags?: string[];
+    categoryId?: string;
+    category?: { id: string; name: string } | null;
+    seller?: {
         id: string;
-        productTitle: string;
-        description: string;
-        price: string;
-        currency: string;
-        images: string;
-        thumbnail?: string;
-        productCondition: string;
-        listingType: string;
-        location: string;
-        deliveryDays: number;
-        tags?: string[];
-        seller: {
-            id: string;
-            name: string;
-            email: string;
-        };
-        status: string;
-    }
+        name: string;
+        email?: string;
+        image?: string | null;
+    } | null;
+    status?: string;
+    createdAt?: string;
+};
+
+export type Product = {
+    data: ProductItem;
 };
 
 export type ProductDetailsProps = {

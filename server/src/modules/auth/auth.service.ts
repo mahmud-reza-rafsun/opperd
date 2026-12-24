@@ -264,7 +264,11 @@ const getNewToken = async (refreshToken: string, sessionToken: string) => {
 
   const data = verifiedRefreshToken.data as JwtPayload;
 
-  const payload = buildTokenPayload(data as unknown as Parameters<typeof buildTokenPayload>[0]);
+  if (!data.userId || data.userId !== isSessionTokenExists.userId) {
+    throw new AppError(status.UNAUTHORIZED, "Invalid refresh token");
+  }
+
+  const payload = buildTokenPayload(isSessionTokenExists.user);
   const newAccessToken = tokenUtils.getAccessToken(payload);
   const newRefreshToken = tokenUtils.getRefreshToken(payload);
 

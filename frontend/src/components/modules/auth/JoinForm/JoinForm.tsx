@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { RegisterAction } from '../actions/RegisterAction';
 import { ResendOtpAction, VerifyOtpAction } from '../actions/OtpActions';
 import { Button } from '@/components/ui/button';
+import GoogleButton from '../GoogleButton';
 
 const OTP_LENGTH = 6;
 const RESEND_SECONDS = 60;
@@ -116,6 +117,7 @@ const JoinForm: React.FC = () => {
     const [password, setPassword] = useState<string>('');
     const [fullName, setFullName] = useState<string>('');
     const [isLoading, setIsLoading] = useState<boolean>(false);
+    const [formError, setFormError] = useState<string>('');
 
     const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(''));
     const [isVerifying, setIsVerifying] = useState<boolean>(false);
@@ -143,25 +145,43 @@ const JoinForm: React.FC = () => {
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
+        const cleanName = fullName.trim();
+        const cleanEmail = email.trim().toLowerCase();
+        if (cleanName.length < 2) {
+            setFormError('Please enter your full name.');
+            return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+            setFormError('Please enter a valid email address.');
+            return;
+        }
+        if (password.length < 8) {
+            setFormError('Password must be at least 8 characters.');
+            return;
+        }
+        setFormError('');
+        setEmail(cleanEmail);
         setIsLoading(true);
-
         try {
             const result = await RegisterAction({
-                name: fullName,
-                email,
+                name: cleanName,
+                email: cleanEmail,
                 password,
             });
-
             if (result?.success) {
                 toast.success("OTP sent to your email!");
                 setOtp(Array(OTP_LENGTH).fill(''));
                 setResendTimer(RESEND_SECONDS);
                 setStep('otp');
             } else {
-                toast.error(result?.error || "Registration failed. Please try again.");
+                const message = result?.error || "Registration failed. Please try again.";
+                setFormError(message);
+                toast.error(message);
             }
         } catch (error: any) {
-            toast.error(error?.message || "An unexpected error occurred.");
+            const message = error?.message || "An unexpected error occurred.";
+            setFormError(message);
+            toast.error(message);
         } finally {
             setIsLoading(false);
         }
@@ -286,14 +306,7 @@ const JoinForm: React.FC = () => {
                                 </p>
                             </div>
 
-                            <Button
-                                variant={"outline"}
-                                type="button"
-                                className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-white dark:ring-offset-neutral-950 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-neutral-200 bg-white text-neutral-900 cursor-pointer hover:bg-neutral-50 dark:border-white/15 dark:bg-white/5 dark:text-white dark:hover:bg-white/10 h-11 px-4 py-2 w-full sm:h-10"
-                            >
-                                <GoogleIcon />
-                                <span className="ml-2">Continue with Google</span>
-                            </Button>
+                            <GoogleButton />
 
                             <div className="relative my-6">
                                 <div className="absolute inset-0 flex items-center">
@@ -306,7 +319,7 @@ const JoinForm: React.FC = () => {
                                 </div>
                             </div>
 
-                            <form onSubmit={handleSubmit} className="space-y-4">
+                            <form onSubmit={handleSubmit} noValidate className="space-y-4">
                                 <div className="space-y-2">
                                     <FloatingLabelInput
                                         id="fullName"
@@ -345,6 +358,11 @@ const JoinForm: React.FC = () => {
                                     />
                                 </div>
 
+                                {formError && (
+                                    <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm break-words text-red-600 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+                                        {formError}
+                                    </p>
+                                )}
                                 <Button
                                     variant="default"
                                     type="submit"
