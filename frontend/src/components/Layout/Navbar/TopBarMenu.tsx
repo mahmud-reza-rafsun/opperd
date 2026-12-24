@@ -1,7 +1,8 @@
 "use client";
 
 // Two-line menu — location select ar dark/light theme option ekhane.
-import { Check, MapPin, Monitor, Moon, Sun } from "lucide-react";
+import { useState } from "react";
+import { Check, ChevronDown, MapPin, Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import {
     DropdownMenu,
@@ -9,9 +10,6 @@ import {
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
-    DropdownMenuSub,
-    DropdownMenuSubContent,
-    DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useLocation } from "@/hooks/useLocation";
@@ -41,6 +39,7 @@ function flag(countryCode: string) {
 }
 
 export default function TopBarMenu() {
+    const [locationOpen, setLocationOpen] = useState(false);
     const { theme, setTheme } = useTheme();
     const { location: detected } = useLocation();
     const { selected, setSelected } = useSelectedLocation();
@@ -74,18 +73,28 @@ export default function TopBarMenu() {
                     <line x1="4" y1="15" x2="20" y2="15" />
                 </svg>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
+            <DropdownMenuContent align="end" collisionPadding={8} className="w-60 max-w-[calc(100vw-1rem)]">
                 <DropdownMenuLabel>Location</DropdownMenuLabel>
-                <DropdownMenuSub>
-                    <DropdownMenuSubTrigger className="cursor-pointer">
-                        <MapPin size={16} />
-                        <span className="truncate">
-                            {currentCity
-                                ? `${currentCity}, ${currentCountry}`
-                                : "Select location"}
-                        </span>
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent className="max-h-72 w-56 overflow-y-auto">
+                <DropdownMenuItem
+                    className="cursor-pointer"
+                    onSelect={(event) => {
+                        event.preventDefault();
+                        setLocationOpen((open) => !open);
+                    }}
+                >
+                    <MapPin size={16} />
+                    <span className="flex-1 truncate">
+                        {currentCity
+                            ? `${currentCity}, ${currentCountry}`
+                            : "Select location"}
+                    </span>
+                    <ChevronDown
+                        size={16}
+                        className={`transition-transform ${locationOpen ? "rotate-180" : ""}`}
+                    />
+                </DropdownMenuItem>
+                {locationOpen && (
+                    <div className="max-h-64 overflow-y-auto">
                         {LOCATIONS.map((loc) => {
                             const isCurrent =
                                 selected?.city === loc.city &&
@@ -93,7 +102,7 @@ export default function TopBarMenu() {
                             return (
                                 <DropdownMenuItem
                                     key={`${loc.countryCode}-${loc.city}`}
-                                    className="cursor-pointer"
+                                    className="cursor-pointer pl-7"
                                     onSelect={() => setSelected(loc)}
                                 >
                                     <span className="text-base leading-none">{flag(loc.countryCode)}</span>
@@ -108,15 +117,15 @@ export default function TopBarMenu() {
                             <>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem
-                                    className="cursor-pointer"
+                                    className="cursor-pointer pl-7"
                                     onSelect={() => setSelected(null)}
                                 >
                                     Use detected location
                                 </DropdownMenuItem>
                             </>
                         )}
-                    </DropdownMenuSubContent>
-                </DropdownMenuSub>
+                    </div>
+                )}
 
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel>Appearance</DropdownMenuLabel>
