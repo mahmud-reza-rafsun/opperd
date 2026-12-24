@@ -22,3 +22,8 @@ yarn-error.log*
 
 # TypeScript
 *.tsbuildinfo
+
+# Vercel bundle api/index.js repo-te commit thake — Vercel buildCommand
+# cholar agei functions pattern validate kore, file na thakle
+# unused_function error diye build bondho kore dey. Deploy-e
+# buildCommand fresh bundle diye overwrite kore.

@@ -1,0 +1,270 @@
+'use client';
+
+// Feed-style product card: upore seller row, boro chobi (4/5),
+// like/save action row. Like/save shudhu localStorage-e thake
+// (useProductReactions) — backend API ekhono nai.
+import Image from 'next/image';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { Bookmark, Check, Heart, MapPin, ShoppingCart, Zap } from 'lucide-react';
+import { toast } from 'sonner';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardFooter } from '@/components/ui/card';
+import { conditionLabel, formatPrice, parseProductImages } from '@/lib/product-images';
+import { cn } from '@/lib/utils';
+import type { ProductItem } from '@/types/products.type';
+import { useCart } from '@/hooks/useCart';
+import { useProductReactions } from '@/hooks/useProductReactions';
+
+export default function ProductCard({ product }: { product: ProductItem }) {
+    const router = useRouter();
+    const addItem = useCart((state) => state.addItem);
+    const liked = useProductReactions((state) => state.likedIds.includes(product.id));
+    const saved = useProductReactions((state) => state.savedIds.includes(product.id));
+    const toggleLike = useProductReactions((state) => state.toggleLike);
+    const like = useProductReactions((state) => state.like);
+    const toggleSave = useProductReactions((state) => state.toggleSave);
+
+    const href = `/products/${product.id}`;
+    const image = parseProductImages(product.images, product.thumbnail)[0] || '/logo.png';
+    const sellerName = product.seller?.name || 'Opperd Seller';
+    const sellerImage = product.seller?.image || undefined;
+    const subtitle = product.location || product.category?.name || 'Opperd marketplace';
+
+    // Optimistic: click-er sathe sathe cart count update (local store),
+    // button-e instant "Added" feedback. Add fail hole ager cart
+    // state rollback kore toast-e janai.
+    const [added, setAdded] = useState(false);
+    const addedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // Double-tap like: prothom tap-e ektu wait kori — dwitiyo tap ele
+    // like + heart burst, na ele product page-e jai.
+    const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [burstKey, setBurstKey] = useState(0);
+    const burstTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(
+        () => () => {
+            if (addedTimer.current) clearTimeout(addedTimer.current);
+            if (tapTimer.current) clearTimeout(tapTimer.current);
+            if (burstTimer.current) clearTimeout(burstTimer.current);
+        },
+        [],
+    );
+
+    const addToCart = (): boolean => {
+        const snapshot = useCart.getState().items;
+        try {
+            addItem({
+                id: product.id,
+                name: product.productTitle,
+                price: Number(product.price) || 0,
+                currency: product.currency || 'EUR',
+                image: parseProductImages(product.images, product.thumbnail)[0],
+            });
+            setAdded(true);
+            if (addedTimer.current) clearTimeout(addedTimer.current);
+            addedTimer.current = setTimeout(() => setAdded(false), 1600);
+            return true;
+        } catch {
+            useCart.setState({ items: snapshot });
+            toast.error('Could not add to cart. Please try again.');
+            return false;
+        }
+    };
+
+    const handleImageTap = () => {
+        if (tapTimer.current) {
+            // double-tap: navigation batil, like + majhkhane heart burst
+            clearTimeout(tapTimer.current);
+            tapTimer.current = null;
+            like(product.id);
+            setBurstKey((key) => key + 1);
+            if (burstTimer.current) clearTimeout(burstTimer.current);
+            burstTimer.current = setTimeout(() => setBurstKey(0), 750);
+            return;
+        }
+        tapTimer.current = setTimeout(() => {
+            tapTimer.current = null;
+            router.push(href);
+        }, 260);
+    };
+
+    return (
+        <Card
+            data-product-card
+            className="flex w-full min-w-0 flex-col justify-between overflow-hidden border border-border/60 pt-0 pb-3 shadow-sm transition-shadow hover:shadow-md sm:pb-4"
+        >
+            <div>
+                {/* Seller row — post header-er vibe, Opperd blue ring */}
+                <div className="flex items-center gap-2.5 px-3 py-2.5 sm:px-4">
+                    <span className="shrink-0 rounded-full bg-gradient-to-tr from-blue-700 via-blue-500 to-sky-300 p-[2px]">
+                        <Avatar className="h-8 w-8 ring-2 ring-background">
+                            {sellerImage ? <AvatarImage src={sellerImage} alt={sellerName} /> : null}
+                            <AvatarFallback className="bg-blue-50 text-xs font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                                {sellerName.charAt(0).toUpperCase()}
+                            </AvatarFallback>
+                        </Avatar>
+                    </span>
+                    <div className="min-w-0 flex-1 leading-tight">
+                        <p className="truncate text-[13px] font-semibold sm:text-sm">{sellerName}</p>
+                        <p className="truncate text-[11px] text-muted-foreground sm:text-xs">{subtitle}</p>
+                    </div>
+                    {product.productCondition && (
+                        <Badge
+                            variant="secondary"
+                            className="max-w-[40%] shrink-0 truncate rounded-full px-2 py-0.5 text-[10px] font-semibold sm:text-[11px]"
+                        >
+                            {conditionLabel(product.productCondition)}
+                        </Badge>
+                    )}
+                </div>
+
+                <CardContent className="px-0 pt-0">
+                    <button
+                        type="button"
+                        onClick={handleImageTap}
+                        aria-label={`View details: ${product.productTitle}. Double tap to like.`}
+                        className="relative block aspect-[4/5] w-full cursor-pointer overflow-hidden bg-muted select-none"
+                    >
+                        <Image
+                            src={image}
+                            alt={product.productTitle || 'Product Image'}
+                            fill
+                            draggable={false}
+                            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                            className="object-cover transition-transform duration-300 hover:scale-105"
+                        />
+                        {burstKey > 0 && (
+                            <span
+                                key={burstKey}
+                                aria-hidden="true"
+                                className="heart-burst pointer-events-none absolute inset-0 flex items-center justify-center"
+                            >
+                                <Heart className="h-20 w-20 fill-white text-white drop-shadow-[0_4px_16px_rgba(37,99,235,0.55)]" />
+                            </span>
+                        )}
+                    </button>
+                </CardContent>
+
+                {/* Like / save action row */}
+                <div className="flex items-center justify-between px-2 pt-1.5 sm:px-3">
+                    <button
+                        type="button"
+                        onClick={() => toggleLike(product.id)}
+                        aria-pressed={liked}
+                        aria-label={liked ? `Unlike ${product.productTitle}` : `Like ${product.productTitle}`}
+                        className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
+                    >
+                        <Heart
+                            key={liked ? 'liked' : 'unliked'}
+                            className={cn(
+                                'h-6 w-6 transition-colors',
+                                liked
+                                    ? 'heart-pop fill-blue-600 text-blue-600 dark:fill-blue-400 dark:text-blue-400'
+                                    : 'text-foreground',
+                            )}
+                        />
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => toggleSave(product.id)}
+                        aria-pressed={saved}
+                        aria-label={saved ? `Remove ${product.productTitle} from saved` : `Save ${product.productTitle}`}
+                        className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
+                    >
+                        <Bookmark
+                            key={saved ? 'saved' : 'unsaved'}
+                            className={cn(
+                                'h-6 w-6 transition-colors',
+                                saved
+                                    ? 'heart-pop fill-blue-600 text-blue-600 dark:fill-blue-400 dark:text-blue-400'
+                                    : 'text-foreground',
+                            )}
+                        />
+                    </button>
+                </div>
+
+                <div className="px-3 sm:px-4">
+                    <h3 className="line-clamp-2 text-sm font-semibold break-words sm:text-base">
+                        <Link href={href} className="hover:underline">
+                            {product.productTitle}
+                        </Link>
+                    </h3>
+                    <p className="mt-1 line-clamp-2 text-xs break-words text-muted-foreground">
+                        {product.description || 'Second-hand product in good condition.'}
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <span className="text-lg font-bold break-all text-foreground sm:text-xl">
+                            {formatPrice(product.price, product.currency)}
+                        </span>
+                    </div>
+                    <p className="mt-1 flex items-center gap-1 truncate text-xs font-medium text-muted-foreground">
+                        {product.location ? (
+                            <>
+                                <MapPin className="h-3 w-3 shrink-0" />
+                                <span className="truncate">{product.location}</span>
+                            </>
+                        ) : (
+                            'Shipping calculated at checkout'
+                        )}
+                    </p>
+                </div>
+            </div>
+
+            <CardFooter className="flex-col items-stretch gap-2 px-3 pt-3 sm:px-4">
+                <Button
+                    type="button"
+                    aria-label={`Buy now: ${product.productTitle}`}
+                    onClick={() => {
+                        if (addToCart()) router.push('/checkout');
+                    }}
+                    className="h-11 w-full bg-blue-600 px-2 text-sm font-semibold text-white hover:bg-blue-700"
+                >
+                    <Zap className="h-4 w-4 shrink-0" />
+                    Buy Now
+                </Button>
+                <div className="grid grid-cols-2 gap-2">
+                    <Button
+                        asChild
+                        variant="outline"
+                        className="h-11 min-w-0 border-blue-600 px-1 text-xs font-semibold text-blue-600 hover:bg-blue-50 sm:px-2 sm:text-sm dark:hover:bg-blue-950"
+                    >
+                        <Link href={href} aria-label={`View details: ${product.productTitle}`} className="truncate">View Details</Link>
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        aria-label={`Add to cart: ${product.productTitle}`}
+                        onClick={() => {
+                            if (!addToCart()) return;
+                            toast.success('Added to cart', {
+                                description: product.productTitle,
+                                action: {
+                                    label: 'View cart',
+                                    onClick: () => router.push('/cart'),
+                                },
+                            });
+                        }}
+                        className="h-11 min-w-0 border-blue-600 px-1 text-xs font-semibold text-blue-600 hover:bg-blue-50 sm:px-2 sm:text-sm dark:hover:bg-blue-950"
+                    >
+                        {added ? (
+                            <>
+                                <Check className="h-4 w-4 shrink-0" />
+                                <span className="truncate">Added</span>
+                            </>
+                        ) : (
+                            <>
+                                <ShoppingCart className="h-4 w-4 shrink-0" />
+                                <span className="truncate">Add to Cart</span>
+                            </>
+                        )}
+                    </Button>
+                </div>
+            </CardFooter>
+        </Card>
+    );
+}

@@ -9,6 +9,7 @@ import path from "path";
 import { notFound } from "./shared/middlewares/notFound";
 import { globalErrorHandler } from "./shared/middlewares/errorHandler";
 import { globalLimiter } from "./config/rateLimit";
+import { criticalEnvVars, missingEnvVars } from "./config/env";
 
 const app: Application = express();
 
@@ -16,17 +17,27 @@ app.set("query parser", (str: string) => qs.parse(str));
 app.set("view engine", "ejs");
 app.set("views", path.resolve(process.cwd(), `src/templates`));
 
-app.use(express.json());
+if (process.env.NODE_ENV === "production") {
+  app.set("trust proxy", 1);
+}
+
+// Security header (helmet): X-Content-Type-Options, X-Frame-Options,
+// HSTS production-e, X-Powered-By bondho ityadi.
 app.use(helmet());
 app.use(httpLogger);
 app.use(cors);
 app.use(globalLimiter);
 app.use(cookieParser());
-app.use(express.urlencoded({ extended: true }));
 
-if (process.env.NODE_ENV === "production") {
-  app.set("trust proxy", 1);
-}
+// Stripe webhook signature verify-er jonno raw body lagbe,
+// tai global JSON parser-er age ei route-e raw parser.
+app.use(
+  "/api/v1/payments/stripe/webhook",
+  express.raw({ type: "application/json", limit: "1mb" }),
+);
+
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
 app.get("/", (_req: Request, res: Response) => {
   res.status(200).json({
@@ -38,8 +49,38 @@ app.get("/", (_req: Request, res: Response) => {
   });
 });
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.get("/health", (_req: Request, res: Response) => {
+  const missingCritical = criticalEnvVars.filter((name) =>
+    missingEnvVars.includes(name),
+  );
+  res.status(missingCritical.length ? 503 : 200).json({
+    success: missingCritical.length === 0,
+    message: missingCritical.length
+      ? "Server is not configured yet. Missing environment variables: " +
+        missingCritical.join(", ")
+      : "OK",
+    missingEnv: missingEnvVars,
+  });
+});
+
+// Critical env (DATABASE_URL, auth secret) na thakle crash noy —
+// clear 503, kon env missing seta naam shoho.
+app.use("/api/v1", (_req: Request, res: Response, next) => {
+  const missingCritical = criticalEnvVars.filter((name) =>
+    missingEnvVars.includes(name),
+  );
+  if (missingCritical.length > 0) {
+    return res.status(503).json({
+      success: false,
+      message:
+        "Server is not configured yet. Missing environment variables: " +
+        missingCritical.join(", ") +
+        ". Registration and login will work once these are set.",
+      missingEnv: missingCritical,
+    });
+  }
+  next();
+});
 
 app.use("/api/v1", apiRoutes);
 

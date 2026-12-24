@@ -1,5 +1,7 @@
 import { ErrorRequestHandler } from "express";
 import status from "http-status";
+import { Prisma } from "@prisma/client";
+import { ZodError } from "zod";
 import { envVars } from "../../config/env";
 import { logger } from "../../config/logger";
 import { AppError } from "../errors/appError";
@@ -7,35 +9,82 @@ import { AppError } from "../errors/appError";
 type ErrorResponse = {
   success: false;
   message: string;
+  errors?: { path: string; message: string }[];
   stack?: string;
 };
 
-const errorHandler: ErrorRequestHandler = (err, _req, res) => {
+// NOTE: Express error middleware chinte 4-ta argument lagbei
+// (err, req, res, next). 3-arg hole Express eta normal middleware
+// mone kore, error kokhono ekhane ashe na.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- 4th arg Express error middleware chinbar jonno lagbei
+const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   const isDevelopment = envVars.NODE_ENV === "development";
 
-  logger.error("Global Error Handler:", err);
-
-  let statusCode: number;
-  let message: string;
+  let statusCode: number = status.INTERNAL_SERVER_ERROR;
+  let message = "Internal Server Error";
+  let errors: ErrorResponse["errors"];
   let stack: string | undefined;
 
   if (err instanceof AppError) {
     statusCode = err.statusCode;
     message = err.message;
     stack = err.stack;
-  } else if (err instanceof Error) {
-    statusCode = status.INTERNAL_SERVER_ERROR;
-    message = err.message || "Internal Server Error";
+  } else if (err instanceof ZodError) {
+    statusCode = status.BAD_REQUEST;
+    message = "Validation failed";
+    errors = err.issues.map((issue) => ({
+      path: issue.path.join("."),
+      message: issue.message,
+    }));
     stack = err.stack;
+  } else if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    stack = err.stack;
+    if (err.code === "P2025") {
+      statusCode = status.NOT_FOUND;
+      message = "Record not found";
+    } else if (err.code === "P2002") {
+      statusCode = status.CONFLICT;
+      message = "Duplicate value: a record with this value already exists";
+    } else if (err.code === "P2003") {
+      statusCode = status.BAD_REQUEST;
+      message = "Related record not found";
+    } else {
+      message = isDevelopment ? err.message : "Database error";
+    }
+  } else if (err instanceof Error && err.name === "MulterError") {
+    // File upload error (size/count limit)
+    statusCode = status.BAD_REQUEST;
+    message =
+      (err as Error & { code?: string }).code === "LIMIT_FILE_SIZE"
+        ? `File too large. Max ${envVars.MEDIA_MAX_FILE_SIZE_MB}MB per image.`
+        : `Upload failed: ${err.message}`;
+    stack = err.stack;
+  } else if (err instanceof SyntaxError && "body" in err) {
+    // Invalid JSON body
+    statusCode = status.BAD_REQUEST;
+    message = "Invalid JSON in request body";
+    stack = err.stack;
+  } else if (err instanceof Error) {
+    message = isDevelopment ? err.message : "Internal Server Error";
+    stack = err.stack;
+  }
+
+  // 5xx hole full log, 4xx hole short log
+  if (statusCode >= 500) {
+    logger.error(
+      `Global Error Handler: ${req.method} ${req.originalUrl} -> ${statusCode}`,
+      err,
+    );
   } else {
-    statusCode = status.INTERNAL_SERVER_ERROR;
-    message = "Internal Server Error";
-    stack = undefined;
+    logger.warn(
+      `${req.method} ${req.originalUrl} -> ${statusCode}: ${message}`,
+    );
   }
 
   const errorResponse: ErrorResponse = {
     success: false,
     message,
+    ...(errors ? { errors } : {}),
     stack: isDevelopment ? stack : undefined,
   };
 

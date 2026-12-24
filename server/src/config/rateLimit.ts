@@ -30,3 +30,30 @@ const authLimiter = rateLimit({
 });
 
 export { globalLimiter, authLimiter };
+
+// Order create / payment init type endpoint-er jonno tight limit.
+// Payment module-o ei limiter reuse korbe.
+const paymentLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: envVars.NODE_ENV === "production" ? 30 : 200,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many payment/order requests, please try again later.",
+  },
+});
+
+// Media upload: file upload costly, alada limit.
+const uploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: envVars.NODE_ENV === "production" ? 60 : 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many uploads, please try again later.",
+  },
+});
+
+export { paymentLimiter, uploadLimiter };

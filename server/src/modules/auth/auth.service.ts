@@ -22,7 +22,10 @@ import { TokenPayload } from "google-auth-library";
 import { googleClient } from "../../lib/googleAuth";
 import { IGoogleLoginPayload } from "../../interface/auth.interface";
 
-const buildTokenPayload = (user: {
+// Account module-o (change-password-e fresh cookie) eta reuse kore.
+// tokenVersion: logout-all/deactivate/delete/change-password-e DB-te
+// bare, tokhon ager version-er JWT checkAuth-e batil hoy.
+export const buildTokenPayload = (user: {
   id: string;
   role: string;
   name: string | null;
@@ -30,6 +33,7 @@ const buildTokenPayload = (user: {
   status: string | null;
   isDeleted: boolean | null;
   emailVerified: boolean | null;
+  tokenVersion?: number | null;
 }) => ({
   userId: user.id,
   role: user.role,
@@ -38,10 +42,24 @@ const buildTokenPayload = (user: {
   status: user.status,
   isDeleted: user.isDeleted,
   emailVerified: user.emailVerified,
+  tokenVersion: user.tokenVersion ?? 0,
 });
 
 const registerUser = async (payload: IRegisterUserPayload) => {
-  const { name, email, password, image } = payload;
+  const { name, email, password, image } = payload || ({} as IRegisterUserPayload);
+
+  if (!name?.trim()) {
+    throw new AppError(status.BAD_REQUEST, "Name is required");
+  }
+  if (!email?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new AppError(status.BAD_REQUEST, "A valid email is required");
+  }
+  if (!password || password.length < 8) {
+    throw new AppError(
+      status.BAD_REQUEST,
+      "Password must be at least 8 characters",
+    );
+  }
 
   if (email) {
     const existingUser = await prisma.user.findUnique({
@@ -90,7 +108,11 @@ const registerUser = async (payload: IRegisterUserPayload) => {
 }
 
 const loginUser = async (payload: ILoginUserPayload, requestHeaders: Headers,) => {
-  const { email, password } = payload;
+  const { email, password } = payload || ({} as ILoginUserPayload);
+
+  if (!email?.trim() || !password) {
+    throw new AppError(status.BAD_REQUEST, "Email and password are required");
+  }
 
   let data;
   try {
@@ -121,6 +143,13 @@ const loginUser = async (payload: ILoginUserPayload, requestHeaders: Headers,) =
       const needsVerification = { needsVerification: true, email };
       return needsVerification as NeedsVerification;
     }
+    if (
+      msg.toLowerCase().includes("invalid email or password") ||
+      msg.toLowerCase().includes("invalid credentials") ||
+      msg.toLowerCase().includes("user not found")
+    ) {
+      throw new AppError(status.UNAUTHORIZED, "Invalid email or password");
+    }
     throw err;
   }
 
@@ -132,7 +161,20 @@ const loginUser = async (payload: ILoginUserPayload, requestHeaders: Headers,) =
     throw new AppError(status.NOT_FOUND, "User is deleted");
   }
 
-  const token = buildTokenPayload(data.user);
+  // Deactivated account login korlei abar active hoy (Instagram dhache).
+  // DB theke fresh user ana hoy tokenVersion-er jonno-o (better-auth
+  // user object-e oi field nai).
+  let dbUser = await prisma.user.findUnique({
+    where: { id: data.user.id },
+  });
+  if (dbUser?.deactivatedAt) {
+    dbUser = await prisma.user.update({
+      where: { id: dbUser.id },
+      data: { deactivatedAt: null },
+    });
+  }
+
+  const token = buildTokenPayload(dbUser ?? data.user);
   const accessToken = tokenUtils.getAccessToken(token);
   const refreshToken = tokenUtils.getRefreshToken(token);
 
@@ -264,7 +306,11 @@ const getNewToken = async (refreshToken: string, sessionToken: string) => {
 
   const data = verifiedRefreshToken.data as JwtPayload;
 
-  const payload = buildTokenPayload(data as unknown as Parameters<typeof buildTokenPayload>[0]);
+  if (!data.userId || data.userId !== isSessionTokenExists.userId) {
+    throw new AppError(status.UNAUTHORIZED, "Invalid refresh token");
+  }
+
+  const payload = buildTokenPayload(isSessionTokenExists.user);
   const newAccessToken = tokenUtils.getAccessToken(payload);
   const newRefreshToken = tokenUtils.getRefreshToken(payload);
 
@@ -320,7 +366,12 @@ const changePassword = async (payload: IChangePasswordPayload, sessionToken: str
     });
   }
 
-  const token = buildTokenPayload(session.user);
+  // Fresh DB user: tokenVersion shoho token banate hobe, na hole
+  // checkAuth purono version bole batil kore dibe
+  const dbUser = await prisma.user.findUnique({
+    where: { id: session.user.id },
+  });
+  const token = buildTokenPayload(dbUser ?? session.user);
   const accessToken = tokenUtils.getAccessToken(token);
   const refreshToken = tokenUtils.getRefreshToken(token);
 
@@ -332,13 +383,21 @@ const changePassword = async (payload: IChangePasswordPayload, sessionToken: str
 }
 
 const logoutUser = async (sessionToken: string) => {
-  const result = await auth.api.signOut({
-    headers: new Headers({
-      Authorization: `Bearer ${sessionToken}`
-    })
-  })
-
-  return result;
+  if (!sessionToken) return { success: true };
+  try {
+    await prisma.session.deleteMany({ where: { token: sessionToken } });
+  } catch {
+    // session record na thakleo logout success
+  }
+  try {
+    return await auth.api.signOut({
+      headers: new Headers({
+        Authorization: `Bearer ${sessionToken}`,
+      }),
+    });
+  } catch {
+    return { success: true };
+  }
 }
 
 const verifyEmail = async (email: string, otp: string) => {
@@ -434,6 +493,15 @@ const resetPassword = async (email: string, otp: string, newPassword: string) =>
 }
 
 const googleLogin = async (payload: IGoogleLoginPayload) => {
+  if (!envVars.GOOGLE_CLIENT_ID) {
+    throw new AppError(
+      status.SERVICE_UNAVAILABLE,
+      "Google login is not configured yet. Missing environment variable: GOOGLE_CLIENT_ID",
+    );
+  }
+  if (!payload?.idToken) {
+    throw new AppError(status.BAD_REQUEST, "Google idToken is required");
+  }
   let googleIdTokenPayload: TokenPayload | null | undefined = null;
   try {
     const ticket = await googleClient.verifyIdToken({
@@ -553,14 +621,33 @@ const googleLogin = async (payload: IGoogleLoginPayload) => {
     throw new AppError(status.FORBIDDEN, "User Is Deleted");
   }
 
+  // Deactivated account Google login-eo abar active hoy
+  if (user.deactivatedAt) {
+    user = await prisma.user.update({
+      where: { id: user.id },
+      data: { deactivatedAt: null },
+    });
+  }
+
   const tokenPayload = buildTokenPayload(user);
   const accessToken = tokenUtils.getAccessToken(tokenPayload);
   const refreshToken = tokenUtils.getRefreshToken(tokenPayload);
 
+  // Session record banano hoy jate /me, /session, refresh-token
+  // Google login-eo email login-er motoi kaj kore.
+  const session = await prisma.session.create({
+    data: {
+      userId: user.id,
+      token: crypto.randomUUID() + crypto.randomUUID(),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    },
+  });
+
   return {
     accessToken,
     refreshToken,
-    token: undefined as string | undefined,
+    token: session.token as string | undefined,
+    user,
   };
 };
 

@@ -19,26 +19,34 @@ const createProduct = catchAsync(async (req: Request, res: Response) => {
 });
 
 const getAllProducts = catchAsync(async (req: Request, res: Response) => {
-    const filter = req.query;
+    const { data, meta } = await productService.getAllProducts(req.query);
 
-    const data = await productService.getAllProducts(filter);
-
+    // Public list: CDN/browser short cache
+    res.setHeader(
+        "Cache-Control",
+        "public, max-age=60, stale-while-revalidate=30",
+    );
     sendResponse(res, {
         status: status.OK,
         success: true,
         message: "Products fetched successfully",
         data,
+        meta,
     });
 });
 
 const searchProducts = catchAsync(async (req: Request, res: Response) => {
-    const query = req.query;
-    const data = await productService.searchProducts(query);
+    const { data, meta } = await productService.searchProducts(req.query);
+    res.setHeader(
+        "Cache-Control",
+        "public, max-age=30, stale-while-revalidate=30",
+    );
     sendResponse(res, {
         status: status.OK,
         success: true,
         message: "Search results fetched successfully",
         data,
+        meta,
     });
 });
 
@@ -58,7 +66,7 @@ const updateProduct = catchAsync(async (req: Request, res: Response) => {
     const { id } = req.params;
     const payload = req.body;
 
-    const data = await productService.updateProduct(id as string, payload);
+    const data = await productService.updateProduct(id as string, req.user, payload);
 
     sendResponse(res, {
         status: status.OK,
@@ -71,7 +79,7 @@ const updateProduct = catchAsync(async (req: Request, res: Response) => {
 const deleteProduct = catchAsync(async (req: Request, res: Response) => {
     const { id } = req.params;
 
-    const data = await productService.deleteProduct(id as string);
+    const data = await productService.deleteProduct(id as string, req.user);
 
     sendResponse(res, {
         status: status.OK,

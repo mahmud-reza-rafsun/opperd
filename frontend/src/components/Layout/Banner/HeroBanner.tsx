@@ -29,18 +29,18 @@ export default function Banner() {
 
     if (!isMounted) {
         return (
-            <div className="container mx-auto">
-                <section className="relative h-[80vh] min-h-[360px] rounded-lg lg:mt-8 md:mt-5 w-full overflow-hidden bg-[#F3F1ED] dark:bg-[#0F0F10]" />
+            <div className="container mx-auto px-3 sm:px-5 lg:px-0">
+                <section className="relative mt-3 h-[70svh] min-h-[420px] w-full overflow-hidden rounded-lg bg-[#F3F1ED] dark:bg-[#0F0F10] sm:mt-5 lg:mt-8 lg:h-[80vh]" />
             </div>
         );
     }
 
     return (
-        <div className="container mx-auto">
+        <div className="container mx-auto px-3 sm:px-5 lg:px-0">
             <section
                 aria-roledescription="carousel"
                 aria-label="Featured collections"
-                className="relative h-[80vh] min-h-[360px] rounded-lg lg:mt-8 md:mt-5 w-full overflow-hidden bg-[#F3F1ED] text-[#17171A] dark:bg-[#0F0F10] dark:text-[#F5F4F1]">
+                className="relative mt-3 h-[70svh] min-h-[420px] w-full overflow-hidden rounded-lg sm:mt-5 lg:mt-8 lg:h-[80vh] bg-[#F3F1ED] text-[#17171A] dark:bg-[#0F0F10] dark:text-[#F5F4F1]">
                 <style dangerouslySetInnerHTML={{
                     __html: `
                 @keyframes hero-rail-fill {
@@ -86,23 +86,23 @@ export default function Banner() {
                                     aria-hidden="true"
                                 />
 
-                                <div className="relative z-10 flex h-full items-center px-6 sm:px-10 md:px-16 lg:px-24">
-                                    <div className="max-w-xl text-white">
-                                        <p className="mb-4 font-[var(--font-body)] text-xs font-medium uppercase tracking-[0.25em] text-white/70 sm:text-sm">
+                                <div className="relative z-10 flex h-full min-w-0 items-center px-5 pb-14 sm:px-10 sm:pb-0 md:px-16 lg:px-24">
+                                    <div className="min-w-0 max-w-xl text-white">
+                                        <p className="mb-3 break-words font-[var(--font-body)] text-[11px] font-medium uppercase tracking-[0.2em] text-white/70 sm:mb-4 sm:text-sm sm:tracking-[0.25em]">
                                             {slide.eyebrow}
                                         </p>
 
-                                        <h1 className="whitespace-pre-line font-[var(--font-display)] text-[2.75rem] font-medium leading-[1.05] tracking-tight sm:text-6xl md:text-7xl">
+                                        <h1 className="whitespace-pre-line break-words font-[var(--font-display)] text-4xl font-medium leading-[1.08] tracking-tight min-[400px]:text-[2.75rem] sm:text-6xl md:text-7xl">
                                             {slide.title}
                                         </h1>
 
-                                        <p className="mt-6 max-w-md font-[var(--font-body)] text-base leading-relaxed text-white/80 sm:text-lg">
+                                        <p className="mt-4 max-w-md break-words font-[var(--font-body)] text-sm leading-relaxed text-white/80 sm:mt-6 sm:text-lg">
                                             {slide.description}
                                         </p>
 
                                         <Link
                                             href="/products"
-                                            className="group mt-9 inline-flex items-center cursor-pointer gap-3 rounded-full bg-[#F5F4F1] px-7 py-3.5
+                                            className="group mt-6 inline-flex min-h-11 cursor-pointer items-center gap-3 rounded-full bg-[#F5F4F1] px-6 py-3 sm:mt-9 sm:px-7 sm:py-3.5
                                                    font-[var(--font-body)] text-sm font-semibold uppercase tracking-wide text-[#17171A]
                                                    transition-all duration-300 ease-out hover:gap-4 hover:bg-[#C7A874]
                                                    focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2
@@ -122,7 +122,7 @@ export default function Banner() {
 
                 <nav
                     aria-label="Choose slide"
-                    className="absolute bottom-8 right-6 z-20 flex gap-4 sm:right-10 md:bottom-10 md:right-16 lg:right-24"
+                    className="absolute right-5 bottom-4 z-20 flex max-w-[calc(100%-2.5rem)] gap-2 sm:right-10 sm:bottom-8 sm:gap-4 md:right-16 md:bottom-10 lg:right-24"
                 >
                     {slides.map((slide: any, i: any) => {
                         const isActive = i === activeIndex;
@@ -133,7 +133,7 @@ export default function Banner() {
                                 onClick={() => goTo(i)}
                                 aria-current={isActive ? "true" : undefined}
                                 aria-label={`Go to slide ${i + 1}: ${slide.title.replace("\n", " ")}`}
-                                className="group flex items-center gap-2 text-left text-white/60 transition-colors duration-300 hover:text-white"
+                                className="group flex min-h-10 items-center gap-1.5 px-1 text-left text-white/60 transition-colors duration-300 hover:text-white sm:gap-2"
                             >
                                 <span className="font-[var(--font-body)] text-xs tabular-nums">
                                     {String(i + 1).padStart(2, "0")}

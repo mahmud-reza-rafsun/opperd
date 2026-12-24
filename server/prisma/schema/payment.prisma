@@ -2,6 +2,7 @@ model Payment {
   id              String        @id @default(uuid())
   buyerId         String
   productId       String?
+  orderId         String?
   amount          Decimal       @db.Decimal(10, 2)
   currency        Currency      @default(BDT)
   status          PaymentStatus @default(PENDING)
@@ -21,9 +22,12 @@ model Payment {
 
   buyer           User          @relation(fields: [buyerId], references: [id])
   product         Product?      @relation(fields: [productId], references: [id])
+  order           Order?        @relation(fields: [orderId], references: [id])
 
   @@index([buyerId])
   @@index([productId])
-  @@index([status])
+  @@index([orderId])
+  @@index([status, createdAt])
+  @@index([method, status])
   @@map("payment")
 }

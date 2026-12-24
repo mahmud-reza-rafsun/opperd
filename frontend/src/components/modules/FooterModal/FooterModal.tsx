@@ -6,7 +6,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog'
-import { PolicyData } from '@/components/data/legalPolicies'
+import { PolicyData } from '@/components/data/policies'
 
 interface LegalModalProps {
     isOpen: boolean

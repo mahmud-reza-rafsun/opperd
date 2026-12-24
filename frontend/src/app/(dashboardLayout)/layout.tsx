@@ -39,16 +39,17 @@ async function DashboardContent({
     customer: React.ReactNode;
 }) {
     const session = await userService.getMe();
-    const userRole = session?.data?.data?.role;
+    // getMe() backend-er { data: user } theke user tai return kore.
+    const userRole = session?.data?.role;
 
     return (
         <SidebarProvider defaultOpen={true}>
             <DashboardSidebar userRole={userRole} />
 
-            <SidebarInset className="">
+            <SidebarInset className="min-w-0">
                 <DashboardNavbar />
 
-                <main className="">
+                <main className="min-w-0">
                     {
                         userRole === Roles.superAdmin
                             ? superAdmin

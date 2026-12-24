@@ -26,6 +26,6 @@ router.patch(
     validateRequest(productValidation.updateProductSchema),
     productController.updateProduct
 );
-router.delete("/:id", checkAuth(Role.SUPER_ADMIN, Role.CX_ADMIN), productController.deleteProduct);
+router.delete("/:id", checkAuth(Role.SUPER_ADMIN, Role.CX_ADMIN, Role.CUSTOMER), productController.deleteProduct);
 
 export const productRoutes = router;

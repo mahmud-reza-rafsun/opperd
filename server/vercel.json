@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "bun install && bun run generate",
+  "buildCommand": "rm -f api/index.ts && bun build src/vercel.ts --target=node --format=esm --packages=external --outfile=api/index.js",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "src/templates/**",
+      "maxDuration": 60
+    }
+  },
+  "rewrites": [
+    {
+      "destination": "/api/index",
+      "source": "/(.*)"
+    }
+  ],
+  "framework": null,
+  "outputDirectory": "public"
+}

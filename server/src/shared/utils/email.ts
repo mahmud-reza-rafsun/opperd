@@ -15,7 +15,10 @@ const transporter = nodemailer.createTransport({
   port: Number(envVars.EMAIL_SENDER.SMTP_PORT),
 });
 
-transporter.verify();
+// SMTP down thakle server jeno crash na kore, sudhu log hobe
+transporter.verify().catch((error) => {
+  console.error("Email transporter verify failed:", error?.message ?? error);
+});
 
 interface SendEmailOptions {
   to: string;

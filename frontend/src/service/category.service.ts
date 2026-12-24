@@ -11,7 +11,7 @@ export const categoryService = {
                     "Content-Type": "application/json",
                     Cookie: cookieStore.toString(),
                 },
-                cache: "force-cache",
+                cache: "no-store",
             });
 
             if (!response.ok) {

@@ -1,10 +1,21 @@
+import type { Metadata } from "next";
+
+import { Suspense } from 'react'
+import AuthLoading from "../loading";
 import LoginForm from '@/components/modules/auth/LoginForm/LoginForm'
-import React from 'react'
 
 export default function page() {
     return (
         <div>
-            <LoginForm key={1} />
+            <Suspense fallback={<AuthLoading />}>
+                <LoginForm />
+            </Suspense>
         </div>
     )
 }
+
+
+export const metadata: Metadata = {
+    title: "Login",
+    description: "Login to your Opperd account to buy and sell second-hand products.",
+};

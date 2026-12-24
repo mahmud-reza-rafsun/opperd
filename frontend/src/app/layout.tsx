@@ -1,23 +1,23 @@
 import type { Metadata } from "next";
-import { Google_Sans } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import GoogleProvider from "@/components/provider/GoogleProvider";
 import AppToaster from "@/components/provider/app-toaster";
 import { ThemeProvider } from "@/components/provider/ThemeProvider";
+import FestivalThemeProvider from "@/components/festival-theme/FestivalThemeProvider";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import AuthModal from "@/components/modules/auth/authModal/AuthModal";
 
-const googleSans = Google_Sans({
+const googleSans = Inter({
   variable: "--font-google-sans",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
-  title: "Opperd — Commodity Trade Marketplace",
+  title: { default: "Opperd — Buy and Sell Second-Hand Products", template: "%s | Opperd" },
   description:
-    "Buy and sell commodities across agriculture, construction, FMCG, textile, and fisheries — with real-time prices, order books, and local payment support.",
+    "Opperd is a second-hand marketplace. Buy quality pre-loved products at fair prices, or sell your unused items quickly and safely.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -31,7 +31,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           disableTransitionOnChange>
           <GoogleProvider>
             <TooltipProvider>
-              {children}
+              {/* Festival theme site-wide: banner, popup ar color accent */}
+              <FestivalThemeProvider>{children}</FestivalThemeProvider>
             </TooltipProvider>
             <AppToaster />
           </GoogleProvider>

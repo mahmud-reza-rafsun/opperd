@@ -1,0 +1,4999 @@
+// src/app.ts
+import cookieParser from "cookie-parser";
+import express2 from "express";
+import helmet from "helmet";
+import qs from "qs";
+
+// src/config/cors.ts
+import createCors from "cors";
+
+// src/config/env.ts
+import dotenv from "dotenv";
+import status from "http-status";
+import path from "path";
+
+// src/shared/errors/appError.ts
+class AppError extends Error {
+  statusCode;
+  isOperational;
+  constructor(statusCode, message, isOperational = true, stack) {
+    super(message);
+    this.statusCode = statusCode;
+    this.isOperational = isOperational;
+    if (stack) {
+      this.stack = stack;
+    } else {
+      Error.captureStackTrace(this, this.constructor);
+    }
+  }
+}
+
+// src/config/env.ts
+dotenv.config({ path: path.join(process.cwd(), ".env") });
+var parsePositiveInt = (value, fallback) => {
+  const parsed = parseInt(value ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+};
+var parseCommissionPercent = (value) => {
+  if (!value)
+    return 10;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+    throw new AppError(status.INTERNAL_SERVER_ERROR, "PLATFORM_COMMISSION_PERCENT must be a number between 0 and 100.");
+  }
+  return parsed;
+};
+var isPlaceholder = (value) => !value || value.startsWith("your_");
+var PROD_BACKEND_URL = "https://opperd-server-one.vercel.app";
+var PROD_FRONTEND_URL = "https://opperd.com";
+var isProd = !!process.env.VERCEL;
+var missingEnvVars = [];
+var criticalEnvVars = [
+  "DATABASE_URL",
+  "BETTER_AUTH_SECRET",
+  "ACCESS_TOKEN_SECRET",
+  "REFRESH_TOKEN_SECRET"
+];
+var loadEnvVars = () => {
+  const requiredEnvVars = [
+    "DATABASE_URL",
+    "BETTER_AUTH_SECRET",
+    "ACCESS_TOKEN_SECRET",
+    "REFRESH_TOKEN_SECRET",
+    "GOOGLE_CLIENT_ID",
+    "GOOGLE_CLIENT_SECRET",
+    "EMAIL_SENDER_SMTP_USER",
+    "EMAIL_SENDER_SMTP_PASS"
+  ];
+  requiredEnvVars.forEach((varName) => {
+    if (isPlaceholder(process.env[varName])) {
+      missingEnvVars.push(varName);
+    }
+  });
+  if (missingEnvVars.length > 0) {
+    console.warn(`[env] Missing environment variables: ${missingEnvVars.join(", ")}`);
+  }
+  const backendUrl = process.env.APP_URL || (isProd ? PROD_BACKEND_URL : "http://localhost:5000");
+  const frontendUrl = process.env.FRONTEND_URL || (isProd ? PROD_FRONTEND_URL : "http://localhost:3000");
+  return {
+    NODE_ENV: "development",
+    PORT: process.env.PORT || "5000",
+    APP_NAME: process.env.APP_NAME ?? "Opperd",
+    APP_URL: backendUrl,
+    DATABASE_URL: process.env.DATABASE_URL || "",
+    FRONTEND_URL: frontendUrl,
+    BETTER_AUTH_URL: process.env.BETTER_AUTH_URL || backendUrl,
+    BETTER_AUTH_SECRET: isPlaceholder(process.env.BETTER_AUTH_SECRET) ? "opperd-missing-env-placeholder-secret-not-for-production" : process.env.BETTER_AUTH_SECRET,
+    BETTER_AUTH_SESSION_TOKEN_EXPIRES_IN: process.env.BETTER_AUTH_SESSION_TOKEN_EXPIRES_IN || "1d",
+    BETTER_AUTH_SESSION_TOKEN_UPDATE_AGE: process.env.BETTER_AUTH_SESSION_TOKEN_UPDATE_AGE || "1d",
+    ACCESS_TOKEN_SECRET: process.env.ACCESS_TOKEN_SECRET || "",
+    ACCESS_TOKEN_EXPIRES_IN: process.env.ACCESS_TOKEN_EXPIRES_IN || "1d",
+    REFRESH_TOKEN_SECRET: process.env.REFRESH_TOKEN_SECRET || "",
+    REFRESH_TOKEN_EXPIRES_IN: process.env.REFRESH_TOKEN_EXPIRES_IN || "7d",
+    GOOGLE_CLIENT_ID: isPlaceholder(process.env.GOOGLE_CLIENT_ID) ? "" : process.env.GOOGLE_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET: isPlaceholder(process.env.GOOGLE_CLIENT_SECRET) ? "" : process.env.GOOGLE_CLIENT_SECRET,
+    GOOGLE_CALLBACK_URL: process.env.GOOGLE_CALLBACK_URL || `${backendUrl}/api/auth/callback/google`,
+    EMAIL_SENDER: {
+      SMTP_USER: process.env.EMAIL_SENDER_SMTP_USER || "",
+      SMTP_PASS: process.env.EMAIL_SENDER_SMTP_PASS || "",
+      SMTP_HOST: process.env.EMAIL_SENDER_SMTP_HOST || "smtp.gmail.com",
+      SMTP_PORT: process.env.EMAIL_SENDER_SMTP_PORT || "465",
+      SMTP_FROM: process.env.EMAIL_SENDER_SMTP_FROM || process.env.EMAIL_SENDER_SMTP_USER || ""
+    },
+    CLOUDINARY: {
+      CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME ?? "",
+      CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY ?? "",
+      CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET ?? "",
+      CLOUDINARY_UPLOAD_PRESET: process.env.CLOUDINARY_UPLOAD_PRESET ?? ""
+    },
+    RATE_LIMIT_WINDOW_MS: process.env.RATE_LIMIT_WINDOW_MS || "900000",
+    RATE_LIMIT_MAX_REQUESTS: process.env.RATE_LIMIT_MAX_REQUESTS || "1000",
+    PLATFORM_COMMISSION_PERCENT: parseCommissionPercent(process.env.PLATFORM_COMMISSION_PERCENT),
+    REDIS_URL: process.env.REDIS_URL || undefined,
+    CACHE_TTL_SECONDS: parsePositiveInt(process.env.CACHE_TTL_SECONDS, 60),
+    MEDIA_MAX_FILE_SIZE_MB: parsePositiveInt(process.env.MEDIA_MAX_FILE_SIZE_MB, 5),
+    MEDIA_MAX_FILES: parsePositiveInt(process.env.MEDIA_MAX_FILES, 10)
+  };
+};
+var envVars = loadEnvVars();
+
+// src/config/cors.ts
+var origin = [
+  envVars.FRONTEND_URL,
+  "https://opperd.com",
+  "https://www.opperd.com",
+  "http://localhost:3000"
+];
+var cors = createCors({
+  origin,
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"]
+});
+
+// src/config/logger.ts
+import morgan from "morgan";
+var httpLogger = envVars.NODE_ENV === "production" ? morgan("combined") : morgan("dev");
+var logger = {
+  error: (...args) => {
+    console.error(`[ERROR] ${new Date().toISOString()}`, ...args);
+  },
+  info: console.info,
+  warn: console.warn
+};
+
+// src/routes/index.ts
+import { Router as Router11 } from "express";
+
+// src/modules/auth/auth.route.ts
+import { Role as Role4 } from "@prisma/client";
+import { Router } from "express";
+
+// src/modules/auth/auth.controller.ts
+import status4 from "http-status";
+
+// src/shared/utils/cookie.ts
+var setCookie = (res, key, value, options) => {
+  res.cookie(key, value, options);
+};
+var getCookie = (req, key) => {
+  return req.cookies[key];
+};
+var clearCookie = (res, key, options) => {
+  res.clearCookie(key, options);
+};
+var cookieUtils = {
+  setCookie,
+  getCookie,
+  clearCookie
+};
+
+// src/shared/utils/jwt.ts
+import jwt from "jsonwebtoken";
+var createToken = (payload, secret, { expiresIn }) => {
+  const token = jwt.sign(payload, secret, { expiresIn });
+  return token;
+};
+var verifyToken = (token, secret) => {
+  try {
+    const decoded = jwt.verify(token, secret);
+    return {
+      success: true,
+      data: decoded
+    };
+  } catch (error) {
+    const isExpired = error instanceof jwt.TokenExpiredError;
+    return {
+      success: false,
+      message: isExpired ? "Token has expired" : error instanceof Error ? error.message : "Unknown error",
+      error,
+      code: isExpired ? "TOKEN_EXPIRED" : "TOKEN_INVALID"
+    };
+  }
+};
+var jwtUtils = {
+  createToken,
+  verifyToken
+};
+
+// src/shared/utils/token.ts
+var getAccessToken = (payload) => {
+  const accessToken = jwtUtils.createToken(payload, envVars.ACCESS_TOKEN_SECRET, { expiresIn: envVars.ACCESS_TOKEN_EXPIRES_IN });
+  return accessToken;
+};
+var getRefreshToken = (payload) => {
+  const refreshToken = jwtUtils.createToken(payload, envVars.REFRESH_TOKEN_SECRET, { expiresIn: envVars.REFRESH_TOKEN_EXPIRES_IN });
+  return refreshToken;
+};
+var setAccessTokenCookie = (res, token) => {
+  cookieUtils.setCookie(res, "accessToken", token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 1000
+  });
+};
+var setRefreshTokenCookie = (res, token) => {
+  cookieUtils.setCookie(res, "refreshToken", token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 1000 * 7
+  });
+};
+var setBetterAuthSessionCookie = (res, token) => {
+  cookieUtils.setCookie(res, "better-auth.session_token", token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 1000
+  });
+};
+var setAuthCookies = (res, tokens) => {
+  setAccessTokenCookie(res, tokens.accessToken);
+  setRefreshTokenCookie(res, tokens.refreshToken);
+  setBetterAuthSessionCookie(res, tokens.sessionToken);
+};
+var tokenUtils = {
+  getAccessToken,
+  getRefreshToken,
+  setAccessTokenCookie,
+  setRefreshTokenCookie,
+  setBetterAuthSessionCookie,
+  setAuthCookies
+};
+
+// src/modules/auth/auth.service.ts
+import status3 from "http-status";
+
+// src/database/prisma.ts
+import"dotenv/config";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+var globalForPrisma = globalThis;
+var connectionString = `${process.env.DATABASE_URL}`;
+var adapter = new PrismaPg({ connectionString });
+var prisma = new PrismaClient({ adapter });
+if (true)
+  globalForPrisma.prisma = prisma;
+
+// src/lib/auth.ts
+import { betterAuth } from "better-auth";
+import { bearer, emailOTP } from "better-auth/plugins";
+import { Role, UserStatus } from "@prisma/client";
+
+// src/shared/utils/email.ts
+import ejs from "ejs";
+import status2 from "http-status";
+import nodemailer from "nodemailer";
+import path2 from "path";
+var transporter = nodemailer.createTransport({
+  host: envVars.EMAIL_SENDER.SMTP_HOST,
+  secure: true,
+  auth: {
+    user: envVars.EMAIL_SENDER.SMTP_USER,
+    pass: envVars.EMAIL_SENDER.SMTP_PASS
+  },
+  port: Number(envVars.EMAIL_SENDER.SMTP_PORT)
+});
+transporter.verify().catch((error) => {
+  console.error("Email transporter verify failed:", error?.message ?? error);
+});
+var sendEmail = async ({
+  subject,
+  templateData,
+  templateName,
+  to,
+  attachments
+}) => {
+  try {
+    const templatePath = path2.resolve(process.cwd(), `src/templates/${templateName}.ejs`);
+    const td = templateData;
+    const expiresVal = td && Object.prototype.hasOwnProperty.call(td, "expiresInMinutes") ? td["expiresInMinutes"] : undefined;
+    const expiresInMinutes = typeof expiresVal === "number" ? expiresVal : 5;
+    const templateDataWithDefaults = {
+      appName: envVars.APP_NAME ?? "Your App",
+      supportEmail: envVars.EMAIL_SENDER.SMTP_FROM ?? "support@example.com",
+      year: new Date().getFullYear(),
+      expiresInMinutes,
+      ...td
+    };
+    const html = await ejs.renderFile(templatePath, templateDataWithDefaults);
+    await transporter.sendMail({
+      from: envVars.EMAIL_SENDER.SMTP_FROM,
+      to,
+      subject,
+      html,
+      attachments: attachments?.map((attachment) => ({
+        filename: attachment.filename,
+        content: attachment.content,
+        contentType: attachment.contentType
+      }))
+    });
+  } catch {
+    throw new AppError(status2.INTERNAL_SERVER_ERROR, `Failed to send email to ${to}`);
+  }
+};
+
+// src/lib/auth.ts
+import { prismaAdapter } from "better-auth/adapters/prisma";
+var auth = betterAuth({
+  database: prismaAdapter(prisma, {
+    provider: "postgresql"
+  }),
+  baseURL: envVars.BETTER_AUTH_URL,
+  secret: envVars.BETTER_AUTH_SECRET,
+  trustedOrigins: [
+    envVars.APP_URL,
+    envVars.FRONTEND_URL,
+    envVars.BETTER_AUTH_URL,
+    "http://localhost:3000"
+  ],
+  emailAndPassword: {
+    enabled: true,
+    requireEmailVerification: true
+  },
+  socialProviders: {
+    google: {
+      clientId: envVars.GOOGLE_CLIENT_ID,
+      clientSecret: envVars.GOOGLE_CLIENT_SECRET,
+      accessType: "offline",
+      prompt: "select_account consent",
+      mapProfileToUser: () => {
+        return {
+          role: Role.CUSTOMER,
+          status: UserStatus.ACTIVE,
+          needPasswordChange: false,
+          emailVerified: true,
+          isDeleted: false,
+          deletedAt: null
+        };
+      }
+    }
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    sendOnSignIn: true,
+    autoSignInAfterVerification: true
+  },
+  user: {
+    additionalFields: {
+      role: {
+        type: "string",
+        required: true,
+        defaultValue: Role.CUSTOMER
+      },
+      status: {
+        type: "string",
+        required: true,
+        defaultValue: UserStatus.ACTIVE
+      },
+      needPasswordChange: {
+        type: "boolean",
+        required: true,
+        defaultValue: false
+      },
+      isDeleted: {
+        type: "boolean",
+        required: true,
+        defaultValue: false
+      },
+      deletedAt: {
+        type: "date",
+        required: false,
+        defaultValue: null
+      },
+      image: {
+        type: "string",
+        required: false,
+        defaultValue: null
+      }
+    }
+  },
+  plugins: [
+    bearer(),
+    emailOTP({
+      overrideDefaultEmailVerification: true,
+      async sendVerificationOTP({ email, otp, type }) {
+        if (type === "email-verification") {
+          const user = await prisma.user.findUnique({
+            where: {
+              email
+            }
+          });
+          if (!user) {
+            console.error(`User with email ${email} not found. Cannot send verification OTP.`);
+            return;
+          }
+          if (user && !user.emailVerified) {
+            sendEmail({
+              to: email,
+              subject: "Verify your email",
+              templateName: "otp",
+              templateData: {
+                userName: user.name,
+                appName: envVars.APP_NAME,
+                otp
+              }
+            });
+          }
+        } else if (type === "forget-password") {
+          const user = await prisma.user.findUnique({
+            where: {
+              email
+            }
+          });
+          if (user) {
+            sendEmail({
+              to: email,
+              subject: "Password Reset OTP",
+              templateName: "otp",
+              templateData: {
+                userName: user.name,
+                appName: envVars.APP_NAME,
+                otp
+              }
+            });
+          }
+        }
+      },
+      expiresIn: 5 * 60,
+      otpLength: 6
+    })
+  ],
+  session: {
+    expiresIn: 60 * 60 * 60 * 24,
+    updateAge: 60 * 60 * 60 * 24,
+    cookieCache: {
+      enabled: true,
+      maxAge: 60 * 60 * 60 * 24
+    }
+  },
+  redirectURLs: {
+    signIn: `${envVars.BETTER_AUTH_URL}/api/v1/auth/google/success`
+  },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: ["x-forwarded-for"]
+    },
+    useSecureCookies: envVars.NODE_ENV === "production",
+    cookies: {
+      state: {
+        attributes: {
+          sameSite: envVars.NODE_ENV === "production" ? "none" : "lax",
+          secure: envVars.NODE_ENV === "production",
+          httpOnly: true,
+          path: "/"
+        }
+      },
+      sessionToken: {
+        attributes: {
+          sameSite: envVars.NODE_ENV === "production" ? "none" : "lax",
+          secure: envVars.NODE_ENV === "production",
+          httpOnly: true,
+          path: "/"
+        }
+      }
+    }
+  }
+});
+
+// src/modules/auth/auth.service.ts
+import { AuthProvider, Role as Role2, UserStatus as UserStatus2 } from "@prisma/client";
+import path3 from "path";
+import ejs2 from "ejs";
+
+// src/lib/transporter.ts
+import nodemailer2 from "nodemailer";
+var transporter2 = nodemailer2.createTransport({
+  service: "gmail",
+  auth: {
+    user: envVars.EMAIL_SENDER.SMTP_USER,
+    pass: envVars.EMAIL_SENDER.SMTP_PASS
+  }
+});
+
+// src/lib/googleAuth.ts
+import { OAuth2Client } from "google-auth-library";
+var googleClient = new OAuth2Client({
+  clientId: envVars.GOOGLE_CLIENT_ID
+});
+
+// src/modules/auth/auth.service.ts
+var buildTokenPayload = (user) => ({
+  userId: user.id,
+  role: user.role,
+  name: user.name,
+  email: user.email,
+  status: user.status,
+  isDeleted: user.isDeleted,
+  emailVerified: user.emailVerified,
+  tokenVersion: user.tokenVersion ?? 0
+});
+var registerUser = async (payload) => {
+  const { name, email, password, image } = payload || {};
+  if (!name?.trim()) {
+    throw new AppError(status3.BAD_REQUEST, "Name is required");
+  }
+  if (!email?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new AppError(status3.BAD_REQUEST, "A valid email is required");
+  }
+  if (!password || password.length < 8) {
+    throw new AppError(status3.BAD_REQUEST, "Password must be at least 8 characters");
+  }
+  if (email) {
+    const existingUser = await prisma.user.findUnique({
+      where: {
+        email
+      }
+    });
+    if (existingUser) {
+      throw new AppError(status3.CONFLICT, "Email already exists");
+    }
+  }
+  const data = await auth.api.signUpEmail({
+    body: {
+      name,
+      email,
+      password,
+      image
+    }
+  });
+  if (!data.user) {
+    throw new AppError(status3.BAD_REQUEST, "Failed to register user");
+  }
+  try {
+    const payload = buildTokenPayload(data.user);
+    const accessToken = tokenUtils.getAccessToken(payload);
+    const refreshToken = tokenUtils.getRefreshToken(payload);
+    return {
+      ...data,
+      accessToken,
+      refreshToken,
+      user: data.user
+    };
+  } catch (error) {
+    await prisma.user.delete({
+      where: {
+        id: data.user.id
+      }
+    });
+    throw error;
+  }
+};
+var loginUser = async (payload, requestHeaders) => {
+  const { email, password } = payload || {};
+  if (!email?.trim() || !password) {
+    throw new AppError(status3.BAD_REQUEST, "Email and password are required");
+  }
+  let data;
+  try {
+    data = await auth.api.signInEmail({
+      body: {
+        email,
+        password
+      },
+      headers: requestHeaders
+    });
+  } catch (err) {
+    let msg = "";
+    if (err instanceof Error)
+      msg = err.message;
+    else if (err && typeof err === "object") {
+      try {
+        msg = JSON.stringify(err);
+      } catch {
+        msg = String(err);
+      }
+    } else {
+      msg = String(err);
+    }
+    if (msg.includes("Email not verified") || msg.toLowerCase().includes("email not verified")) {
+      const needsVerification = { needsVerification: true, email };
+      return needsVerification;
+    }
+    if (msg.toLowerCase().includes("invalid email or password") || msg.toLowerCase().includes("invalid credentials") || msg.toLowerCase().includes("user not found")) {
+      throw new AppError(status3.UNAUTHORIZED, "Invalid email or password");
+    }
+    throw err;
+  }
+  if (data.user.status === UserStatus2.BLOCKED) {
+    throw new AppError(status3.FORBIDDEN, "User is blocked");
+  }
+  if (data.user.isDeleted || data.user.status === UserStatus2.DELETED) {
+    throw new AppError(status3.NOT_FOUND, "User is deleted");
+  }
+  let dbUser = await prisma.user.findUnique({
+    where: { id: data.user.id }
+  });
+  if (dbUser?.deactivatedAt) {
+    dbUser = await prisma.user.update({
+      where: { id: dbUser.id },
+      data: { deactivatedAt: null }
+    });
+  }
+  const token = buildTokenPayload(dbUser ?? data.user);
+  const accessToken = tokenUtils.getAccessToken(token);
+  const refreshToken = tokenUtils.getRefreshToken(token);
+  return {
+    ...data,
+    accessToken,
+    refreshToken
+  };
+};
+var resendOTP = async (email) => {
+  const isUserExist = await prisma.user.findUnique({ where: { email } });
+  if (!isUserExist) {
+    throw new AppError(status3.NOT_FOUND, "User not found");
+  }
+  if (isUserExist.emailVerified) {
+    throw new AppError(status3.BAD_REQUEST, "Email already verified");
+  }
+  const existingVerification = await prisma.verification.findFirst({
+    where: {
+      identifier: email,
+      expiresAt: {
+        gt: new Date
+      }
+    }
+  });
+  if (existingVerification) {
+    throw new AppError(status3.TOO_MANY_REQUESTS, "A verification email was already sent recently. Please check your inbox or try again later.");
+  }
+  try {
+    const sdk = auth.api;
+    if (typeof sdk.requestEmailVerificationOTP === "function") {
+      await sdk.requestEmailVerificationOTP({ body: { email } });
+    } else if (typeof sdk.requestVerificationEmailOTP === "function") {
+      await sdk.requestVerificationEmailOTP({ body: { email } });
+    } else if (typeof sdk.requestEmailOTP === "function") {
+      await sdk.requestEmailOTP({
+        body: { email, type: "email-verification" }
+      });
+    } else if (typeof sdk["requestSignInOTP"] === "function") {
+      await sdk["requestSignInOTP"]({ body: { email } });
+    } else {
+      throw new Error("No suitable method available on auth SDK to request verification OTP");
+    }
+  } catch {
+    throw new AppError(status3.INTERNAL_SERVER_ERROR, "Failed to resend verification OTP");
+  }
+};
+var getMe = async (user) => {
+  const isUserExists = await prisma.user.findUnique({
+    where: {
+      id: user.id
+    }
+  });
+  if (!isUserExists) {
+    throw new AppError(status3.NOT_FOUND, "User not found");
+  }
+  return isUserExists;
+};
+var updateProfile = async (user, payload) => {
+  const isUserExists = await prisma.user.findUnique({
+    where: {
+      id: user.id
+    }
+  });
+  if (!isUserExists) {
+    throw new AppError(status3.NOT_FOUND, "User not found");
+  }
+  if (isUserExists.isDeleted || isUserExists.status === UserStatus2.DELETED) {
+    throw new AppError(status3.NOT_FOUND, "User not found");
+  }
+  const updated = await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      name: payload.name || isUserExists.name,
+      image: payload.image || isUserExists.image,
+      updatedAt: new Date
+    }
+  });
+  return updated;
+};
+var getNewToken = async (refreshToken, sessionToken) => {
+  const isSessionTokenExists = await prisma.session.findUnique({
+    where: {
+      token: sessionToken
+    },
+    include: {
+      user: true
+    }
+  });
+  if (!isSessionTokenExists) {
+    throw new AppError(status3.UNAUTHORIZED, "Invalid session token");
+  }
+  const verifiedRefreshToken = jwtUtils.verifyToken(refreshToken, envVars.REFRESH_TOKEN_SECRET);
+  if (!verifiedRefreshToken.success && verifiedRefreshToken.error) {
+    throw new AppError(status3.UNAUTHORIZED, "Invalid refresh token");
+  }
+  const data = verifiedRefreshToken.data;
+  if (!data.userId || data.userId !== isSessionTokenExists.userId) {
+    throw new AppError(status3.UNAUTHORIZED, "Invalid refresh token");
+  }
+  const payload = buildTokenPayload(isSessionTokenExists.user);
+  const newAccessToken = tokenUtils.getAccessToken(payload);
+  const newRefreshToken = tokenUtils.getRefreshToken(payload);
+  const { token } = await prisma.session.update({
+    where: {
+      token: sessionToken
+    },
+    data: {
+      token: sessionToken,
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      updatedAt: new Date
+    }
+  });
+  return {
+    accessToken: newAccessToken,
+    refreshToken: newRefreshToken,
+    sessionToken: token
+  };
+};
+var changePassword = async (payload, sessionToken) => {
+  const session = await auth.api.getSession({
+    headers: new Headers({
+      Authorization: `Bearer ${sessionToken}`
+    })
+  });
+  if (!session) {
+    throw new AppError(status3.UNAUTHORIZED, "Invalid session token");
+  }
+  const { currentPassword, newPassword } = payload;
+  const result = await auth.api.changePassword({
+    body: {
+      currentPassword,
+      newPassword,
+      revokeOtherSessions: true
+    },
+    headers: new Headers({
+      Authorization: `Bearer ${sessionToken}`
+    })
+  });
+  if (session.user.needPasswordChange) {
+    await prisma.user.update({
+      where: {
+        id: session.user.id
+      },
+      data: {
+        needPasswordChange: false
+      }
+    });
+  }
+  const dbUser = await prisma.user.findUnique({
+    where: { id: session.user.id }
+  });
+  const token = buildTokenPayload(dbUser ?? session.user);
+  const accessToken = tokenUtils.getAccessToken(token);
+  const refreshToken = tokenUtils.getRefreshToken(token);
+  return {
+    ...result,
+    accessToken,
+    refreshToken
+  };
+};
+var logoutUser = async (sessionToken) => {
+  if (!sessionToken)
+    return { success: true };
+  try {
+    await prisma.session.deleteMany({ where: { token: sessionToken } });
+  } catch {}
+  try {
+    return await auth.api.signOut({
+      headers: new Headers({
+        Authorization: `Bearer ${sessionToken}`
+      })
+    });
+  } catch {
+    return { success: true };
+  }
+};
+var verifyEmail = async (email, otp) => {
+  const result = await auth.api.verifyEmailOTP({
+    body: {
+      email,
+      otp
+    }
+  });
+  if (result.status && !result.user.emailVerified) {
+    await prisma.user.update({
+      where: {
+        email
+      },
+      data: {
+        emailVerified: true
+      }
+    });
+  }
+};
+var forgetPassword = async (email) => {
+  const isUserExist = await prisma.user.findUnique({
+    where: {
+      email
+    }
+  });
+  if (!isUserExist) {
+    throw new AppError(status3.NOT_FOUND, "User not found");
+  }
+  if (!isUserExist.emailVerified) {
+    throw new AppError(status3.BAD_REQUEST, "Email not verified");
+  }
+  if (isUserExist.isDeleted || isUserExist.status === "DELETED") {
+    throw new AppError(status3.NOT_FOUND, "User not found");
+  }
+  await auth.api.requestPasswordResetEmailOTP({
+    body: {
+      email
+    }
+  });
+};
+var resetPassword = async (email, otp, newPassword) => {
+  const isUserExist = await prisma.user.findUnique({
+    where: {
+      email
+    }
+  });
+  if (!isUserExist) {
+    throw new AppError(status3.NOT_FOUND, "User not found");
+  }
+  if (!isUserExist.emailVerified) {
+    throw new AppError(status3.BAD_REQUEST, "Email not verified");
+  }
+  if (isUserExist.isDeleted || isUserExist.status === UserStatus2.DELETED) {
+    throw new AppError(status3.NOT_FOUND, "User not found");
+  }
+  await auth.api.resetPasswordEmailOTP({
+    body: {
+      email,
+      otp,
+      password: newPassword
+    }
+  });
+  if (isUserExist.needPasswordChange) {
+    await prisma.user.update({
+      where: {
+        email
+      },
+      data: {
+        needPasswordChange: false
+      }
+    });
+  }
+  await prisma.session.deleteMany({
+    where: {
+      userId: isUserExist.id
+    }
+  });
+};
+var googleLogin = async (payload) => {
+  if (!envVars.GOOGLE_CLIENT_ID) {
+    throw new AppError(status3.SERVICE_UNAVAILABLE, "Google login is not configured yet. Missing environment variable: GOOGLE_CLIENT_ID");
+  }
+  if (!payload?.idToken) {
+    throw new AppError(status3.BAD_REQUEST, "Google idToken is required");
+  }
+  let googleIdTokenPayload = null;
+  try {
+    const ticket = await googleClient.verifyIdToken({
+      idToken: payload.idToken,
+      audience: envVars.GOOGLE_CLIENT_ID
+    });
+    googleIdTokenPayload = ticket.getPayload();
+  } catch (error) {
+    throw new AppError(status3.UNAUTHORIZED, "Invalid Or Expired Google Id Token");
+  }
+  if (!googleIdTokenPayload) {
+    throw new AppError(status3.UNAUTHORIZED, "Invalid Or Expired Google Id Token");
+  }
+  if (!googleIdTokenPayload.email) {
+    throw new AppError(status3.BAD_REQUEST, "Google Email Not Found");
+  }
+  if (!googleIdTokenPayload.name) {
+    throw new AppError(status3.BAD_REQUEST, "Google Email User Name Not Found");
+  }
+  const ifUserExistWithGoogleAuth = await prisma.user.findUnique({
+    where: {
+      email: googleIdTokenPayload.email,
+      role: Role2.CUSTOMER,
+      googleId: googleIdTokenPayload.sub
+    }
+  });
+  let user = ifUserExistWithGoogleAuth;
+  if (!ifUserExistWithGoogleAuth) {
+    const ifUserExistWithCredentials = await prisma.user.findUnique({
+      where: {
+        email: googleIdTokenPayload.email,
+        role: Role2.CUSTOMER,
+        authProvider: AuthProvider.CREDENTIAL
+      }
+    });
+    if (ifUserExistWithCredentials) {
+      if (!ifUserExistWithCredentials.emailVerified) {
+        throw new AppError(status3.FORBIDDEN, "Email Not Verified");
+      }
+      if (ifUserExistWithCredentials.status === UserStatus2.BLOCKED) {
+        throw new AppError(status3.FORBIDDEN, "User Is Blocked");
+      }
+      if (ifUserExistWithCredentials.isDeleted || ifUserExistWithCredentials.status === UserStatus2.DELETED) {
+        throw new AppError(status3.FORBIDDEN, "User Is Deleted");
+      }
+      user = await prisma.user.update({
+        where: { id: ifUserExistWithCredentials.id },
+        data: { googleId: googleIdTokenPayload.sub }
+      });
+    } else {
+      user = await prisma.user.create({
+        data: {
+          name: googleIdTokenPayload.name,
+          email: googleIdTokenPayload.email,
+          image: googleIdTokenPayload.picture || "",
+          role: Role2.CUSTOMER,
+          googleId: googleIdTokenPayload.sub,
+          authProvider: AuthProvider.GOOGLE,
+          emailVerified: true
+        }
+      });
+      const newUser = user;
+      (async () => {
+        try {
+          const templatePath = path3.join(process.cwd(), "src/app/templates/user-welcome-email.ejs");
+          const html = await ejs2.renderFile(templatePath, {
+            name: newUser.name
+          });
+          await transporter2.sendMail({
+            from: envVars.EMAIL_SENDER.SMTP_FROM,
+            to: newUser.email,
+            subject: "Welcome To Opperd/ecom",
+            html
+          });
+        } catch (err) {
+          console.error("Welcome email failed", err);
+        }
+      })();
+    }
+  }
+  if (!user) {
+    throw new AppError(status3.NOT_FOUND, "User Not Found");
+  }
+  if (user.status === UserStatus2.BLOCKED) {
+    throw new AppError(status3.FORBIDDEN, "User Is Blocked");
+  }
+  if (user.isDeleted || user.status === UserStatus2.DELETED) {
+    throw new AppError(status3.FORBIDDEN, "User Is Deleted");
+  }
+  if (user.deactivatedAt) {
+    user = await prisma.user.update({
+      where: { id: user.id },
+      data: { deactivatedAt: null }
+    });
+  }
+  const tokenPayload = buildTokenPayload(user);
+  const accessToken = tokenUtils.getAccessToken(tokenPayload);
+  const refreshToken = tokenUtils.getRefreshToken(tokenPayload);
+  const session = await prisma.session.create({
+    data: {
+      userId: user.id,
+      token: crypto.randomUUID() + crypto.randomUUID(),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
+    }
+  });
+  return {
+    accessToken,
+    refreshToken,
+    token: session.token,
+    user
+  };
+};
+var getUserSession = async (req) => {
+  const token = req.cookies?.["better-auth.session_token"] || req.headers.authorization?.split(" ")[1];
+  if (!token) {
+    return null;
+  }
+  const session = await prisma.session.findFirst({
+    where: {
+      token,
+      expiresAt: {
+        gt: new Date
+      }
+    },
+    include: {
+      user: true
+    }
+  });
+  return session;
+};
+var authService = {
+  registerUser,
+  loginUser,
+  getMe,
+  updateProfile,
+  getNewToken,
+  changePassword,
+  logoutUser,
+  verifyEmail,
+  resendOTP,
+  forgetPassword,
+  resetPassword,
+  googleLogin,
+  getUserSession
+};
+
+// src/shared/utils/catchAsync.ts
+var catchAsync = (fn) => {
+  return async (req, res, next) => {
+    try {
+      await fn(req, res, next);
+    } catch (error) {
+      next(error);
+    }
+  };
+};
+
+// src/shared/utils/sendResponse.ts
+var sendResponse = (res, responseData) => {
+  const { status, success, message, data, meta } = responseData;
+  res.status(status).json({
+    success,
+    message,
+    data,
+    meta
+  });
+};
+
+// src/modules/auth/auth.controller.ts
+var registerUser2 = catchAsync(async (req, res) => {
+  const payload = req.body;
+  const result = await authService.registerUser(payload);
+  const { accessToken, refreshToken, token, ...rest } = result;
+  tokenUtils.setAuthCookies(res, { accessToken, refreshToken, sessionToken: token });
+  sendResponse(res, {
+    status: status4.CREATED,
+    success: true,
+    message: "User registered successfully",
+    data: {
+      token,
+      accessToken,
+      refreshToken,
+      ...rest
+    }
+  });
+});
+var loginUser2 = catchAsync(async (req, res) => {
+  const payload = req.body;
+  const requestHeaders = new Headers;
+  for (const [key, value] of Object.entries(req.headers)) {
+    if (typeof value === "string") {
+      requestHeaders.set(key, value);
+    } else if (Array.isArray(value)) {
+      requestHeaders.set(key, value.join(", "));
+    }
+  }
+  const result = await authService.loginUser(payload, requestHeaders);
+  if (result?.needsVerification) {
+    const n = result;
+    return sendResponse(res, {
+      status: status4.FORBIDDEN,
+      success: false,
+      message: "Email not verified",
+      data: { email: n.email }
+    });
+  }
+  const {
+    accessToken,
+    refreshToken,
+    token,
+    ...rest
+  } = result;
+  if (typeof token !== "string") {
+    throw new AppError(status4.INTERNAL_SERVER_ERROR, "Session token is missing");
+  }
+  if (typeof accessToken !== "string" || typeof refreshToken !== "string") {
+    throw new AppError(status4.INTERNAL_SERVER_ERROR, "Auth tokens are missing");
+  }
+  tokenUtils.setAuthCookies(res, {
+    accessToken,
+    refreshToken,
+    sessionToken: token
+  });
+  return sendResponse(res, {
+    status: status4.OK,
+    success: true,
+    message: "User logged in successfully",
+    data: {
+      token,
+      accessToken,
+      refreshToken,
+      ...rest
+    }
+  });
+});
+var getMe2 = catchAsync(async (req, res) => {
+  const user = req.user;
+  const result = await authService.getMe(user);
+  sendResponse(res, {
+    status: status4.OK,
+    success: true,
+    message: "User profile fetched successfully",
+    data: result
+  });
+});
+var updateProfile2 = catchAsync(async (req, res) => {
+  const { name, image } = req.body;
+  const user = req.user;
+  const result = await authService.updateProfile(user, { name, image });
+  sendResponse(res, {
+    status: status4.OK,
+    success: true,
+    message: "Profile updated successfully",
+    data: result
+  });
+});
+var getNewToken2 = catchAsync(async (req, res) => {
+  const refreshToken = req.cookies.refreshToken;
+  const betterAuthSessionToken = req.cookies["better-auth.session_token"];
+  if (!refreshToken) {
+    throw new AppError(status4.UNAUTHORIZED, "Refresh token is missing");
+  }
+  const result = await authService.getNewToken(refreshToken, betterAuthSessionToken);
+  const { accessToken, refreshToken: newRefreshToken, sessionToken } = result;
+  tokenUtils.setAuthCookies(res, { accessToken, refreshToken: newRefreshToken, sessionToken });
+  sendResponse(res, {
+    status: status4.OK,
+    success: true,
+    message: "New tokens generated successfully",
+    data: {
+      accessToken,
+      refreshToken: newRefreshToken,
+      sessionToken
+    }
+  });
+});
+var changePassword2 = catchAsync(async (req, res) => {
+  const payload = req.body;
+  const betterAuthSessionToken = req.cookies["better-auth.session_token"];
+  const result = await authService.changePassword(payload, betterAuthSessionToken);
+  const { accessToken, refreshToken, token } = result;
+  tokenUtils.setAuthCookies(res, { accessToken, refreshToken, sessionToken: token });
+  sendResponse(res, {
+    status: status4.OK,
+    success: true,
+    message: "Password changed successfully",
+    data: result
+  });
+});
+var logoutUser2 = catchAsync(async (req, res) => {
+  const betterAuthSessionToken = req.cookies["better-auth.session_token"];
+  const result = await authService.logoutUser(betterAuthSessionToken);
+  cookieUtils.clearCookie(res, "accessToken", {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/"
+  });
+  cookieUtils.clearCookie(res, "refreshToken", {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/"
+  });
+  cookieUtils.clearCookie(res, "better-auth.session_token", {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/"
+  });
+  sendResponse(res, {
+    status: status4.OK,
+    success: true,
+    message: "User logged out successfully",
+    data: result
+  });
+});
+var verifyEmail2 = catchAsync(async (req, res) => {
+  const { email, otp } = req.body;
+  await authService.verifyEmail(email, otp);
+  sendResponse(res, {
+    status: status4.OK,
+    success: true,
+    message: "Email verified successfully"
+  });
+});
+var resendOTP2 = catchAsync(async (req, res) => {
+  const { email } = req.body;
+  await authService.resendOTP(email);
+  sendResponse(res, {
+    status: status4.OK,
+    success: true,
+    message: "Verification OTP resent successfully"
+  });
+});
+var forgetPassword2 = catchAsync(async (req, res) => {
+  const { email } = req.body;
+  await authService.forgetPassword(email);
+  sendResponse(res, {
+    status: status4.OK,
+    success: true,
+    message: "Password reset OTP sent to email successfully"
+  });
+});
+var resetPassword2 = catchAsync(async (req, res) => {
+  const { email, otp, newPassword } = req.body;
+  await authService.resetPassword(email, otp, newPassword);
+  sendResponse(res, {
+    status: status4.OK,
+    success: true,
+    message: "Password reset successfully"
+  });
+});
+var googleLogin2 = catchAsync(async (req, res) => {
+  const payload = req.body;
+  const result = await authService.googleLogin(payload);
+  const { accessToken, refreshToken, token, user } = result;
+  if (token) {
+    tokenUtils.setAuthCookies(res, {
+      accessToken,
+      refreshToken,
+      sessionToken: token
+    });
+  } else {
+    tokenUtils.setAccessTokenCookie(res, accessToken);
+    tokenUtils.setRefreshTokenCookie(res, refreshToken);
+  }
+  sendResponse(res, {
+    status: status4.OK,
+    success: true,
+    message: "Google login successful",
+    data: {
+      accessToken,
+      refreshToken,
+      token,
+      user
+    }
+  });
+});
+var getUserSession2 = catchAsync(async (req, res) => {
+  const session = await authService.getUserSession(req);
+  if (!session) {
+    throw new AppError(status4.UNAUTHORIZED, "No active session found");
+  }
+  sendResponse(res, {
+    status: status4.OK,
+    success: true,
+    message: "User Session retrieved successfully",
+    data: session
+  });
+});
+var authController = {
+  registerUser: registerUser2,
+  loginUser: loginUser2,
+  getMe: getMe2,
+  updateProfile: updateProfile2,
+  getNewToken: getNewToken2,
+  changePassword: changePassword2,
+  logoutUser: logoutUser2,
+  verifyEmail: verifyEmail2,
+  resendOTP: resendOTP2,
+  forgetPassword: forgetPassword2,
+  googleLogin: googleLogin2,
+  resetPassword: resetPassword2,
+  getUserSession: getUserSession2
+};
+
+// src/shared/middlewares/checkAuth.ts
+import status5 from "http-status";
+import { UserStatus as UserStatus3 } from "@prisma/client";
+var checkAuth = (...authRoles) => async (req, res, next) => {
+  try {
+    const sessionToken = cookieUtils.getCookie(req, "better-auth.session_token");
+    if (sessionToken) {
+      const sessionExists = await prisma.session.findFirst({
+        where: {
+          token: sessionToken,
+          expiresAt: {
+            gt: new Date
+          }
+        },
+        include: {
+          user: true
+        }
+      });
+      if (sessionExists && sessionExists.user) {
+        const user = sessionExists.user;
+        const now = new Date;
+        const expiresAt = new Date(sessionExists.expiresAt);
+        const createdAt = new Date(sessionExists.createdAt);
+        const sessionLifeTime = expiresAt.getTime() - createdAt.getTime();
+        const timeRemaining = expiresAt.getTime() - now.getTime();
+        const percentRemaining = timeRemaining / sessionLifeTime * 100;
+        if (percentRemaining < 20) {
+          res.setHeader("X-Session-Refresh", "true");
+          res.setHeader("X-Session-Expires-At", expiresAt.toISOString());
+          res.setHeader("X-Time-Remaining", timeRemaining.toString());
+        }
+        if (user.status === UserStatus3.BLOCKED || user.status === UserStatus3.DELETED) {
+          throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User is not active.");
+        }
+        if (user.isDeleted) {
+          throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User is deleted.");
+        }
+        if (user.deactivatedAt) {
+          throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! Account is deactivated. Log in again to reactivate it.");
+        }
+        if (authRoles.length > 0 && !authRoles.includes(user.role)) {
+          throw new AppError(status5.FORBIDDEN, "Forbidden access! You do not have permission to access this resource.");
+        }
+        req.user = {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          image: user.image
+        };
+      }
+    }
+    const bearerToken = req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice("Bearer ".length) : undefined;
+    const accessToken = cookieUtils.getCookie(req, "accessToken") || bearerToken;
+    if (!accessToken) {
+      if (req.user?.id) {
+        return next();
+      }
+      throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! No access token provided.");
+    }
+    const verifiedToken = jwtUtils.verifyToken(accessToken, envVars.ACCESS_TOKEN_SECRET);
+    if (!verifiedToken.success) {
+      const message = verifiedToken.code === "TOKEN_EXPIRED" ? "Unauthorized access! Access token has expired. Please refresh your token." : "Unauthorized access! Invalid access token.";
+      throw new AppError(status5.UNAUTHORIZED, message);
+    }
+    if (!req.user) {
+      const tokenData = verifiedToken.data;
+      const userId = String(tokenData.userId || tokenData.id || "");
+      if (!userId) {
+        throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User information is missing in the token.");
+      }
+      const dbUser = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          image: true,
+          status: true,
+          isDeleted: true,
+          deactivatedAt: true,
+          tokenVersion: true
+        }
+      });
+      if (!dbUser || dbUser.isDeleted || dbUser.status === UserStatus3.DELETED) {
+        throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User is deleted.");
+      }
+      if (dbUser.status === UserStatus3.BLOCKED) {
+        throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User is not active.");
+      }
+      if (dbUser.deactivatedAt) {
+        throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! Account is deactivated. Log in again to reactivate it.");
+      }
+      if ((tokenData.tokenVersion ?? 0) !== dbUser.tokenVersion) {
+        throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! Session has been revoked. Please log in again.");
+      }
+      if (authRoles.length > 0 && !authRoles.includes(dbUser.role)) {
+        throw new AppError(status5.FORBIDDEN, "Forbidden access! You do not have permission to access this resource.");
+      }
+      req.user = {
+        id: dbUser.id,
+        name: dbUser.name,
+        email: dbUser.email,
+        role: dbUser.role,
+        image: dbUser.image ?? ""
+      };
+    }
+    if (!req.user?.id) {
+      throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User information is missing in the token.");
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
+// src/config/rateLimit.ts
+import rateLimit from "express-rate-limit";
+var windowMs = parseInt(envVars.RATE_LIMIT_WINDOW_MS || "900000", 10);
+var maxRequests = parseInt(envVars.RATE_LIMIT_MAX_REQUESTS || (envVars.NODE_ENV === "production" ? "100" : "1000"), 10);
+var globalLimiter = rateLimit({
+  windowMs,
+  max: maxRequests,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many requests, please try again later."
+  }
+});
+var authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: envVars.NODE_ENV === "production" ? 20 : 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many authentication attempts, please try again later."
+  }
+});
+var paymentLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: envVars.NODE_ENV === "production" ? 30 : 200,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many payment/order requests, please try again later."
+  }
+});
+var uploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: envVars.NODE_ENV === "production" ? 60 : 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many uploads, please try again later."
+  }
+});
+
+// src/modules/auth/auth.route.ts
+var router = Router();
+router.post("/register", authLimiter, authController.registerUser);
+router.post("/login", authLimiter, authController.loginUser);
+router.get("/me", checkAuth(Role4.SUPER_ADMIN, Role4.CX_ADMIN, Role4.CUSTOMER), authController.getMe);
+router.get("/session", checkAuth(Role4.SUPER_ADMIN, Role4.CX_ADMIN, Role4.CUSTOMER), authController.getUserSession);
+router.post("/refresh-token", authLimiter, authController.getNewToken);
+router.post("/change-password", checkAuth(Role4.SUPER_ADMIN, Role4.CX_ADMIN, Role4.CUSTOMER), authController.changePassword);
+router.post("/logout", authController.logoutUser);
+router.post("/verify-email", authLimiter, authController.verifyEmail);
+router.post("/forget-password", authLimiter, authController.forgetPassword);
+router.post("/reset-password", authLimiter, authController.resetPassword);
+router.post("/resend-otp", authLimiter, authController.resendOTP);
+router.post("/google-login", authLimiter, authController.googleLogin);
+router.patch("/profile", checkAuth(Role4.SUPER_ADMIN, Role4.CX_ADMIN, Role4.CUSTOMER), authController.updateProfile);
+var authRoutes = router;
+
+// src/modules/product/product.route.ts
+import { Router as Router2 } from "express";
+
+// src/modules/product/product.controller.ts
+import { status as status7 } from "http-status";
+
+// src/modules/product/product.service.ts
+import status6 from "http-status";
+import { ProductStatus, Role as Role5 } from "@prisma/client";
+
+// src/shared/utils/pagination.ts
+function getPagination(query, defaultLimit = 10) {
+  const page = Math.max(1, parseInt(String(query.page || "1"), 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(String(query.limit || defaultLimit), 10) || defaultLimit));
+  const skip = (page - 1) * limit;
+  return { page, limit, skip, take: limit };
+}
+function buildPaginationMeta(total, page, limit) {
+  return {
+    page,
+    limit,
+    total,
+    totalPages: Math.max(1, Math.ceil(total / limit))
+  };
+}
+
+// src/config/cache.ts
+var memoryStore = new Map;
+var MAX_MEMORY_ENTRIES = 1000;
+var memoryGet = (key) => {
+  const entry = memoryStore.get(key);
+  if (!entry)
+    return null;
+  if (entry.expiresAt < Date.now()) {
+    memoryStore.delete(key);
+    return null;
+  }
+  return entry.value;
+};
+var memorySet = (key, value, ttlSeconds) => {
+  if (memoryStore.size >= MAX_MEMORY_ENTRIES) {
+    const oldest = memoryStore.keys().next().value;
+    if (oldest)
+      memoryStore.delete(oldest);
+  }
+  memoryStore.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000 });
+};
+var redisClient = null;
+var redisInitFailed = false;
+var getRedis = async () => {
+  if (!envVars.REDIS_URL || redisInitFailed)
+    return null;
+  if (redisClient)
+    return redisClient;
+  try {
+    const { default: Redis } = await import("ioredis");
+    const client = new Redis(envVars.REDIS_URL, {
+      lazyConnect: true,
+      maxRetriesPerRequest: 1,
+      connectTimeout: 2000
+    });
+    client.on("error", (err) => {
+      logger.error("Redis cache error, in-memory fallback use hobe:", err.message);
+    });
+    redisClient = client;
+    return redisClient;
+  } catch (error) {
+    redisInitFailed = true;
+    logger.error("Redis cache init fail, in-memory fallback:", error);
+    return null;
+  }
+};
+var cacheGet = async (key) => {
+  try {
+    const redis = await getRedis();
+    const raw = redis ? await redis.get(key) : memoryGet(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    const raw = memoryGet(key);
+    return raw ? JSON.parse(raw) : null;
+  }
+};
+var cacheSet = async (key, value, ttlSeconds = envVars.CACHE_TTL_SECONDS) => {
+  const raw = JSON.stringify(value);
+  memorySet(key, raw, ttlSeconds);
+  try {
+    const redis = await getRedis();
+    if (redis)
+      await redis.set(key, raw, "EX", ttlSeconds);
+  } catch {}
+};
+var versionKey = (namespace) => `cache-version:${namespace}`;
+var getCacheVersion = async (namespace) => {
+  const version = await cacheGet(versionKey(namespace));
+  return version ?? 1;
+};
+var bumpCacheVersion = async (namespace) => {
+  const current = await getCacheVersion(namespace);
+  await cacheSet(versionKey(namespace), current + 1, 86400);
+};
+
+// src/modules/product/product.service.ts
+var PRODUCT_CACHE_NAMESPACE = "products";
+var isAdmin = (role) => role === Role5.SUPER_ADMIN || role === Role5.CX_ADMIN;
+var normalizeImages = (images) => {
+  if (Array.isArray(images))
+    return JSON.stringify(images);
+  if (typeof images === "string")
+    return images;
+  return;
+};
+var createProduct = async (sellerId, payload) => {
+  const category = await prisma.category.findFirst({
+    where: { id: payload.categoryId, isActive: true },
+    select: { id: true }
+  });
+  if (!category) {
+    throw new AppError(status6.BAD_REQUEST, "Category not found");
+  }
+  const data = await prisma.product.create({
+    data: {
+      productTitle: payload.productTitle,
+      description: payload.description,
+      categoryId: payload.categoryId,
+      thumbnail: payload.thumbnail,
+      images: normalizeImages(payload.images) ?? "",
+      price: payload.price,
+      currency: payload.currency,
+      location: payload.location,
+      tags: payload.tags ?? [],
+      productCondition: payload.productCondition,
+      listingType: payload.listingType,
+      deliveryDays: payload.deliveryDays,
+      sellerId
+    }
+  });
+  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  return data;
+};
+var getAllProducts = async (query = {}) => {
+  const { page, limit, skip, take } = getPagination(query, 20);
+  const where = { isDeleted: false };
+  if (typeof query.sellerId === "string" && query.sellerId) {
+    where.sellerId = query.sellerId;
+  }
+  if (typeof query.categoryId === "string" && query.categoryId) {
+    where.categoryId = query.categoryId;
+  }
+  if (typeof query.status === "string" && Object.values(ProductStatus).includes(query.status)) {
+    where.status = query.status;
+  } else if (!where.sellerId) {
+    where.status = ProductStatus.ACTIVE;
+  }
+  if (typeof query.listingType === "string" && query.listingType) {
+    where.listingType = query.listingType;
+  }
+  if (typeof query.productCondition === "string" && query.productCondition) {
+    where.productCondition = query.productCondition;
+  }
+  if (query.isFeatured === "true" || query.isFeatured === true) {
+    where.isFeatured = true;
+  }
+  const minPrice = Number(query.minPrice);
+  const maxPrice = Number(query.maxPrice);
+  if (Number.isFinite(minPrice) || Number.isFinite(maxPrice)) {
+    where.price = {
+      ...Number.isFinite(minPrice) ? { gte: minPrice } : {},
+      ...Number.isFinite(maxPrice) ? { lte: maxPrice } : {}
+    };
+  }
+  if (typeof query.searchTerm === "string" && query.searchTerm.trim()) {
+    const term = query.searchTerm.trim();
+    where.OR = [
+      { productTitle: { contains: term, mode: "insensitive" } },
+      { description: { contains: term, mode: "insensitive" } }
+    ];
+  }
+  const version = await getCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  const cacheKey = `products:v${version}:${JSON.stringify({ where, page, limit })}`;
+  const cached = await cacheGet(cacheKey);
+  if (cached)
+    return cached;
+  const [data, total] = await Promise.all([
+    prisma.product.findMany({
+      where,
+      include: {
+        seller: { select: { id: true, name: true, email: true } },
+        category: { select: { id: true, name: true } }
+      },
+      orderBy: { createdAt: "desc" },
+      skip,
+      take
+    }),
+    prisma.product.count({ where })
+  ]);
+  const result = { data, meta: buildPaginationMeta(total, page, limit) };
+  await cacheSet(cacheKey, result);
+  return result;
+};
+var searchProducts = async (query) => {
+  const { page, limit, skip, take } = getPagination(query, 10);
+  const searchTerm = typeof query.searchTerm === "string" ? query.searchTerm.trim() : "";
+  const where = {
+    isDeleted: false,
+    status: ProductStatus.ACTIVE,
+    ...searchTerm ? {
+      OR: [
+        {
+          productTitle: {
+            contains: searchTerm,
+            mode: "insensitive"
+          }
+        },
+        {
+          description: {
+            contains: searchTerm,
+            mode: "insensitive"
+          }
+        }
+      ]
+    } : {}
+  };
+  const [data, total] = await Promise.all([
+    prisma.product.findMany({
+      where,
+      select: {
+        id: true,
+        productTitle: true,
+        thumbnail: true,
+        images: true,
+        price: true,
+        currency: true,
+        status: true
+      },
+      take,
+      skip,
+      orderBy: { createdAt: "desc" }
+    }),
+    prisma.product.count({ where })
+  ]);
+  return { data, meta: buildPaginationMeta(total, page, limit) };
+};
+var getProductById = async (id) => {
+  if (!id) {
+    throw new AppError(status6.BAD_REQUEST, "Product ID is required");
+  }
+  const data = await prisma.product.findFirst({
+    where: { id, isDeleted: false },
+    include: {
+      seller: { select: { id: true, name: true, email: true } },
+      category: { select: { id: true, name: true } }
+    }
+  });
+  if (!data) {
+    throw new AppError(status6.NOT_FOUND, "Product not found");
+  }
+  return data;
+};
+var assertCanModifyProduct = async (id, user) => {
+  const product = await prisma.product.findFirst({
+    where: { id, isDeleted: false },
+    select: { id: true, sellerId: true, status: true }
+  });
+  if (!product) {
+    throw new AppError(status6.NOT_FOUND, "Product not found");
+  }
+  if (product.sellerId !== user.id && !isAdmin(user.role)) {
+    throw new AppError(status6.FORBIDDEN, "You can only modify your own products");
+  }
+  return product;
+};
+var updateProduct = async (id, user, payload) => {
+  await assertCanModifyProduct(id, user);
+  const data = {};
+  if (payload.productTitle !== undefined)
+    data.productTitle = payload.productTitle;
+  if (payload.description !== undefined)
+    data.description = payload.description;
+  if (payload.categoryId !== undefined) {
+    data.category = { connect: { id: payload.categoryId } };
+  }
+  if (payload.thumbnail !== undefined)
+    data.thumbnail = payload.thumbnail;
+  if (payload.images !== undefined) {
+    data.images = normalizeImages(payload.images);
+  }
+  if (payload.price !== undefined)
+    data.price = payload.price;
+  if (payload.currency !== undefined)
+    data.currency = payload.currency;
+  if (payload.location !== undefined)
+    data.location = payload.location;
+  if (payload.tags !== undefined)
+    data.tags = payload.tags;
+  if (payload.productCondition !== undefined) {
+    data.productCondition = payload.productCondition;
+  }
+  if (payload.listingType !== undefined)
+    data.listingType = payload.listingType;
+  if (payload.deliveryDays !== undefined)
+    data.deliveryDays = payload.deliveryDays;
+  if (payload.status !== undefined) {
+    if (payload.status === ProductStatus.BANNED && !isAdmin(user.role)) {
+      throw new AppError(status6.FORBIDDEN, "Only admin can ban a product");
+    }
+    data.status = payload.status;
+  }
+  if (payload.isFeatured !== undefined && isAdmin(user.role)) {
+    data.isFeatured = payload.isFeatured;
+  }
+  const updated = await prisma.product.update({ where: { id }, data });
+  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  return updated;
+};
+var deleteProduct = async (id, user) => {
+  await assertCanModifyProduct(id, user);
+  const data = await prisma.product.update({
+    where: { id },
+    data: { isDeleted: true, deletedAt: new Date }
+  });
+  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  return data;
+};
+var productService = {
+  createProduct,
+  getAllProducts,
+  getProductById,
+  updateProduct,
+  deleteProduct,
+  searchProducts
+};
+
+// src/modules/product/product.controller.ts
+var createProduct2 = catchAsync(async (req, res) => {
+  const sellerId = req.user.id;
+  const payload = req.body;
+  const data = await productService.createProduct(sellerId, payload);
+  sendResponse(res, {
+    status: status7.CREATED,
+    success: true,
+    message: `Product created successfully under category`,
+    data
+  });
+});
+var getAllProducts2 = catchAsync(async (req, res) => {
+  const { data, meta } = await productService.getAllProducts(req.query);
+  res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=30");
+  sendResponse(res, {
+    status: status7.OK,
+    success: true,
+    message: "Products fetched successfully",
+    data,
+    meta
+  });
+});
+var searchProducts2 = catchAsync(async (req, res) => {
+  const { data, meta } = await productService.searchProducts(req.query);
+  res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=30");
+  sendResponse(res, {
+    status: status7.OK,
+    success: true,
+    message: "Search results fetched successfully",
+    data,
+    meta
+  });
+});
+var getProductById2 = catchAsync(async (req, res) => {
+  const { id } = req.params;
+  const data = await productService.getProductById(id);
+  sendResponse(res, {
+    status: status7.OK,
+    success: true,
+    message: "Product fetched successfully",
+    data
+  });
+});
+var updateProduct2 = catchAsync(async (req, res) => {
+  const { id } = req.params;
+  const payload = req.body;
+  const data = await productService.updateProduct(id, req.user, payload);
+  sendResponse(res, {
+    status: status7.OK,
+    success: true,
+    message: "Product updated successfully",
+    data
+  });
+});
+var deleteProduct2 = catchAsync(async (req, res) => {
+  const { id } = req.params;
+  const data = await productService.deleteProduct(id, req.user);
+  sendResponse(res, {
+    status: status7.OK,
+    success: true,
+    message: "Product deleted successfully",
+    data
+  });
+});
+var productController = {
+  createProduct: createProduct2,
+  getAllProducts: getAllProducts2,
+  getProductById: getProductById2,
+  updateProduct: updateProduct2,
+  deleteProduct: deleteProduct2,
+  searchProducts: searchProducts2
+};
+
+// src/modules/product/product.route.ts
+import { Role as Role6 } from "@prisma/client";
+
+// src/shared/middlewares/validateRequest.ts
+var validateRequest = (schema) => {
+  return async (req, res, next) => {
+    try {
+      await schema.parseAsync({ body: req.body, params: req.params, query: req.query });
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+};
+
+// src/zod/product.validation.ts
+import { z } from "zod";
+import { Currency, ListingType, ProductCondition, ProductStatus as ProductStatus2 } from "@prisma/client";
+var createProductSchema = z.object({
+  body: z.object({
+    productTitle: z.string().min(3, "Title must be at least 3 characters").max(255),
+    description: z.string().min(10, "Description must be at least 10 characters"),
+    categoryId: z.string().min(1, "Category is required"),
+    thumbnail: z.string().url().optional(),
+    images: z.union([
+      z.string().min(1, "Image is required"),
+      z.array(z.string().url()).min(1, "Image is required")
+    ]),
+    price: z.number().positive("Price must be a positive number"),
+    location: z.string().min(1, "Location is required"),
+    tags: z.array(z.string().min(1, "Tag cannot be empty")).optional(),
+    currency: z.nativeEnum(Currency).optional(),
+    productCondition: z.nativeEnum(ProductCondition).optional(),
+    listingType: z.nativeEnum(ListingType).optional(),
+    deliveryDays: z.number().int().positive("Delivery days must be a positive number"),
+    status: z.nativeEnum(ProductStatus2).optional(),
+    isFeatured: z.boolean().optional()
+  })
+});
+var updateProductSchema = z.object({
+  body: z.object({
+    productTitle: z.string().min(3).max(255).optional(),
+    description: z.string().min(10).optional(),
+    categoryId: z.string().optional(),
+    thumbnail: z.string().url().optional(),
+    images: z.union([z.string().min(1), z.array(z.string().url())]).optional(),
+    price: z.number().positive().optional(),
+    location: z.string().optional(),
+    tags: z.array(z.string().min(1)).optional(),
+    currency: z.nativeEnum(Currency).optional(),
+    productCondition: z.nativeEnum(ProductCondition).optional(),
+    listingType: z.nativeEnum(ListingType).optional(),
+    deliveryDays: z.number().int().positive().optional(),
+    revisions: z.number().int().positive().optional(),
+    status: z.nativeEnum(ProductStatus2).optional(),
+    isFeatured: z.boolean().optional(),
+    expiresAt: z.string().datetime().optional()
+  })
+});
+var productValidation = {
+  createProductSchema,
+  updateProductSchema
+};
+
+// src/modules/product/product.route.ts
+var router2 = Router2();
+router2.get("/", productController.getAllProducts);
+router2.get("/search", productController.searchProducts);
+router2.get("/:id", productController.getProductById);
+router2.post("/", checkAuth(Role6.SUPER_ADMIN, Role6.CX_ADMIN, Role6.CUSTOMER), validateRequest(productValidation.createProductSchema), productController.createProduct);
+router2.patch("/:id", checkAuth(Role6.SUPER_ADMIN, Role6.CX_ADMIN, Role6.CUSTOMER), validateRequest(productValidation.updateProductSchema), productController.updateProduct);
+router2.delete("/:id", checkAuth(Role6.SUPER_ADMIN, Role6.CX_ADMIN, Role6.CUSTOMER), productController.deleteProduct);
+var productRoutes = router2;
+
+// src/modules/category/category.route.ts
+import { Router as Router3 } from "express";
+
+// src/modules/category/category.controller.ts
+import { status as status8 } from "http-status";
+
+// src/modules/category/category.service.ts
+var CATEGORY_CACHE_NAMESPACE = "categories";
+var createCategory = async (payload) => {
+  const { name, slug, image, parentId } = payload;
+  const data = await prisma.category.create({
+    data: { name, slug, image, parentId: parentId ?? null }
+  });
+  await bumpCacheVersion(CATEGORY_CACHE_NAMESPACE);
+  return data;
+};
+var getAllCategories = async () => {
+  const version = await getCacheVersion(CATEGORY_CACHE_NAMESPACE);
+  const cacheKey = `categories:v${version}:tree`;
+  const cached = await cacheGet(cacheKey);
+  if (cached)
+    return cached;
+  const data = await prisma.category.findMany({
+    where: { parentId: null, isActive: true },
+    include: {
+      children: {
+        where: { isActive: true },
+        include: {
+          children: { where: { isActive: true } }
+        }
+      }
+    },
+    orderBy: { name: "asc" }
+  });
+  await cacheSet(cacheKey, data);
+  return data;
+};
+var getCategoryById = async (id) => {
+  const data = await prisma.category.findUnique({
+    where: { id },
+    include: {
+      parent: { select: { id: true, name: true, slug: true } },
+      children: { where: { isActive: true } }
+    }
+  });
+  return data;
+};
+var getCategoryBySlug = async (slug) => {
+  const data = await prisma.category.findFirst({
+    where: { slug },
+    include: {
+      parent: { select: { id: true, name: true, slug: true } },
+      children: { where: { isActive: true } }
+    }
+  });
+  return data;
+};
+var updateCategory = async (id, payload) => {
+  const { name, slug, image, parentId, isActive } = payload;
+  const data = await prisma.category.update({
+    where: { id },
+    data: { name, slug, image, parentId, isActive }
+  });
+  await bumpCacheVersion(CATEGORY_CACHE_NAMESPACE);
+  return data;
+};
+var deleteCategory = async (id) => {
+  const data = await prisma.category.update({
+    where: { id },
+    data: { isActive: false }
+  });
+  await bumpCacheVersion(CATEGORY_CACHE_NAMESPACE);
+  return data;
+};
+var categoryService = {
+  createCategory,
+  getAllCategories,
+  getCategoryById,
+  getCategoryBySlug,
+  updateCategory,
+  deleteCategory
+};
+
+// src/modules/category/category.controller.ts
+var createCategory2 = catchAsync(async (req, res) => {
+  const payload = req.body;
+  const data = await categoryService.createCategory(payload);
+  sendResponse(res, {
+    status: status8.CREATED,
+    success: true,
+    message: "Category created successfully",
+    data
+  });
+});
+var getAllCategories2 = catchAsync(async (req, res) => {
+  const data = await categoryService.getAllCategories();
+  res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=60");
+  sendResponse(res, {
+    status: status8.OK,
+    success: true,
+    message: "Categories fetched successfully",
+    data
+  });
+});
+var getCategoryById2 = catchAsync(async (req, res) => {
+  const id = req.params.id;
+  const data = await categoryService.getCategoryById(id);
+  sendResponse(res, {
+    status: status8.OK,
+    success: true,
+    message: "Category fetched successfully",
+    data
+  });
+});
+var getCategoryBySlug2 = catchAsync(async (req, res) => {
+  const { slug } = req.params;
+  const data = await categoryService.getCategoryBySlug(slug);
+  sendResponse(res, {
+    status: status8.OK,
+    success: true,
+    message: "Category fetched successfully",
+    data
+  });
+});
+var updateCategory2 = catchAsync(async (req, res) => {
+  const id = req.params.id;
+  const payload = req.body;
+  const data = await categoryService.updateCategory(id, payload);
+  sendResponse(res, {
+    status: status8.OK,
+    success: true,
+    message: "Category updated successfully",
+    data
+  });
+});
+var deleteCategory2 = catchAsync(async (req, res) => {
+  const id = req.params.id;
+  const data = await categoryService.deleteCategory(id);
+  sendResponse(res, {
+    status: status8.OK,
+    success: true,
+    message: "Category deleted successfully",
+    data
+  });
+});
+var categoryController = {
+  createCategory: createCategory2,
+  getAllCategories: getAllCategories2,
+  getCategoryById: getCategoryById2,
+  getCategoryBySlug: getCategoryBySlug2,
+  updateCategory: updateCategory2,
+  deleteCategory: deleteCategory2
+};
+
+// src/modules/category/category.route.ts
+import { Role as Role7 } from "@prisma/client";
+
+// src/zod/category.validation.ts
+import { z as z2 } from "zod";
+var createCategorySchema = z2.object({
+  body: z2.object({
+    name: z2.string().min(2, "Category name is required").max(100),
+    slug: z2.string().min(2).max(100).regex(/^[a-z0-9-]+$/, "Slug can only contain lowercase letters, numbers and dashes"),
+    image: z2.string().url("Image must be a valid URL"),
+    parentId: z2.string().min(1).optional()
+  })
+});
+var updateCategorySchema = z2.object({
+  body: z2.object({
+    name: z2.string().min(2).max(100).optional(),
+    slug: z2.string().min(2).max(100).regex(/^[a-z0-9-]+$/, "Slug can only contain lowercase letters, numbers and dashes").optional(),
+    image: z2.string().url().optional(),
+    parentId: z2.string().min(1).nullable().optional(),
+    isActive: z2.boolean().optional()
+  })
+});
+var categoryValidation = {
+  createCategorySchema,
+  updateCategorySchema
+};
+
+// src/modules/category/category.route.ts
+var router3 = Router3();
+router3.get("/", categoryController.getAllCategories);
+router3.get("/slug/:slug", categoryController.getCategoryBySlug);
+router3.get("/:id", categoryController.getCategoryById);
+router3.post("/", checkAuth(Role7.SUPER_ADMIN), validateRequest(categoryValidation.createCategorySchema), categoryController.createCategory);
+router3.patch("/:id", checkAuth(Role7.SUPER_ADMIN), validateRequest(categoryValidation.updateCategorySchema), categoryController.updateCategory);
+router3.delete("/:id", checkAuth(Role7.SUPER_ADMIN), categoryController.deleteCategory);
+var categoryRoutes = router3;
+
+// src/modules/payment/payment.route.ts
+import { Router as Router4 } from "express";
+import express from "express";
+import rateLimit2 from "express-rate-limit";
+
+// src/modules/payment/payment.controller.ts
+import status13 from "http-status";
+
+// src/modules/payment/payment.config.ts
+import status9 from "http-status";
+import Stripe from "stripe";
+var envValue = (name) => {
+  const value = process.env[name]?.trim();
+  if (!value || /^your[_-]/i.test(value) || /placeholder/i.test(value)) {
+    return;
+  }
+  return value;
+};
+var notConfigured = (missing) => new AppError(status9.SERVICE_UNAVAILABLE, `payment not configured (missing: ${missing.join(", ")})`);
+var frontendUrl = () => (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/$/, "");
+var backendUrl = () => (process.env.BACKEND_URL || process.env.APP_URL || "http://localhost:5000").replace(/\/$/, "");
+var stripeClient = null;
+var getStripe = () => {
+  const secretKey = envValue("STRIPE_SECRET_KEY");
+  if (!secretKey)
+    throw notConfigured(["STRIPE_SECRET_KEY"]);
+  if (!stripeClient)
+    stripeClient = new Stripe(secretKey);
+  return stripeClient;
+};
+var getStripeWebhookSecret = () => {
+  const secret = envValue("STRIPE_WEBHOOK_SECRET");
+  if (!secret)
+    throw notConfigured(["STRIPE_WEBHOOK_SECRET"]);
+  return secret;
+};
+var getSslCommerzConfig = () => {
+  const storeId = envValue("SSLCOMMERZ_STORE_ID");
+  const storePassword = envValue("SSLCOMMERZ_STORE_PASSWORD");
+  const missing = [];
+  if (!storeId)
+    missing.push("SSLCOMMERZ_STORE_ID");
+  if (!storePassword)
+    missing.push("SSLCOMMERZ_STORE_PASSWORD");
+  if (missing.length > 0)
+    throw notConfigured(missing);
+  const isLive = ["true", "1", "yes"].includes((process.env.SSLCOMMERZ_IS_LIVE || "").trim().toLowerCase());
+  const base = isLive ? "https://securepay.sslcommerz.com" : "https://sandbox.sslcommerz.com";
+  return {
+    storeId,
+    storePassword,
+    isLive,
+    sessionUrl: `${base}/gwprocess/v4/api.php`,
+    validationUrl: `${base}/validator/api/validationserverAPI.php`
+  };
+};
+var logPaymentError = (context, error, meta = {}) => {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`[payment] ${context}: ${message}`, meta);
+};
+var logPaymentInfo = (context, meta = {}) => {
+  console.log(`[payment] ${context}`, meta);
+};
+
+// src/modules/payment/payment.service.ts
+import { randomBytes } from "crypto";
+import status12 from "http-status";
+import { PaymentMethod as PaymentMethod2 } from "@prisma/client";
+
+// src/modules/order/order.service.ts
+import status11 from "http-status";
+import {
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+  Prisma as Prisma4,
+  ProductStatus as ProductStatus3,
+  Role as Role8,
+  SellerEarningStatus
+} from "@prisma/client";
+
+// src/modules/coupon/coupon.service.ts
+import status10 from "http-status";
+import { CouponType, Prisma as Prisma2 } from "@prisma/client";
+var normalizeCode = (code) => code.trim().toUpperCase();
+var calculateDiscount = (coupon, subtotal) => {
+  const sub = new Prisma2.Decimal(subtotal);
+  const raw = coupon.type === CouponType.PERCENT ? sub.mul(coupon.value).div(100) : new Prisma2.Decimal(coupon.value);
+  return Prisma2.Decimal.min(raw, sub).toDecimalPlaces(2, Prisma2.Decimal.ROUND_HALF_UP);
+};
+var assertUsable = (coupon, subtotal) => {
+  if (!coupon)
+    throw new AppError(status10.NOT_FOUND, "Coupon code not found");
+  if (!coupon.isActive)
+    throw new AppError(status10.BAD_REQUEST, "This coupon is not active");
+  if (coupon.expiresAt && coupon.expiresAt.getTime() < Date.now())
+    throw new AppError(status10.BAD_REQUEST, "This coupon has expired");
+  if (coupon.usageLimit !== null && coupon.usedCount >= coupon.usageLimit)
+    throw new AppError(status10.BAD_REQUEST, "This coupon usage limit is reached");
+  if (subtotal.lessThan(coupon.minOrder))
+    throw new AppError(status10.BAD_REQUEST, `This coupon needs a minimum order of ${coupon.minOrder.toString()}`);
+  return coupon;
+};
+var validateCoupon = async (code, subtotal) => {
+  const sub = new Prisma2.Decimal(subtotal).toDecimalPlaces(2);
+  const coupon = await prisma.coupon.findUnique({
+    where: { code: normalizeCode(code) }
+  });
+  assertUsable(coupon, sub);
+  const discountAmount = calculateDiscount(coupon, sub);
+  return {
+    code: coupon.code,
+    type: coupon.type,
+    value: Number(coupon.value),
+    subtotal: Number(sub),
+    discountAmount: Number(discountAmount),
+    totalAfterDiscount: Number(sub.minus(discountAmount))
+  };
+};
+var applyCouponInTransaction = async (tx, code, subtotal) => {
+  const coupon = await tx.coupon.findUnique({
+    where: { code: normalizeCode(code) }
+  });
+  assertUsable(coupon, subtotal);
+  const claimed = await tx.coupon.updateMany({
+    where: {
+      id: coupon.id,
+      isActive: true,
+      ...coupon.usageLimit !== null ? { usedCount: { lt: coupon.usageLimit } } : {}
+    },
+    data: { usedCount: { increment: 1 } }
+  });
+  if (claimed.count !== 1) {
+    throw new AppError(status10.CONFLICT, "This coupon usage limit is reached");
+  }
+  return {
+    code: coupon.code,
+    discountAmount: calculateDiscount(coupon, subtotal)
+  };
+};
+var listCoupons = () => prisma.coupon.findMany({ orderBy: { createdAt: "desc" } });
+var createCoupon = async (payload) => {
+  const code = normalizeCode(payload.code);
+  const existing = await prisma.coupon.findUnique({ where: { code } });
+  if (existing)
+    throw new AppError(status10.CONFLICT, "A coupon with this code already exists");
+  return prisma.coupon.create({
+    data: {
+      code,
+      type: payload.type,
+      value: payload.value,
+      minOrder: payload.minOrder ?? 0,
+      expiresAt: payload.expiresAt ? new Date(payload.expiresAt) : null,
+      usageLimit: payload.usageLimit ?? null,
+      isActive: payload.isActive ?? true
+    }
+  });
+};
+var updateCoupon = async (id, payload) => {
+  const existing = await prisma.coupon.findUnique({ where: { id } });
+  if (!existing)
+    throw new AppError(status10.NOT_FOUND, "Coupon not found");
+  return prisma.coupon.update({
+    where: { id },
+    data: {
+      ...payload.type ? { type: payload.type } : {},
+      ...payload.value !== undefined ? { value: payload.value } : {},
+      ...payload.minOrder !== undefined ? { minOrder: payload.minOrder } : {},
+      ...payload.expiresAt !== undefined ? { expiresAt: payload.expiresAt ? new Date(payload.expiresAt) : null } : {},
+      ...payload.usageLimit !== undefined ? { usageLimit: payload.usageLimit } : {},
+      ...payload.isActive !== undefined ? { isActive: payload.isActive } : {}
+    }
+  });
+};
+var deleteCoupon = async (id) => {
+  const existing = await prisma.coupon.findUnique({ where: { id } });
+  if (!existing)
+    throw new AppError(status10.NOT_FOUND, "Coupon not found");
+  await prisma.coupon.delete({ where: { id } });
+  return { id };
+};
+var couponService = {
+  validateCoupon,
+  listCoupons,
+  createCoupon,
+  updateCoupon,
+  deleteCoupon,
+  calculateDiscount,
+  applyCouponInTransaction
+};
+
+// src/modules/site-setting/site-setting.service.ts
+import { FestivalTheme, Prisma as Prisma3 } from "@prisma/client";
+var getTheme = async () => {
+  const setting = await prisma.siteSetting.findUnique({
+    where: { id: "site" }
+  });
+  return {
+    festivalTheme: setting?.festivalTheme ?? FestivalTheme.NORMAL,
+    bannerText: setting?.bannerText ?? null
+  };
+};
+var updateTheme = async (payload) => {
+  const setting = await prisma.siteSetting.upsert({
+    where: { id: "site" },
+    create: {
+      id: "site",
+      festivalTheme: payload.festivalTheme,
+      bannerText: payload.bannerText ?? null
+    },
+    update: {
+      festivalTheme: payload.festivalTheme,
+      ...payload.bannerText !== undefined ? { bannerText: payload.bannerText } : {}
+    }
+  });
+  return {
+    festivalTheme: setting.festivalTheme,
+    bannerText: setting.bannerText
+  };
+};
+var defaultSiteSettings = () => ({
+  siteName: "Opperd",
+  contactEmail: null,
+  contactPhone: null,
+  commissionPercent: envVars.PLATFORM_COMMISSION_PERCENT,
+  deliveryCharge: 0,
+  festivalTheme: FestivalTheme.NORMAL,
+  bannerText: null
+});
+var serializeSiteSettings = (setting) => {
+  if (!setting)
+    return defaultSiteSettings();
+  return {
+    siteName: setting.siteName || "Opperd",
+    contactEmail: setting.contactEmail,
+    contactPhone: setting.contactPhone,
+    commissionPercent: setting.commissionPercent !== null ? Number(setting.commissionPercent) : envVars.PLATFORM_COMMISSION_PERCENT,
+    deliveryCharge: Number(setting.deliveryCharge),
+    festivalTheme: setting.festivalTheme,
+    bannerText: setting.bannerText
+  };
+};
+var getSiteSettings = async () => {
+  try {
+    const setting = await prisma.siteSetting.findUnique({
+      where: { id: "site" }
+    });
+    return serializeSiteSettings(setting);
+  } catch (error) {
+    console.warn("[site-settings] Falling back to defaults:", error);
+    return defaultSiteSettings();
+  }
+};
+var updateSiteSettings = async (payload) => {
+  const data = {};
+  if (payload.siteName !== undefined)
+    data.siteName = payload.siteName.trim();
+  if (payload.contactEmail !== undefined)
+    data.contactEmail = payload.contactEmail?.trim() || null;
+  if (payload.contactPhone !== undefined)
+    data.contactPhone = payload.contactPhone?.trim() || null;
+  if (payload.commissionPercent !== undefined)
+    data.commissionPercent = payload.commissionPercent;
+  if (payload.deliveryCharge !== undefined)
+    data.deliveryCharge = payload.deliveryCharge;
+  if (payload.festivalTheme !== undefined)
+    data.festivalTheme = payload.festivalTheme;
+  if (payload.bannerText !== undefined)
+    data.bannerText = payload.bannerText?.trim() || null;
+  const setting = await prisma.siteSetting.upsert({
+    where: { id: "site" },
+    create: {
+      id: "site",
+      siteName: payload.siteName?.trim() || "Opperd",
+      contactEmail: payload.contactEmail?.trim() || null,
+      contactPhone: payload.contactPhone?.trim() || null,
+      commissionPercent: payload.commissionPercent ?? null,
+      deliveryCharge: payload.deliveryCharge ?? 0,
+      festivalTheme: payload.festivalTheme ?? FestivalTheme.NORMAL,
+      bannerText: payload.bannerText?.trim() || null
+    },
+    update: data
+  });
+  return serializeSiteSettings(setting);
+};
+var getOrderPricing = async (client = prisma) => {
+  try {
+    const setting = await client.siteSetting.findUnique({
+      where: { id: "site" },
+      select: { commissionPercent: true, deliveryCharge: true }
+    });
+    return {
+      commissionPercent: setting?.commissionPercent !== null && setting?.commissionPercent !== undefined ? Number(setting.commissionPercent) : envVars.PLATFORM_COMMISSION_PERCENT,
+      deliveryCharge: new Prisma3.Decimal(setting?.deliveryCharge ?? 0).toDecimalPlaces(2)
+    };
+  } catch (error) {
+    console.warn("[site-settings] Order pricing fallback to env:", error);
+    return {
+      commissionPercent: envVars.PLATFORM_COMMISSION_PERCENT,
+      deliveryCharge: new Prisma3.Decimal(0)
+    };
+  }
+};
+var siteSettingService = {
+  getTheme,
+  updateTheme,
+  getSiteSettings,
+  updateSiteSettings,
+  getOrderPricing
+};
+
+// src/modules/order/order.service.ts
+var isAdmin2 = (role) => role === Role8.SUPER_ADMIN || role === Role8.CX_ADMIN;
+var orderInclude = {
+  items: {
+    include: {
+      product: {
+        select: { id: true, productTitle: true, thumbnail: true, images: true, status: true }
+      },
+      seller: { select: { id: true, name: true, email: true } }
+    }
+  },
+  buyer: { select: { id: true, name: true, email: true } },
+  payments: {
+    select: {
+      id: true,
+      amount: true,
+      currency: true,
+      status: true,
+      method: true,
+      transactionId: true,
+      createdAt: true
+    },
+    orderBy: { createdAt: "desc" }
+  }
+};
+var serializeOrder = (order) => ({
+  ...order,
+  paymentStatus: order.status === OrderStatus.CANCELLED ? "CANCELLED" : order.paidAt || order.payments.some((p) => p.status === PaymentStatus.COMPLETED) ? "PAID" : "PENDING"
+});
+var calculateCommission = (grossAmount, commissionPercent = envVars.PLATFORM_COMMISSION_PERCENT) => {
+  const gross = new Prisma4.Decimal(grossAmount);
+  const commissionAmount = gross.mul(commissionPercent).div(100).toDecimalPlaces(2, Prisma4.Decimal.ROUND_HALF_UP);
+  const sellerAmount = gross.minus(commissionAmount).toDecimalPlaces(2);
+  return {
+    grossAmount: gross.toDecimalPlaces(2),
+    commissionPercent: new Prisma4.Decimal(commissionPercent),
+    commissionAmount,
+    sellerAmount
+  };
+};
+var createOrder = async (buyerId, payload) => {
+  const productIds = payload.items.map((item) => item.productId);
+  const pricing = await getOrderPricing();
+  const order = await prisma.$transaction(async (tx) => {
+    const products = await tx.product.findMany({
+      where: { id: { in: productIds }, isDeleted: false }
+    });
+    if (products.length !== productIds.length) {
+      throw new AppError(status11.NOT_FOUND, "One or more products not found");
+    }
+    for (const product of products) {
+      if (product.status !== ProductStatus3.ACTIVE) {
+        throw new AppError(status11.CONFLICT, `"${product.productTitle}" is not available for order (status: ${product.status})`);
+      }
+      if (product.sellerId === buyerId) {
+        throw new AppError(status11.BAD_REQUEST, "You cannot order your own product");
+      }
+    }
+    const currencies = new Set(products.map((p) => p.currency));
+    if (currencies.size > 1) {
+      throw new AppError(status11.BAD_REQUEST, "All products in one order must have the same currency");
+    }
+    const currency = products[0].currency;
+    const items = payload.items.map((item) => {
+      const product = products.find((p) => p.id === item.productId);
+      const unitPrice = new Prisma4.Decimal(product.price);
+      return {
+        productId: product.id,
+        sellerId: product.sellerId,
+        productTitle: product.productTitle,
+        unitPrice,
+        quantity: item.quantity,
+        totalPrice: unitPrice.mul(item.quantity).toDecimalPlaces(2)
+      };
+    });
+    const subtotal = items.reduce((sum, item) => sum.plus(item.totalPrice), new Prisma4.Decimal(0)).toDecimalPlaces(2);
+    const shippingFee = pricing.deliveryCharge;
+    let couponCode = null;
+    let discountAmount = new Prisma4.Decimal(0);
+    if (payload.couponCode) {
+      const applied = await applyCouponInTransaction(tx, payload.couponCode, subtotal);
+      couponCode = applied.code;
+      discountAmount = applied.discountAmount;
+    }
+    const totalAmount = subtotal.plus(shippingFee).minus(discountAmount).toDecimalPlaces(2);
+    const reserved = await tx.product.updateMany({
+      where: { id: { in: productIds }, status: ProductStatus3.ACTIVE },
+      data: { status: ProductStatus3.RESERVED }
+    });
+    if (reserved.count !== productIds.length) {
+      throw new AppError(status11.CONFLICT, "One or more products were just reserved by another buyer");
+    }
+    return tx.order.create({
+      data: {
+        buyerId,
+        status: OrderStatus.PENDING,
+        paymentMethod: payload.paymentMethod ?? PaymentMethod.CASH_ON_DELIVERY,
+        currency,
+        subtotal,
+        shippingFee,
+        couponCode,
+        discountAmount,
+        totalAmount,
+        shippingName: payload.shippingName,
+        shippingPhone: payload.shippingPhone,
+        shippingAddress: payload.shippingAddress,
+        shippingCity: payload.shippingCity,
+        shippingCountry: payload.shippingCountry,
+        shippingPostalCode: payload.shippingPostalCode,
+        note: payload.note,
+        items: { create: items }
+      },
+      include: orderInclude
+    });
+  });
+  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  return serializeOrder(order);
+};
+var getMyOrders = async (buyerId, query = {}) => {
+  const { page, limit, skip, take } = getPagination(query, 10);
+  const where = { buyerId };
+  if (typeof query.status === "string" && Object.values(OrderStatus).includes(query.status)) {
+    where.status = query.status;
+  }
+  const [orders, total] = await Promise.all([
+    prisma.order.findMany({
+      where,
+      include: orderInclude,
+      orderBy: { createdAt: "desc" },
+      skip,
+      take
+    }),
+    prisma.order.count({ where })
+  ]);
+  return {
+    data: orders.map(serializeOrder),
+    meta: buildPaginationMeta(total, page, limit)
+  };
+};
+var getAllOrders = async (query = {}) => {
+  const { page, limit, skip, take } = getPagination(query, 20);
+  const where = {};
+  if (typeof query.status === "string" && Object.values(OrderStatus).includes(query.status)) {
+    where.status = query.status;
+  }
+  const [orders, total] = await Promise.all([
+    prisma.order.findMany({
+      where,
+      include: orderInclude,
+      orderBy: { createdAt: "desc" },
+      skip,
+      take
+    }),
+    prisma.order.count({ where })
+  ]);
+  return {
+    data: orders.map(serializeOrder),
+    meta: buildPaginationMeta(total, page, limit)
+  };
+};
+var getOrderById = async (id, user) => {
+  const order = await prisma.order.findUnique({
+    where: { id },
+    include: orderInclude
+  });
+  if (!order) {
+    throw new AppError(status11.NOT_FOUND, "Order not found");
+  }
+  const isBuyer = order.buyerId === user.id;
+  const isSeller = order.items.some((item) => item.sellerId === user.id);
+  if (!isBuyer && !isSeller && !isAdmin2(user.role)) {
+    throw new AppError(status11.FORBIDDEN, "You cannot view this order");
+  }
+  return serializeOrder(order);
+};
+var markOrderPaid = async (orderId, paymentInfo = {}) => {
+  const pricing = await getOrderPricing();
+  const result = await prisma.$transaction(async (tx) => {
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      include: { items: true }
+    });
+    if (!order) {
+      throw new AppError(status11.NOT_FOUND, "Order not found");
+    }
+    if (order.status === OrderStatus.CANCELLED) {
+      throw new AppError(status11.CONFLICT, "Cannot pay for a cancelled order");
+    }
+    if (paymentInfo.amount !== undefined && Math.abs(paymentInfo.amount - Number(order.totalAmount)) > 0.01) {
+      throw new AppError(status11.CONFLICT, "Paid amount does not match order total");
+    }
+    if (paymentInfo.currency && paymentInfo.currency !== order.currency) {
+      throw new AppError(status11.CONFLICT, "Paid currency does not match order currency");
+    }
+    let existingPayment = paymentInfo.transactionId ? await tx.payment.findUnique({
+      where: { transactionId: paymentInfo.transactionId }
+    }) : null;
+    if (existingPayment && existingPayment.orderId !== orderId) {
+      throw new AppError(status11.CONFLICT, "Transaction already used for another order");
+    }
+    if (!existingPayment) {
+      existingPayment = await tx.payment.findFirst({
+        where: { orderId, status: PaymentStatus.COMPLETED }
+      });
+    }
+    if (!existingPayment) {
+      await tx.payment.create({
+        data: {
+          buyerId: order.buyerId,
+          orderId: order.id,
+          amount: paymentInfo.amount ?? order.totalAmount,
+          currency: paymentInfo.currency ?? order.currency,
+          status: PaymentStatus.COMPLETED,
+          method: paymentInfo.method ?? order.paymentMethod,
+          transactionId: paymentInfo.transactionId,
+          gatewayResponse: paymentInfo.gatewayResponse ?? undefined
+        }
+      });
+    } else if (existingPayment.status !== PaymentStatus.COMPLETED) {
+      await tx.payment.update({
+        where: { id: existingPayment.id },
+        data: {
+          status: PaymentStatus.COMPLETED,
+          ...paymentInfo.method ? { method: paymentInfo.method } : {},
+          ...paymentInfo.gatewayResponse ? {
+            gatewayResponse: paymentInfo.gatewayResponse
+          } : {}
+        }
+      });
+    }
+    await tx.order.update({
+      where: { id: orderId },
+      data: {
+        ...order.status === OrderStatus.PENDING ? { status: OrderStatus.PAID } : {},
+        ...order.paidAt ? {} : { paidAt: new Date },
+        ...paymentInfo.method ? { paymentMethod: paymentInfo.method } : {}
+      }
+    });
+    await tx.product.updateMany({
+      where: { id: { in: order.items.map((item) => item.productId) } },
+      data: { status: ProductStatus3.SOLD }
+    });
+    for (const item of order.items) {
+      const existing = await tx.sellerEarning.findUnique({
+        where: { orderItemId: item.id }
+      });
+      if (existing)
+        continue;
+      const commission = calculateCommission(item.totalPrice, pricing.commissionPercent);
+      await tx.sellerEarning.create({
+        data: {
+          sellerId: item.sellerId,
+          orderId: order.id,
+          orderItemId: item.id,
+          grossAmount: commission.grossAmount,
+          commissionPercent: commission.commissionPercent,
+          commissionAmount: commission.commissionAmount,
+          sellerAmount: commission.sellerAmount,
+          currency: order.currency,
+          status: SellerEarningStatus.PENDING
+        }
+      });
+    }
+    return tx.order.findUniqueOrThrow({
+      where: { id: orderId },
+      include: orderInclude
+    });
+  });
+  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  return serializeOrder(result);
+};
+var ALLOWED_TRANSITIONS = {
+  PENDING: [OrderStatus.PAID, OrderStatus.CANCELLED],
+  PAID: [OrderStatus.SHIPPED, OrderStatus.CANCELLED],
+  SHIPPED: [OrderStatus.DELIVERED],
+  DELIVERED: [OrderStatus.COMPLETED],
+  COMPLETED: [],
+  CANCELLED: []
+};
+var updateOrderStatus = async (id, payload) => {
+  const order = await prisma.order.findUnique({
+    where: { id },
+    include: { items: true }
+  });
+  if (!order) {
+    throw new AppError(status11.NOT_FOUND, "Order not found");
+  }
+  if (order.status === payload.status) {
+    if (payload.trackingNumber) {
+      const updated = await prisma.order.update({
+        where: { id },
+        data: { trackingNumber: payload.trackingNumber },
+        include: orderInclude
+      });
+      return serializeOrder(updated);
+    }
+    throw new AppError(status11.BAD_REQUEST, `Order is already ${payload.status}`);
+  }
+  if (!ALLOWED_TRANSITIONS[order.status].includes(payload.status)) {
+    throw new AppError(status11.BAD_REQUEST, `Cannot change order status from ${order.status} to ${payload.status}`);
+  }
+  if (payload.status === OrderStatus.PAID) {
+    return markOrderPaid(id, { method: order.paymentMethod });
+  }
+  const updated = await prisma.$transaction(async (tx) => {
+    if (payload.status === OrderStatus.CANCELLED) {
+      await tx.product.updateMany({
+        where: {
+          id: { in: order.items.map((item) => item.productId) },
+          status: { in: [ProductStatus3.RESERVED, ProductStatus3.SOLD] }
+        },
+        data: { status: ProductStatus3.ACTIVE }
+      });
+      await tx.sellerEarning.updateMany({
+        where: { orderId: id, status: { not: SellerEarningStatus.PAID } },
+        data: { status: SellerEarningStatus.CANCELLED }
+      });
+      await tx.payment.updateMany({
+        where: { orderId: id, status: PaymentStatus.COMPLETED },
+        data: { status: PaymentStatus.REFUNDED, refundedAt: new Date }
+      });
+    }
+    if (payload.status === OrderStatus.COMPLETED) {
+      await tx.sellerEarning.updateMany({
+        where: { orderId: id, status: SellerEarningStatus.PENDING },
+        data: { status: SellerEarningStatus.AVAILABLE }
+      });
+    }
+    return tx.order.update({
+      where: { id },
+      data: {
+        status: payload.status,
+        ...payload.trackingNumber ? { trackingNumber: payload.trackingNumber } : {}
+      },
+      include: orderInclude
+    });
+  });
+  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  return serializeOrder(updated);
+};
+var orderService = {
+  createOrder,
+  getMyOrders,
+  getAllOrders,
+  getOrderById,
+  updateOrderStatus,
+  markOrderPaid,
+  calculateCommission
+};
+
+// src/modules/payment/payment.service.ts
+var db = prisma;
+var KNOWN_CURRENCIES = new Set([
+  "BDT",
+  "USD",
+  "GBP",
+  "EUR",
+  "AED",
+  "SAR",
+  "QAR",
+  "KWD",
+  "BHD",
+  "OMR",
+  "CAD",
+  "AUD"
+]);
+var ZERO_DECIMAL = new Set(["JPY", "KRW", "VND", "CLP", "ISK", "UGX"]);
+var orderTotal = (order) => Number(order.totalAmount ?? order.total ?? order.amount ?? NaN);
+var orderBuyerId = (order) => order.buyerId ?? order.userId ?? order.customerId;
+var getPayableOrder = async (orderId, buyerId) => {
+  const order = await db.order.findUnique({ where: { id: orderId } });
+  if (!order)
+    throw new AppError(status12.NOT_FOUND, "Order not found");
+  const ownerId = orderBuyerId(order);
+  if (ownerId && ownerId !== buyerId) {
+    throw new AppError(status12.FORBIDDEN, "This order does not belong to you");
+  }
+  if (order.status === "CANCELLED") {
+    throw new AppError(status12.CONFLICT, "Cancelled order cannot be paid");
+  }
+  if (order.paymentStatus === "PAID" || order.status === "PAID") {
+    throw new AppError(status12.CONFLICT, "Order is already paid");
+  }
+  const total = orderTotal(order);
+  if (!Number.isFinite(total) || total <= 0) {
+    throw new AppError(status12.BAD_REQUEST, "Order total is invalid");
+  }
+  const completed = await db.payment.findFirst({
+    where: { orderId, status: "COMPLETED" }
+  });
+  if (completed) {
+    throw new AppError(status12.CONFLICT, "Order is already paid");
+  }
+  return { order, total };
+};
+var createPendingPayment = async (args) => db.payment.create({
+  data: {
+    buyerId: args.buyerId,
+    orderId: args.orderId,
+    amount: args.amount,
+    currency: KNOWN_CURRENCIES.has(args.currency) ? args.currency : "USD",
+    status: "PENDING",
+    method: args.method,
+    type: "PRODUCT_PURCHASE",
+    ...args.transactionId ? { transactionId: args.transactionId } : {}
+  }
+});
+var updatePayment = async (payment, data, gatewayPatch) => db.payment.update({
+  where: { id: payment.id },
+  data: {
+    ...data,
+    ...gatewayPatch ? {
+      gatewayResponse: {
+        ...payment.gatewayResponse ?? {},
+        ...gatewayPatch
+      }
+    } : {}
+  }
+});
+var PAYMENT_METHODS = new Set(Object.values(PaymentMethod2));
+var syncOrderPaid = async (payment, gatewayPatch, extraData = {}) => {
+  const orderId = payment.orderId;
+  if (!orderId)
+    return;
+  const method = typeof extraData.method === "string" && PAYMENT_METHODS.has(extraData.method) ? extraData.method : PAYMENT_METHODS.has(payment.method) ? payment.method : undefined;
+  const transactionId = typeof extraData.transactionId === "string" ? extraData.transactionId : payment.transactionId ?? undefined;
+  try {
+    await markOrderPaid(orderId, {
+      method,
+      transactionId,
+      gatewayResponse: {
+        ...payment.gatewayResponse ?? {},
+        ...gatewayPatch
+      },
+      amount: Number(payment.amount),
+      currency: KNOWN_CURRENCIES.has(payment.currency) ? payment.currency : undefined
+    });
+  } catch (error) {
+    logPaymentError("markOrderPaid failed", error, {
+      orderId,
+      paymentId: payment.id
+    });
+  }
+};
+var markPaymentPaid = async (payment, gatewayPatch, extraData = {}) => {
+  if (payment.status === "COMPLETED") {
+    logPaymentInfo("duplicate paid callback ignored", {
+      paymentId: payment.id,
+      transactionId: payment.transactionId
+    });
+    await syncOrderPaid(payment, gatewayPatch, extraData);
+    return { alreadyPaid: true };
+  }
+  await updatePayment(payment, { status: "COMPLETED", ...extraData }, { ...gatewayPatch, paidAt: new Date().toISOString() });
+  await syncOrderPaid(payment, gatewayPatch, extraData);
+  return { alreadyPaid: false };
+};
+var markPaymentStatus = async (payment, nextStatus, gatewayPatch) => {
+  if (payment.status === "COMPLETED")
+    return;
+  await updatePayment(payment, { status: nextStatus }, gatewayPatch);
+};
+var createStripeCheckout = async (orderId, buyer) => {
+  const stripe = getStripe();
+  const { order, total } = await getPayableOrder(orderId, buyer.id);
+  const currency = (order.currency || "USD").toUpperCase();
+  if (currency === "BDT") {
+    throw new AppError(status12.BAD_REQUEST, "Stripe does not support BDT orders, please pay with SSLCommerz (bKash/Nagad)");
+  }
+  const payment = await createPendingPayment({
+    orderId,
+    buyerId: buyer.id,
+    amount: total,
+    currency,
+    method: "STRIPE"
+  });
+  try {
+    const session = await stripe.checkout.sessions.create({
+      mode: "payment",
+      client_reference_id: orderId,
+      customer_email: buyer.email || undefined,
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency: currency.toLowerCase(),
+            unit_amount: ZERO_DECIMAL.has(currency) ? Math.round(total) : Math.round(total * 100),
+            product_data: { name: `Opperd order ${orderId}` }
+          }
+        }
+      ],
+      metadata: { orderId, paymentId: payment.id, buyerId: buyer.id },
+      success_url: `${frontendUrl()}/orders/${encodeURIComponent(orderId)}?payment=success`,
+      cancel_url: `${frontendUrl()}/orders/${encodeURIComponent(orderId)}?payment=cancelled`
+    });
+    if (!session.url)
+      throw new Error("Stripe did not return a checkout URL");
+    await updatePayment(payment, { transactionId: session.id }, { gateway: "STRIPE", stripeSessionId: session.id });
+    return { url: session.url, paymentId: payment.id };
+  } catch (error) {
+    await markPaymentStatus(payment, "FAILED", { gateway: "STRIPE" }).catch(() => {
+      return;
+    });
+    logPaymentError("stripe checkout session create failed", error, {
+      orderId,
+      paymentId: payment.id
+    });
+    if (error instanceof AppError)
+      throw error;
+    throw new AppError(status12.BAD_GATEWAY, "Could not create Stripe checkout session");
+  }
+};
+var findPaymentForStripeSession = async (session) => {
+  const paymentId = session.metadata?.paymentId;
+  if (paymentId) {
+    const byId = await db.payment.findUnique({ where: { id: paymentId } });
+    if (byId)
+      return byId;
+  }
+  const byTransaction = await db.payment.findUnique({
+    where: { transactionId: session.id }
+  });
+  if (byTransaction)
+    return byTransaction;
+  const orderId = session.metadata?.orderId || session.client_reference_id;
+  if (orderId) {
+    return db.payment.findFirst({
+      where: { orderId, method: "STRIPE", status: "PENDING" },
+      orderBy: { createdAt: "desc" }
+    });
+  }
+  return null;
+};
+var handleStripeEvent = async (event) => {
+  const paidEvents = new Set([
+    "checkout.session.completed",
+    "checkout.session.async_payment_succeeded"
+  ]);
+  if (paidEvents.has(event.type)) {
+    const session = event.data.object;
+    if (session.payment_status !== "paid") {
+      logPaymentInfo("stripe session not paid yet", {
+        eventType: event.type,
+        sessionId: session.id,
+        paymentStatus: session.payment_status
+      });
+      return;
+    }
+    const payment = await findPaymentForStripeSession(session);
+    if (!payment) {
+      logPaymentError("stripe webhook: payment record not found", new Error(event.type), {
+        sessionId: session.id,
+        eventId: event.id
+      });
+      return;
+    }
+    const currency = (session.currency || "").toUpperCase();
+    const expectedMinor = ZERO_DECIMAL.has(currency) ? Math.round(Number(payment.amount)) : Math.round(Number(payment.amount) * 100);
+    if (session.amount_total !== null && session.amount_total !== expectedMinor) {
+      logPaymentError("stripe webhook amount mismatch", new Error(`expected ${expectedMinor}, got ${session.amount_total}`), { paymentId: payment.id, sessionId: session.id, currency });
+      return;
+    }
+    await markPaymentPaid(payment, {
+      gateway: "STRIPE",
+      stripeEventId: event.id,
+      stripeSessionId: session.id,
+      stripePaymentIntentId: typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id
+    }, payment.transactionId ? {} : { transactionId: session.id });
+    return;
+  }
+  if (event.type === "checkout.session.async_payment_failed" || event.type === "checkout.session.expired") {
+    const session = event.data.object;
+    const payment = await findPaymentForStripeSession(session);
+    if (payment) {
+      await markPaymentStatus(payment, event.type === "checkout.session.expired" ? "CANCELLED" : "FAILED", { gateway: "STRIPE", stripeEventId: event.id, stripeSessionId: session.id });
+    }
+    return;
+  }
+  logPaymentInfo("stripe webhook event ignored", { eventType: event.type });
+};
+var initSslCommerz = async (orderId, buyer, preferredMethod) => {
+  const config = getSslCommerzConfig();
+  const { order, total } = await getPayableOrder(orderId, buyer.id);
+  const currency = (order.currency || "BDT").toUpperCase();
+  if (currency !== "BDT") {
+    throw new AppError(status12.BAD_REQUEST, "SSLCommerz (bKash/Nagad) only supports BDT orders, please pay with Stripe");
+  }
+  if (total < 10 || total > 500000) {
+    throw new AppError(status12.BAD_REQUEST, "SSLCommerz payment amount must be between 10 and 500000 BDT");
+  }
+  const tranId = `OPP${Date.now()}${randomBytes(4).toString("hex").toUpperCase()}`;
+  const payment = await createPendingPayment({
+    orderId,
+    buyerId: buyer.id,
+    amount: total,
+    currency: "BDT",
+    method: preferredMethod ?? "SSLCOMMERZ",
+    transactionId: tranId
+  });
+  const callbackBase = `${backendUrl()}/api/v1/payments/sslcommerz`;
+  const params = new URLSearchParams({
+    store_id: config.storeId,
+    store_passwd: config.storePassword,
+    total_amount: total.toFixed(2),
+    currency: "BDT",
+    tran_id: tranId,
+    success_url: `${callbackBase}/success`,
+    fail_url: `${callbackBase}/fail`,
+    cancel_url: `${callbackBase}/cancel`,
+    ipn_url: `${callbackBase}/ipn`,
+    cus_name: order.shippingName || buyer.name || "Opperd Customer",
+    cus_email: buyer.email || "customer@opperd.com",
+    cus_add1: order.shippingAddress || "Bangladesh",
+    cus_city: order.shippingCity || "Dhaka",
+    cus_postcode: order.shippingPostalCode || "1000",
+    cus_country: "Bangladesh",
+    cus_phone: order.shippingPhone || "01700000000",
+    shipping_method: "NO",
+    product_name: `Opperd order ${orderId}`,
+    product_category: "marketplace",
+    product_profile: "general",
+    value_a: orderId,
+    value_b: payment.id,
+    ...preferredMethod ? { multi_card_name: preferredMethod.toLowerCase() } : {}
+  });
+  try {
+    const response = await fetch(config.sessionUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: params.toString()
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || data?.status !== "SUCCESS" || !data.GatewayPageURL) {
+      throw new Error(`SSLCommerz session failed: ${data?.failedreason || `HTTP ${response.status}`}`);
+    }
+    await updatePayment(payment, {}, {
+      gateway: "SSLCOMMERZ",
+      sslcommerzSessionKey: data.sessionkey,
+      isLive: config.isLive
+    });
+    return { gatewayUrl: data.GatewayPageURL, paymentId: payment.id };
+  } catch (error) {
+    await markPaymentStatus(payment, "FAILED", { gateway: "SSLCOMMERZ" }).catch(() => {
+      return;
+    });
+    logPaymentError("sslcommerz init failed", error, {
+      orderId,
+      paymentId: payment.id,
+      tranId
+    });
+    throw new AppError(status12.BAD_GATEWAY, "Could not create SSLCommerz payment session");
+  }
+};
+var findPaymentForSslCallback = async (payload) => {
+  if (payload.value_b) {
+    const byId = await db.payment.findUnique({ where: { id: payload.value_b } });
+    if (byId)
+      return byId;
+  }
+  if (payload.tran_id) {
+    return db.payment.findUnique({ where: { transactionId: payload.tran_id } });
+  }
+  return null;
+};
+var methodFromCardType = (cardType) => {
+  const normalized = (cardType || "").toUpperCase();
+  if (normalized.includes("BKASH"))
+    return "BKASH";
+  if (normalized.includes("NAGAD"))
+    return "NAGAD";
+  return;
+};
+var validateSslCommerzPayment = async (payload, payment) => {
+  if (!payload.val_id)
+    return false;
+  const config = getSslCommerzConfig();
+  const url = new URL(config.validationUrl);
+  url.searchParams.set("val_id", payload.val_id);
+  url.searchParams.set("store_id", config.storeId);
+  url.searchParams.set("store_passwd", config.storePassword);
+  url.searchParams.set("format", "json");
+  const response = await fetch(url);
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data)
+    return false;
+  if (data.store_id && data.store_id !== config.storeId)
+    return false;
+  if (data.status !== "VALID" && data.status !== "VALIDATED")
+    return false;
+  if (data.tran_id !== payment.transactionId)
+    return false;
+  if ((data.currency || "BDT").toUpperCase() !== "BDT")
+    return false;
+  const paidAmount = Number(data.amount);
+  if (!Number.isFinite(paidAmount) || Math.abs(paidAmount - Number(payment.amount)) > 0.01) {
+    logPaymentError("sslcommerz validation amount mismatch", new Error(`expected ${Number(payment.amount)}, got ${data.amount}`), { paymentId: payment.id, tranId: payment.transactionId });
+    return false;
+  }
+  return true;
+};
+var handleSslCommerzPaidCallback = async (payload, source) => {
+  const payment = await findPaymentForSslCallback(payload);
+  if (!payment) {
+    logPaymentError(`sslcommerz ${source}: payment record not found`, new Error(source), {
+      tranId: payload.tran_id
+    });
+    return { orderId: payload.value_a, paid: false, alreadyPaid: false };
+  }
+  const orderId = payment.orderId || payload.value_a;
+  if (payment.status === "COMPLETED") {
+    logPaymentInfo(`sslcommerz ${source}: duplicate callback ignored`, {
+      paymentId: payment.id,
+      tranId: payment.transactionId
+    });
+    await syncOrderPaid(payment, { gateway: "SSLCOMMERZ", paidVia: source });
+    return { orderId, paid: true, alreadyPaid: true };
+  }
+  const valid = await validateSslCommerzPayment(payload, payment);
+  if (!valid) {
+    logPaymentError(`sslcommerz ${source}: validation failed`, new Error(`status=${payload.status ?? "unknown"}`), { paymentId: payment.id, tranId: payment.transactionId });
+    return { orderId, paid: false, alreadyPaid: false };
+  }
+  const method = methodFromCardType(payload.card_type);
+  const { alreadyPaid } = await markPaymentPaid(payment, {
+    gateway: "SSLCOMMERZ",
+    sslcommerzValId: payload.val_id,
+    sslcommerzBankTranId: payload.bank_tran_id,
+    sslcommerzCardType: payload.card_type,
+    paidVia: source
+  }, method ? { method } : {});
+  return { orderId, paid: true, alreadyPaid };
+};
+var handleSslCommerzFailedCallback = async (payload, nextStatus) => {
+  const payment = await findPaymentForSslCallback(payload);
+  if (payment) {
+    await markPaymentStatus(payment, nextStatus, {
+      gateway: "SSLCOMMERZ",
+      sslcommerzStatus: payload.status
+    });
+    return { orderId: payment.orderId || payload.value_a };
+  }
+  return { orderId: payload.value_a };
+};
+var paymentService = {
+  createStripeCheckout,
+  handleStripeEvent,
+  initSslCommerz,
+  handleSslCommerzPaidCallback,
+  handleSslCommerzFailedCallback
+};
+
+// src/modules/payment/payment.controller.ts
+var requireOrderId = (req) => {
+  const orderId = req.body?.orderId;
+  if (typeof orderId !== "string" || orderId.trim() === "") {
+    throw new AppError(status13.BAD_REQUEST, "orderId is required");
+  }
+  return orderId.trim();
+};
+var buyerOf = (req) => ({
+  id: req.user.id,
+  name: req.user.name,
+  email: req.user.email
+});
+var createStripeCheckout2 = catchAsync(async (req, res) => {
+  getStripe();
+  const orderId = requireOrderId(req);
+  const { url, paymentId } = await paymentService.createStripeCheckout(orderId, buyerOf(req));
+  res.status(status13.OK).json({
+    success: true,
+    message: "Stripe checkout session created",
+    url,
+    data: { url, paymentId }
+  });
+});
+var stripeWebhook = catchAsync(async (req, res) => {
+  const stripe = getStripe();
+  const webhookSecret = getStripeWebhookSecret();
+  const signature = req.headers["stripe-signature"];
+  if (typeof signature !== "string" || signature === "") {
+    throw new AppError(status13.BAD_REQUEST, "Missing stripe-signature header");
+  }
+  const rawBody = Buffer.isBuffer(req.body) ? req.body : JSON.stringify(req.body ?? {});
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
+  } catch (error) {
+    logPaymentError("stripe webhook signature verification failed", error);
+    throw new AppError(status13.BAD_REQUEST, "Invalid Stripe webhook signature");
+  }
+  await paymentService.handleStripeEvent(event);
+  res.status(status13.OK).json({ received: true });
+});
+var initSslCommerz2 = catchAsync(async (req, res) => {
+  getSslCommerzConfig();
+  const orderId = requireOrderId(req);
+  const rawMethod = req.body?.method;
+  const method = typeof rawMethod === "string" ? rawMethod.trim().toUpperCase() : undefined;
+  if (method !== undefined && method !== "" && method !== "BKASH" && method !== "NAGAD") {
+    throw new AppError(status13.BAD_REQUEST, "method must be BKASH or NAGAD");
+  }
+  const { gatewayUrl, paymentId } = await paymentService.initSslCommerz(orderId, buyerOf(req), method === "BKASH" || method === "NAGAD" ? method : undefined);
+  res.status(status13.OK).json({
+    success: true,
+    message: "SSLCommerz payment session created",
+    gatewayUrl,
+    data: { gatewayUrl, paymentId }
+  });
+});
+var sslCallbackOf = (req) => req.body ?? {};
+var redirectToOrder = (res, orderId, payment) => {
+  const target = orderId ? `${frontendUrl()}/orders/${encodeURIComponent(orderId)}?payment=${payment}` : `${frontendUrl()}/orders?payment=${payment}`;
+  res.redirect(status13.SEE_OTHER, target);
+};
+var sslCommerzSuccess = catchAsync(async (req, res) => {
+  const payload = sslCallbackOf(req);
+  try {
+    const { orderId, paid } = await paymentService.handleSslCommerzPaidCallback(payload, "success");
+    redirectToOrder(res, orderId, paid ? "success" : "failed");
+  } catch (error) {
+    logPaymentError("sslcommerz success callback failed", error, {
+      tranId: payload.tran_id
+    });
+    redirectToOrder(res, payload.value_a, "failed");
+  }
+});
+var sslCommerzFail = catchAsync(async (req, res) => {
+  const payload = sslCallbackOf(req);
+  try {
+    const { orderId } = await paymentService.handleSslCommerzFailedCallback(payload, "FAILED");
+    redirectToOrder(res, orderId, "failed");
+  } catch (error) {
+    logPaymentError("sslcommerz fail callback failed", error, {
+      tranId: payload.tran_id
+    });
+    redirectToOrder(res, payload.value_a, "failed");
+  }
+});
+var sslCommerzCancel = catchAsync(async (req, res) => {
+  const payload = sslCallbackOf(req);
+  try {
+    const { orderId } = await paymentService.handleSslCommerzFailedCallback(payload, "CANCELLED");
+    redirectToOrder(res, orderId, "cancelled");
+  } catch (error) {
+    logPaymentError("sslcommerz cancel callback failed", error, {
+      tranId: payload.tran_id
+    });
+    redirectToOrder(res, payload.value_a, "cancelled");
+  }
+});
+var sslCommerzIpn = catchAsync(async (req, res) => {
+  getSslCommerzConfig();
+  const payload = sslCallbackOf(req);
+  if (!payload.tran_id && !payload.value_b) {
+    throw new AppError(status13.BAD_REQUEST, "tran_id is required");
+  }
+  const { paid, alreadyPaid } = await paymentService.handleSslCommerzPaidCallback(payload, "ipn");
+  if (!paid) {
+    res.status(status13.BAD_REQUEST).json({ success: false, message: "IPN validation failed" });
+    return;
+  }
+  res.status(status13.OK).json({ success: true, alreadyPaid });
+});
+var paymentController = {
+  createStripeCheckout: createStripeCheckout2,
+  stripeWebhook,
+  initSslCommerz: initSslCommerz2,
+  sslCommerzSuccess,
+  sslCommerzFail,
+  sslCommerzCancel,
+  sslCommerzIpn
+};
+
+// src/modules/payment/payment.route.ts
+var router4 = Router4();
+var checkoutLimiter = rateLimit2({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many payment requests, please try again later"
+  }
+});
+var callbackLimiter = rateLimit2({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: "Too many requests" }
+});
+router4.post("/stripe/checkout", checkoutLimiter, checkAuth(), paymentController.createStripeCheckout);
+router4.post("/stripe/webhook", callbackLimiter, express.raw({ type: "application/json" }), paymentController.stripeWebhook);
+router4.post("/sslcommerz/init", checkoutLimiter, checkAuth(), paymentController.initSslCommerz);
+var formBody = express.urlencoded({ extended: true });
+router4.post("/sslcommerz/success", callbackLimiter, formBody, paymentController.sslCommerzSuccess);
+router4.post("/sslcommerz/fail", callbackLimiter, formBody, paymentController.sslCommerzFail);
+router4.post("/sslcommerz/cancel", callbackLimiter, formBody, paymentController.sslCommerzCancel);
+router4.post("/sslcommerz/ipn", callbackLimiter, formBody, paymentController.sslCommerzIpn);
+var paymentRoutes = router4;
+
+// src/modules/media/media.route.ts
+import { Router as Router5 } from "express";
+import multer from "multer";
+import { Role as Role9 } from "@prisma/client";
+
+// src/modules/media/media.controller.ts
+import status16 from "http-status";
+
+// src/modules/media/media.service.ts
+import status15 from "http-status";
+
+// src/config/media.ts
+import { v2 as cloudinary } from "cloudinary";
+import status14 from "http-status";
+cloudinary.config({
+  cloud_name: envVars.CLOUDINARY.CLOUDINARY_CLOUD_NAME,
+  api_key: envVars.CLOUDINARY.CLOUDINARY_API_KEY,
+  api_secret: envVars.CLOUDINARY.CLOUDINARY_API_SECRET,
+  secure: true
+});
+var isPlaceholder2 = (value) => !value || value.startsWith("your_") || value.startsWith("your-");
+var isCloudinaryConfigured = () => !isPlaceholder2(envVars.CLOUDINARY.CLOUDINARY_CLOUD_NAME) && !isPlaceholder2(envVars.CLOUDINARY.CLOUDINARY_API_KEY) && !isPlaceholder2(envVars.CLOUDINARY.CLOUDINARY_API_SECRET);
+var assertCloudinaryConfigured = () => {
+  if (!isCloudinaryConfigured()) {
+    throw new AppError(status14.INTERNAL_SERVER_ERROR, "Cloudinary is not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in server .env.");
+  }
+};
+var buildOptimizedUrl = (secureUrl, width = 1200) => secureUrl.replace("/image/upload/", `/image/upload/f_auto,q_auto,w_${width},c_limit/`);
+var uploadFileToCloudinary = async (buffer, fileName, folderName) => {
+  assertCloudinaryConfigured();
+  if (!buffer || !fileName) {
+    throw new AppError(status14.BAD_REQUEST, "File buffer and file name are required for upload");
+  }
+  const extension = fileName.split(".").pop()?.toLocaleLowerCase();
+  const fileNameWithoutExtension = fileName.split(".").slice(0, -1).join(".").toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9\-]/g, "");
+  const uniqueName = Math.random().toString(36).substring(2) + "-" + Date.now() + "-" + fileNameWithoutExtension;
+  const defaultFolder = extension === "pdf" ? "pdfs" : extension === "mp4" ? "videos" : "images";
+  const safeFolder = (folderName ?? `app/${defaultFolder}`).replace(/[^a-zA-Z0-9/_-]/g, "").replace(/^\/+|\/+$/g, "");
+  return new Promise((resolve, reject) => {
+    cloudinary.uploader.upload_stream({
+      resource_type: "auto",
+      public_id: uniqueName,
+      folder: safeFolder
+    }, (error, result) => {
+      if (error) {
+        console.error("Cloudinary upload error:", error.message);
+        return reject(new AppError(status14.INTERNAL_SERVER_ERROR, "Failed to upload file to Cloudinary. Check Cloudinary credentials."));
+      }
+      resolve(result);
+    }).end(buffer);
+  });
+};
+var deleteFileFromCloudinary = async (url) => {
+  try {
+    const regex = /\/v\d+\/(.+?)(?:\.[a-zA-Z0-9]+)+$/;
+    const match = url.match(regex);
+    if (match && match[1]) {
+      const publicId = match[1];
+      const tryTypes = [
+        "image",
+        "video",
+        "raw"
+      ];
+      for (const t of tryTypes) {
+        try {
+          await cloudinary.uploader.destroy(publicId, { resource_type: t });
+        } catch {}
+      }
+      console.log(`File ${publicId} deleted from cloudinary`);
+    }
+  } catch (error) {
+    console.error("Error deleting file from Cloudinary:", error);
+    throw new AppError(status14.INTERNAL_SERVER_ERROR, "Failed to delete file from Cloudinary");
+  }
+};
+var cloudinaryUpload = cloudinary;
+
+// src/modules/media/media.service.ts
+var ALLOWED_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif"
+];
+var uploadImages = async (files, folder = "opperd/products") => {
+  assertCloudinaryConfigured();
+  if (!files || files.length === 0) {
+    throw new AppError(status15.BAD_REQUEST, "No image file provided. Send multipart form-data with field name 'files'.");
+  }
+  if (files.length > envVars.MEDIA_MAX_FILES) {
+    throw new AppError(status15.BAD_REQUEST, `You can upload up to ${envVars.MEDIA_MAX_FILES} images at a time.`);
+  }
+  const maxBytes = envVars.MEDIA_MAX_FILE_SIZE_MB * 1024 * 1024;
+  for (const file of files) {
+    if (!ALLOWED_IMAGE_TYPES.includes(file.mimetype)) {
+      throw new AppError(status15.BAD_REQUEST, `"${file.originalname}" is not a supported image. Allowed: JPG, PNG, WEBP, GIF, AVIF.`);
+    }
+    if (file.size > maxBytes) {
+      throw new AppError(status15.BAD_REQUEST, `"${file.originalname}" is larger than ${envVars.MEDIA_MAX_FILE_SIZE_MB}MB.`);
+    }
+  }
+  const uploaded = [];
+  try {
+    for (const file of files) {
+      const result = await uploadFileToCloudinary(file.buffer, file.originalname, folder);
+      uploaded.push({
+        url: result.secure_url,
+        optimizedUrl: buildOptimizedUrl(result.secure_url, 1200),
+        thumbnailUrl: buildOptimizedUrl(result.secure_url, 400),
+        publicId: result.public_id,
+        width: result.width,
+        height: result.height,
+        format: result.format,
+        bytes: result.bytes
+      });
+    }
+  } catch (error) {
+    await Promise.allSettled(uploaded.map((image) => cloudinaryUpload.uploader.destroy(image.publicId)));
+    throw error;
+  }
+  return { urls: uploaded.map((image) => image.url), images: uploaded };
+};
+var signMedia = async (payload) => {
+  assertCloudinaryConfigured();
+  const { publicId, transformation } = payload;
+  const options = transformation ? { transformation } : undefined;
+  const url = cloudinaryUpload.url(publicId, options);
+  return { url };
+};
+var createMediaPresign = async (payload) => {
+  assertCloudinaryConfigured();
+  const timestamp = Math.floor(Date.now() / 1000);
+  const paramsToSign = { timestamp };
+  if (payload.folder)
+    paramsToSign.folder = payload.folder;
+  if (payload.publicId)
+    paramsToSign.public_id = payload.publicId;
+  if (payload.resourceType && payload.resourceType !== "auto")
+    paramsToSign.resource_type = payload.resourceType;
+  const resourceType = payload.resourceType || "auto";
+  if (payload.unsigned) {
+    const upload_preset = envVars.CLOUDINARY.CLOUDINARY_UPLOAD_PRESET ?? undefined;
+    const uploadUrl = `https://api.cloudinary.com/v1_1/${envVars.CLOUDINARY.CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`;
+    return {
+      uploadUrl,
+      upload_preset,
+      unsigned: true,
+      folder: payload.folder,
+      publicId: payload.publicId,
+      resourceType: payload.resourceType
+    };
+  }
+  const signature = cloudinaryUpload.utils.api_sign_request(paramsToSign, envVars.CLOUDINARY.CLOUDINARY_API_SECRET);
+  const uploadUrl = `https://api.cloudinary.com/v1_1/${envVars.CLOUDINARY.CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`;
+  return {
+    uploadUrl,
+    api_key: envVars.CLOUDINARY.CLOUDINARY_API_KEY,
+    timestamp,
+    signature,
+    folder: payload.folder,
+    publicId: payload.publicId,
+    resourceType: payload.resourceType,
+    unsigned: false
+  };
+};
+var deleteMediaUploads = async (payload) => {
+  assertCloudinaryConfigured();
+  const keys = payload.keys ?? [];
+  const urls = payload.urls ?? [];
+  const deleted = [];
+  const failed = [];
+  for (const key of keys) {
+    try {
+      const tryTypes = [
+        "image",
+        "video",
+        "raw"
+      ];
+      let ok = false;
+      for (const t of tryTypes) {
+        try {
+          const result = await cloudinaryUpload.uploader.destroy(key, {
+            resource_type: t
+          });
+          if (result?.result === "ok") {
+            ok = true;
+            break;
+          }
+        } catch {}
+      }
+      if (ok)
+        deleted.push(key);
+      else
+        failed.push(key);
+    } catch {
+      failed.push(key);
+    }
+  }
+  for (const url of urls) {
+    try {
+      await deleteFileFromCloudinary(url);
+      deleted.push(url);
+    } catch {
+      failed.push(url);
+    }
+  }
+  return { deleted, failed };
+};
+var mediaService = {
+  uploadImages,
+  signMedia,
+  createMediaPresign,
+  deleteMediaUploads
+};
+
+// src/types/media.type.ts
+import { z as z3 } from "zod";
+var mediaSignSchema = z3.object({
+  publicId: z3.string().min(1),
+  transformation: z3.string().min(1).optional()
+});
+var mediaUploadPresignSchema = z3.object({
+  folder: z3.string().min(1).optional(),
+  publicId: z3.string().min(1).optional(),
+  resourceType: z3.enum(["image", "video", "raw", "auto"]).optional().default("auto"),
+  unsigned: z3.boolean().optional().default(false)
+});
+var mediaUploadDeleteSchema = z3.object({
+  keys: z3.array(z3.string().min(1)).optional(),
+  urls: z3.array(z3.string().min(1)).optional()
+}).refine((value) => (value.keys?.length ?? 0) > 0 || (value.urls?.length ?? 0) > 0, {
+  message: "keys or urls required"
+});
+
+// src/modules/media/media.controller.ts
+var uploadImages2 = catchAsync(async (req, res) => {
+  const filesByField = req.files ?? {};
+  const files = [
+    ...filesByField.files ?? [],
+    ...filesByField.images ?? [],
+    ...filesByField.file ?? [],
+    ...filesByField.image ?? []
+  ];
+  const folder = typeof req.body?.folder === "string" && req.body.folder.trim() ? req.body.folder.trim() : "opperd/products";
+  const result = await mediaService.uploadImages(files, folder);
+  sendResponse(res, {
+    status: status16.CREATED,
+    success: true,
+    message: "Images uploaded successfully",
+    data: result
+  });
+});
+var signMedia2 = catchAsync(async (req, res) => {
+  const publicId = req.params.publicId;
+  const transformation = req.query.transformation || undefined;
+  const payload = mediaSignSchema.parse({
+    publicId,
+    transformation
+  });
+  const result = await mediaService.signMedia(payload);
+  sendResponse(res, {
+    status: status16.OK,
+    success: true,
+    message: "Cloudinary URL generated",
+    data: result
+  });
+});
+var createPresign = catchAsync(async (req, res) => {
+  const payload = mediaUploadPresignSchema.parse(req.body);
+  const result = await mediaService.createMediaPresign(payload);
+  sendResponse(res, {
+    status: status16.OK,
+    success: true,
+    message: "Presigned upload created",
+    data: result
+  });
+});
+var deleteUploads = catchAsync(async (req, res) => {
+  const payload = mediaUploadDeleteSchema.parse(req.body);
+  const result = await mediaService.deleteMediaUploads(payload);
+  sendResponse(res, {
+    status: status16.OK,
+    success: true,
+    message: "Uploads deleted",
+    data: result
+  });
+});
+var mediaController = {
+  uploadImages: uploadImages2,
+  signMedia: signMedia2,
+  createPresign,
+  deleteUploads
+};
+
+// src/modules/media/media.route.ts
+var router5 = Router5();
+var allRoles = [Role9.SUPER_ADMIN, Role9.CX_ADMIN, Role9.CUSTOMER];
+var adminRoles = [Role9.SUPER_ADMIN, Role9.CX_ADMIN];
+var upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: envVars.MEDIA_MAX_FILE_SIZE_MB * 1024 * 1024,
+    files: envVars.MEDIA_MAX_FILES
+  }
+});
+router5.post("/upload", checkAuth(...allRoles), uploadLimiter, upload.fields([
+  { name: "files", maxCount: envVars.MEDIA_MAX_FILES },
+  { name: "images", maxCount: envVars.MEDIA_MAX_FILES },
+  { name: "file", maxCount: envVars.MEDIA_MAX_FILES },
+  { name: "image", maxCount: 1 }
+]), mediaController.uploadImages);
+router5.get("/:publicId/transform", checkAuth(...allRoles), mediaController.signMedia);
+router5.post("/upload/presign", checkAuth(...allRoles), uploadLimiter, mediaController.createPresign);
+router5.post("/upload/delete", checkAuth(...adminRoles), mediaController.deleteUploads);
+var mediaRoutes = router5;
+
+// src/modules/order/order.route.ts
+import { Router as Router6 } from "express";
+import { Role as Role10 } from "@prisma/client";
+
+// src/zod/order.validation.ts
+import { z as z4 } from "zod";
+import { OrderStatus as OrderStatus2, PaymentMethod as PaymentMethod3 } from "@prisma/client";
+var createOrderSchema = z4.object({
+  body: z4.object({
+    items: z4.array(z4.object({
+      productId: z4.string().min(1, "productId is required"),
+      quantity: z4.number().int().min(1).max(1, "Each listing is a single unit, quantity must be 1").default(1)
+    })).min(1, "At least one item is required").max(50, "Too many items in one order"),
+    shippingName: z4.string().min(2).optional(),
+    shippingPhone: z4.string().min(6).optional(),
+    shippingAddress: z4.string().min(5).optional(),
+    shippingCity: z4.string().min(2).optional(),
+    shippingCountry: z4.string().optional(),
+    shippingPostalCode: z4.string().optional(),
+    shipping: z4.object({
+      name: z4.string().min(2).optional(),
+      phone: z4.string().min(6).optional(),
+      address: z4.string().min(5).optional(),
+      city: z4.string().min(2).optional(),
+      country: z4.string().optional(),
+      postalCode: z4.string().optional()
+    }).optional(),
+    paymentMethod: z4.nativeEnum(PaymentMethod3).optional(),
+    note: z4.string().max(500).optional(),
+    couponCode: z4.string().trim().min(1).max(40).optional()
+  }).superRefine((body, ctx) => {
+    const name = body.shippingName ?? body.shipping?.name;
+    const phone = body.shippingPhone ?? body.shipping?.phone;
+    const address = body.shippingAddress ?? body.shipping?.address;
+    const city = body.shippingCity ?? body.shipping?.city;
+    if (!name)
+      ctx.addIssue({ code: "custom", path: ["shippingName"], message: "Shipping name is required" });
+    if (!phone)
+      ctx.addIssue({ code: "custom", path: ["shippingPhone"], message: "Shipping phone is required" });
+    if (!address)
+      ctx.addIssue({ code: "custom", path: ["shippingAddress"], message: "Shipping address is required" });
+    if (!city)
+      ctx.addIssue({ code: "custom", path: ["shippingCity"], message: "Shipping city is required" });
+    const ids = body.items.map((item) => item.productId);
+    if (new Set(ids).size !== ids.length) {
+      ctx.addIssue({ code: "custom", path: ["items"], message: "Duplicate product in order items" });
+    }
+  })
+});
+var updateOrderStatusSchema = z4.object({
+  body: z4.object({
+    status: z4.nativeEnum(OrderStatus2),
+    trackingNumber: z4.string().min(1).max(100).optional()
+  })
+});
+var orderValidation = {
+  createOrderSchema,
+  updateOrderStatusSchema
+};
+
+// src/modules/order/order.controller.ts
+import status17 from "http-status";
+var createOrder2 = catchAsync(async (req, res) => {
+  const body = req.body;
+  const payload = {
+    items: body.items,
+    shippingName: body.shippingName ?? body.shipping?.name,
+    shippingPhone: body.shippingPhone ?? body.shipping?.phone,
+    shippingAddress: body.shippingAddress ?? body.shipping?.address,
+    shippingCity: body.shippingCity ?? body.shipping?.city,
+    shippingCountry: body.shippingCountry ?? body.shipping?.country,
+    shippingPostalCode: body.shippingPostalCode ?? body.shipping?.postalCode,
+    paymentMethod: body.paymentMethod,
+    note: body.note,
+    couponCode: body.couponCode
+  };
+  const data = await orderService.createOrder(req.user.id, payload);
+  sendResponse(res, {
+    status: status17.CREATED,
+    success: true,
+    message: "Order placed successfully",
+    data
+  });
+});
+var getMyOrders2 = catchAsync(async (req, res) => {
+  const { data, meta } = await orderService.getMyOrders(req.user.id, req.query);
+  sendResponse(res, {
+    status: status17.OK,
+    success: true,
+    message: "My orders fetched successfully",
+    data,
+    meta
+  });
+});
+var getAllOrders2 = catchAsync(async (req, res) => {
+  const { data, meta } = await orderService.getAllOrders(req.query);
+  sendResponse(res, {
+    status: status17.OK,
+    success: true,
+    message: "Orders fetched successfully",
+    data,
+    meta
+  });
+});
+var getOrderById2 = catchAsync(async (req, res) => {
+  const data = await orderService.getOrderById(req.params.id, req.user);
+  sendResponse(res, {
+    status: status17.OK,
+    success: true,
+    message: "Order fetched successfully",
+    data
+  });
+});
+var updateOrderStatus2 = catchAsync(async (req, res) => {
+  const data = await orderService.updateOrderStatus(req.params.id, req.body);
+  sendResponse(res, {
+    status: status17.OK,
+    success: true,
+    message: "Order status updated successfully",
+    data
+  });
+});
+var orderController = {
+  createOrder: createOrder2,
+  getMyOrders: getMyOrders2,
+  getAllOrders: getAllOrders2,
+  getOrderById: getOrderById2,
+  updateOrderStatus: updateOrderStatus2
+};
+
+// src/modules/order/order.route.ts
+var router6 = Router6();
+var allRoles2 = [Role10.SUPER_ADMIN, Role10.CX_ADMIN, Role10.CUSTOMER];
+var adminRoles2 = [Role10.SUPER_ADMIN, Role10.CX_ADMIN];
+router6.post("/", checkAuth(...allRoles2), paymentLimiter, validateRequest(orderValidation.createOrderSchema), orderController.createOrder);
+router6.get("/my", checkAuth(...allRoles2), orderController.getMyOrders);
+router6.get("/", checkAuth(...adminRoles2), orderController.getAllOrders);
+router6.get("/:id", checkAuth(...allRoles2), orderController.getOrderById);
+router6.patch("/:id/status", checkAuth(...adminRoles2), validateRequest(orderValidation.updateOrderStatusSchema), orderController.updateOrderStatus);
+var orderRoutes = router6;
+
+// src/modules/dashboard/dashboard.route.ts
+import { Router as Router7 } from "express";
+import { Role as Role12 } from "@prisma/client";
+
+// src/zod/dashboard.validation.ts
+import { z as z5 } from "zod";
+import { ProductStatus as ProductStatus4 } from "@prisma/client";
+var approveProductSchema = z5.object({
+  body: z5.object({
+    status: z5.enum([ProductStatus4.ACTIVE, ProductStatus4.BANNED]).optional()
+  }).optional().default({})
+});
+var dashboardValidation = {
+  approveProductSchema
+};
+
+// src/modules/dashboard/dashboard.controller.ts
+import status19 from "http-status";
+
+// src/modules/dashboard/dashboard.service.ts
+import status18 from "http-status";
+import {
+  OrderStatus as OrderStatus3,
+  PaymentStatus as PaymentStatus2,
+  ProductStatus as ProductStatus5,
+  Role as Role11,
+  SellerEarningStatus as SellerEarningStatus2
+} from "@prisma/client";
+var decimalToNumber = (value) => value ? Number(value) : 0;
+var getCustomerDashboard = async (userId, query = {}) => {
+  const { limit } = getPagination(query, 10);
+  const [
+    totalProducts,
+    activeProducts,
+    soldProducts,
+    totalOrders,
+    totalSales,
+    earningAgg,
+    pendingEarningAgg,
+    availableEarningAgg,
+    recentProducts,
+    recentOrders,
+    recentSales,
+    recentEarnings
+  ] = await Promise.all([
+    prisma.product.count({ where: { sellerId: userId, isDeleted: false } }),
+    prisma.product.count({
+      where: { sellerId: userId, isDeleted: false, status: ProductStatus5.ACTIVE }
+    }),
+    prisma.product.count({
+      where: { sellerId: userId, isDeleted: false, status: ProductStatus5.SOLD }
+    }),
+    prisma.order.count({ where: { buyerId: userId } }),
+    prisma.orderItem.count({
+      where: {
+        sellerId: userId,
+        order: { status: { not: OrderStatus3.CANCELLED } }
+      }
+    }),
+    prisma.sellerEarning.aggregate({
+      where: { sellerId: userId, status: { not: SellerEarningStatus2.CANCELLED } },
+      _sum: { grossAmount: true, commissionAmount: true, sellerAmount: true }
+    }),
+    prisma.sellerEarning.aggregate({
+      where: { sellerId: userId, status: SellerEarningStatus2.PENDING },
+      _sum: { sellerAmount: true }
+    }),
+    prisma.sellerEarning.aggregate({
+      where: { sellerId: userId, status: SellerEarningStatus2.AVAILABLE },
+      _sum: { sellerAmount: true }
+    }),
+    prisma.product.findMany({
+      where: { sellerId: userId, isDeleted: false },
+      orderBy: { createdAt: "desc" },
+      take: limit
+    }),
+    prisma.order.findMany({
+      where: { buyerId: userId },
+      include: {
+        items: {
+          include: {
+            product: {
+              select: { id: true, productTitle: true, thumbnail: true, images: true }
+            }
+          }
+        }
+      },
+      orderBy: { createdAt: "desc" },
+      take: limit
+    }),
+    prisma.orderItem.findMany({
+      where: { sellerId: userId },
+      include: {
+        order: { select: { id: true, status: true, createdAt: true, paidAt: true } },
+        product: { select: { id: true, productTitle: true, thumbnail: true, images: true } },
+        earning: true
+      },
+      orderBy: { createdAt: "desc" },
+      take: limit
+    }),
+    prisma.sellerEarning.findMany({
+      where: { sellerId: userId },
+      include: {
+        orderItem: { select: { productTitle: true, productId: true } }
+      },
+      orderBy: { createdAt: "desc" },
+      take: limit
+    })
+  ]);
+  return {
+    summary: {
+      totalProducts,
+      activeProducts,
+      soldProducts,
+      totalOrders,
+      totalSales,
+      earnings: {
+        totalGross: decimalToNumber(earningAgg._sum.grossAmount),
+        totalCommission: decimalToNumber(earningAgg._sum.commissionAmount),
+        totalEarning: decimalToNumber(earningAgg._sum.sellerAmount),
+        pendingEarning: decimalToNumber(pendingEarningAgg._sum.sellerAmount),
+        availableEarning: decimalToNumber(availableEarningAgg._sum.sellerAmount)
+      }
+    },
+    products: recentProducts,
+    orders: recentOrders,
+    sales: recentSales.map((sale) => ({
+      id: sale.id,
+      orderId: sale.orderId,
+      productId: sale.productId,
+      productTitle: sale.productTitle,
+      thumbnail: sale.product.thumbnail,
+      quantity: sale.quantity,
+      grossAmount: sale.totalPrice,
+      commissionAmount: sale.earning?.commissionAmount ?? null,
+      sellerAmount: sale.earning?.sellerAmount ?? null,
+      earningStatus: sale.earning?.status ?? null,
+      orderStatus: sale.order.status,
+      createdAt: sale.createdAt
+    })),
+    earnings: recentEarnings
+  };
+};
+var getAdminDashboard = async () => {
+  const [
+    totalUsers,
+    totalProducts,
+    activeProducts,
+    soldProducts,
+    totalOrders,
+    ordersByStatus,
+    revenueAgg,
+    commissionAgg,
+    recentOrders,
+    recentUsers
+  ] = await Promise.all([
+    prisma.user.count({ where: { isDeleted: false } }),
+    prisma.product.count({ where: { isDeleted: false } }),
+    prisma.product.count({
+      where: { isDeleted: false, status: ProductStatus5.ACTIVE }
+    }),
+    prisma.product.count({
+      where: { isDeleted: false, status: ProductStatus5.SOLD }
+    }),
+    prisma.order.count(),
+    prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.payment.aggregate({
+      where: { status: PaymentStatus2.COMPLETED },
+      _sum: { amount: true }
+    }),
+    prisma.sellerEarning.aggregate({
+      where: { status: { not: SellerEarningStatus2.CANCELLED } },
+      _sum: { grossAmount: true, commissionAmount: true, sellerAmount: true }
+    }),
+    prisma.order.findMany({
+      include: {
+        buyer: { select: { id: true, name: true, email: true } },
+        items: {
+          include: {
+            product: {
+              select: { id: true, productTitle: true, thumbnail: true, images: true }
+            }
+          }
+        }
+      },
+      orderBy: { createdAt: "desc" },
+      take: 10
+    }),
+    prisma.user.findMany({
+      where: { isDeleted: false },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        status: true,
+        createdAt: true
+      },
+      orderBy: { createdAt: "desc" },
+      take: 10
+    })
+  ]);
+  const orderStatusCounts = Object.fromEntries(Object.values(OrderStatus3).map((orderStatus) => [
+    orderStatus,
+    ordersByStatus.find((row) => row.status === orderStatus)?._count._all ?? 0
+  ]));
+  return {
+    summary: {
+      totalUsers,
+      totalProducts,
+      activeProducts,
+      soldProducts,
+      totalOrders,
+      ordersByStatus: orderStatusCounts,
+      totalRevenue: decimalToNumber(revenueAgg._sum.amount),
+      totalGrossSales: decimalToNumber(commissionAgg._sum.grossAmount),
+      totalCommission: decimalToNumber(commissionAgg._sum.commissionAmount),
+      totalSellerEarnings: decimalToNumber(commissionAgg._sum.sellerAmount)
+    },
+    recentOrders,
+    recentUsers
+  };
+};
+var getAdminUsers = async (query = {}) => {
+  const { page, limit, skip, take } = getPagination(query, 20);
+  const where = { isDeleted: false };
+  if (typeof query.role === "string" && Object.values(Role11).includes(query.role)) {
+    where.role = query.role;
+  }
+  if (typeof query.searchTerm === "string" && query.searchTerm.trim()) {
+    const term = query.searchTerm.trim();
+    where.OR = [
+      { name: { contains: term, mode: "insensitive" } },
+      { email: { contains: term, mode: "insensitive" } }
+    ];
+  }
+  const [data, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        status: true,
+        emailVerified: true,
+        image: true,
+        city: true,
+        countryName: true,
+        createdAt: true,
+        _count: { select: { products: true, orders: true } }
+      },
+      orderBy: { createdAt: "desc" },
+      skip,
+      take
+    }),
+    prisma.user.count({ where })
+  ]);
+  return { data, meta: buildPaginationMeta(total, page, limit) };
+};
+var getAdminProducts = async (query = {}) => {
+  const { page, limit, skip, take } = getPagination(query, 20);
+  const where = { isDeleted: false };
+  if (typeof query.status === "string" && Object.values(ProductStatus5).includes(query.status)) {
+    where.status = query.status;
+  }
+  if (typeof query.categoryId === "string" && query.categoryId) {
+    where.categoryId = query.categoryId;
+  }
+  if (typeof query.searchTerm === "string" && query.searchTerm.trim()) {
+    const term = query.searchTerm.trim();
+    where.OR = [
+      { productTitle: { contains: term, mode: "insensitive" } },
+      { description: { contains: term, mode: "insensitive" } }
+    ];
+  }
+  const [data, total] = await Promise.all([
+    prisma.product.findMany({
+      where,
+      include: {
+        seller: { select: { id: true, name: true, email: true } },
+        category: { select: { id: true, name: true } }
+      },
+      orderBy: { createdAt: "desc" },
+      skip,
+      take
+    }),
+    prisma.product.count({ where })
+  ]);
+  return { data, meta: buildPaginationMeta(total, page, limit) };
+};
+var approveProduct = async (id, payload = {}) => {
+  const targetStatus = payload.status ?? ProductStatus5.ACTIVE;
+  if (targetStatus !== ProductStatus5.ACTIVE && targetStatus !== ProductStatus5.BANNED) {
+    throw new AppError(status18.BAD_REQUEST, "Approve status must be ACTIVE or BANNED");
+  }
+  const product = await prisma.product.findFirst({
+    where: { id, isDeleted: false },
+    select: { id: true, status: true }
+  });
+  if (!product) {
+    throw new AppError(status18.NOT_FOUND, "Product not found");
+  }
+  if (targetStatus === ProductStatus5.ACTIVE && (product.status === ProductStatus5.SOLD || product.status === ProductStatus5.RESERVED)) {
+    throw new AppError(status18.CONFLICT, `Cannot approve a ${product.status} product`);
+  }
+  const updated = await prisma.product.update({
+    where: { id },
+    data: { status: targetStatus },
+    include: {
+      seller: { select: { id: true, name: true, email: true } },
+      category: { select: { id: true, name: true } }
+    }
+  });
+  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  return updated;
+};
+var dashboardService = {
+  getCustomerDashboard,
+  getAdminDashboard,
+  getAdminUsers,
+  getAdminProducts,
+  approveProduct
+};
+
+// src/modules/dashboard/dashboard.controller.ts
+var getCustomerDashboard2 = catchAsync(async (req, res) => {
+  const data = await dashboardService.getCustomerDashboard(req.user.id, req.query);
+  sendResponse(res, {
+    status: status19.OK,
+    success: true,
+    message: "Customer dashboard fetched successfully",
+    data
+  });
+});
+var getAdminDashboard2 = catchAsync(async (_req, res) => {
+  const data = await dashboardService.getAdminDashboard();
+  sendResponse(res, {
+    status: status19.OK,
+    success: true,
+    message: "Admin dashboard fetched successfully",
+    data
+  });
+});
+var getAdminUsers2 = catchAsync(async (req, res) => {
+  const { data, meta } = await dashboardService.getAdminUsers(req.query);
+  sendResponse(res, {
+    status: status19.OK,
+    success: true,
+    message: "Users fetched successfully",
+    data,
+    meta
+  });
+});
+var getAdminProducts2 = catchAsync(async (req, res) => {
+  const { data, meta } = await dashboardService.getAdminProducts(req.query);
+  sendResponse(res, {
+    status: status19.OK,
+    success: true,
+    message: "Products fetched successfully",
+    data,
+    meta
+  });
+});
+var approveProduct2 = catchAsync(async (req, res) => {
+  const data = await dashboardService.approveProduct(req.params.id, req.body ?? {});
+  sendResponse(res, {
+    status: status19.OK,
+    success: true,
+    message: data.status === "BANNED" ? "Product banned successfully" : "Product approved successfully",
+    data
+  });
+});
+var dashboardController = {
+  getCustomerDashboard: getCustomerDashboard2,
+  getAdminDashboard: getAdminDashboard2,
+  getAdminUsers: getAdminUsers2,
+  getAdminProducts: getAdminProducts2,
+  approveProduct: approveProduct2
+};
+
+// src/modules/dashboard/dashboard.route.ts
+var router7 = Router7();
+var allRoles3 = [Role12.SUPER_ADMIN, Role12.CX_ADMIN, Role12.CUSTOMER];
+var adminRoles3 = [Role12.SUPER_ADMIN, Role12.CX_ADMIN];
+router7.get("/customer", checkAuth(...allRoles3), dashboardController.getCustomerDashboard);
+router7.get("/admin", checkAuth(...adminRoles3), dashboardController.getAdminDashboard);
+router7.get("/admin/users", checkAuth(...adminRoles3), dashboardController.getAdminUsers);
+router7.get("/admin/products", checkAuth(...adminRoles3), dashboardController.getAdminProducts);
+router7.patch("/admin/products/:id/approve", checkAuth(...adminRoles3), validateRequest(dashboardValidation.approveProductSchema), dashboardController.approveProduct);
+var dashboardRoutes = router7;
+
+// src/modules/coupon/coupon.route.ts
+import { Router as Router8 } from "express";
+import { Role as Role13 } from "@prisma/client";
+
+// src/zod/coupon.validation.ts
+import { z as z6 } from "zod";
+import { CouponType as CouponType2, FestivalTheme as FestivalTheme2 } from "@prisma/client";
+var couponFields = {
+  code: z6.string().trim().min(3, "Coupon code must be at least 3 characters").max(40).regex(/^[A-Za-z0-9_-]+$/, "Code can only contain letters, numbers, - and _"),
+  type: z6.nativeEnum(CouponType2),
+  value: z6.number().positive("Value must be greater than 0"),
+  minOrder: z6.number().min(0).optional(),
+  expiresAt: z6.string().datetime().nullable().optional(),
+  usageLimit: z6.number().int().positive().nullable().optional(),
+  isActive: z6.boolean().optional()
+};
+var checkPercent = (body, ctx) => {
+  if (body.type === CouponType2.PERCENT && body.value !== undefined && body.value > 100) {
+    ctx.addIssue({ code: "custom", path: ["value"], message: "Percent value cannot exceed 100" });
+  }
+};
+var createCouponSchema = z6.object({
+  body: z6.object(couponFields).superRefine(checkPercent)
+});
+var updateCouponSchema = z6.object({
+  body: z6.object({
+    type: couponFields.type.optional(),
+    value: couponFields.value.optional(),
+    minOrder: couponFields.minOrder,
+    expiresAt: couponFields.expiresAt,
+    usageLimit: couponFields.usageLimit,
+    isActive: couponFields.isActive
+  }).superRefine(checkPercent)
+});
+var validateCouponSchema = z6.object({
+  body: z6.object({
+    code: z6.string().trim().min(1, "Coupon code is required"),
+    subtotal: z6.number().min(0, "Subtotal cannot be negative")
+  })
+});
+var updateThemeSchema = z6.object({
+  body: z6.object({
+    festivalTheme: z6.nativeEnum(FestivalTheme2),
+    bannerText: z6.string().trim().max(200).nullable().optional()
+  })
+});
+var couponValidation = {
+  createCouponSchema,
+  updateCouponSchema,
+  validateCouponSchema,
+  updateThemeSchema
+};
+
+// src/modules/coupon/coupon.controller.ts
+import status20 from "http-status";
+var validateCoupon2 = catchAsync(async (req, res) => {
+  const data = await couponService.validateCoupon(req.body.code, req.body.subtotal);
+  sendResponse(res, {
+    status: status20.OK,
+    success: true,
+    message: "Coupon applied successfully",
+    data
+  });
+});
+var listCoupons2 = catchAsync(async (_req, res) => {
+  const data = await couponService.listCoupons();
+  sendResponse(res, {
+    status: status20.OK,
+    success: true,
+    message: "Coupons fetched successfully",
+    data
+  });
+});
+var createCoupon2 = catchAsync(async (req, res) => {
+  const data = await couponService.createCoupon(req.body);
+  sendResponse(res, {
+    status: status20.CREATED,
+    success: true,
+    message: "Coupon created successfully",
+    data
+  });
+});
+var updateCoupon2 = catchAsync(async (req, res) => {
+  const data = await couponService.updateCoupon(req.params.id, req.body);
+  sendResponse(res, {
+    status: status20.OK,
+    success: true,
+    message: "Coupon updated successfully",
+    data
+  });
+});
+var deleteCoupon2 = catchAsync(async (req, res) => {
+  const data = await couponService.deleteCoupon(req.params.id);
+  sendResponse(res, {
+    status: status20.OK,
+    success: true,
+    message: "Coupon deleted successfully",
+    data
+  });
+});
+var couponController = {
+  validateCoupon: validateCoupon2,
+  listCoupons: listCoupons2,
+  createCoupon: createCoupon2,
+  updateCoupon: updateCoupon2,
+  deleteCoupon: deleteCoupon2
+};
+
+// src/modules/coupon/coupon.route.ts
+var router8 = Router8();
+var allRoles4 = [Role13.SUPER_ADMIN, Role13.CX_ADMIN, Role13.CUSTOMER];
+var adminRoles4 = [Role13.SUPER_ADMIN, Role13.CX_ADMIN];
+router8.post("/validate", checkAuth(...allRoles4), validateRequest(couponValidation.validateCouponSchema), couponController.validateCoupon);
+router8.get("/", checkAuth(...adminRoles4), couponController.listCoupons);
+router8.post("/", checkAuth(...adminRoles4), validateRequest(couponValidation.createCouponSchema), couponController.createCoupon);
+router8.patch("/:id", checkAuth(...adminRoles4), validateRequest(couponValidation.updateCouponSchema), couponController.updateCoupon);
+router8.delete("/:id", checkAuth(...adminRoles4), couponController.deleteCoupon);
+var couponRoutes = router8;
+
+// src/modules/site-setting/site-setting.route.ts
+import { Router as Router9 } from "express";
+import { Role as Role14 } from "@prisma/client";
+
+// src/zod/site-setting.validation.ts
+import { z as z7 } from "zod";
+import { FestivalTheme as FestivalTheme3 } from "@prisma/client";
+var updateSiteSettingsSchema = z7.object({
+  body: z7.object({
+    siteName: z7.string().trim().min(1, "Site name cannot be empty").max(100, "Site name must be at most 100 characters").optional(),
+    contactEmail: z7.string().trim().email("Enter a valid contact email").max(254).nullable().optional(),
+    contactPhone: z7.string().trim().regex(/^[+()\-.\s\d]{6,20}$/, "Enter a valid contact phone number").nullable().optional(),
+    commissionPercent: z7.number().min(0, "Commission percent cannot be negative").max(100, "Commission percent cannot exceed 100").nullable().optional(),
+    deliveryCharge: z7.number().min(0, "Delivery charge cannot be negative").max(1e6, "Delivery charge is too large").optional(),
+    festivalTheme: z7.nativeEnum(FestivalTheme3).optional(),
+    bannerText: z7.string().trim().max(200).nullable().optional()
+  })
+});
+var siteSettingValidation = {
+  updateSiteSettingsSchema
+};
+
+// src/modules/site-setting/site-setting.controller.ts
+import status21 from "http-status";
+var getTheme2 = catchAsync(async (_req, res) => {
+  const data = await siteSettingService.getTheme();
+  sendResponse(res, {
+    status: status21.OK,
+    success: true,
+    message: "Site theme fetched successfully",
+    data
+  });
+});
+var updateTheme2 = catchAsync(async (req, res) => {
+  const data = await siteSettingService.updateTheme(req.body);
+  sendResponse(res, {
+    status: status21.OK,
+    success: true,
+    message: "Site theme updated successfully",
+    data
+  });
+});
+var getSiteSettings2 = catchAsync(async (_req, res) => {
+  const data = await siteSettingService.getSiteSettings();
+  sendResponse(res, {
+    status: status21.OK,
+    success: true,
+    message: "Site settings fetched successfully",
+    data
+  });
+});
+var updateSiteSettings2 = catchAsync(async (req, res) => {
+  const data = await siteSettingService.updateSiteSettings(req.body);
+  sendResponse(res, {
+    status: status21.OK,
+    success: true,
+    message: "Site settings updated successfully",
+    data
+  });
+});
+var siteSettingController = {
+  getTheme: getTheme2,
+  updateTheme: updateTheme2,
+  getSiteSettings: getSiteSettings2,
+  updateSiteSettings: updateSiteSettings2
+};
+
+// src/modules/site-setting/site-setting.route.ts
+var router9 = Router9();
+var adminRoles5 = [Role14.SUPER_ADMIN, Role14.CX_ADMIN];
+router9.get("/", siteSettingController.getSiteSettings);
+router9.put("/", checkAuth(...adminRoles5), validateRequest(siteSettingValidation.updateSiteSettingsSchema), siteSettingController.updateSiteSettings);
+router9.get("/theme", siteSettingController.getTheme);
+router9.put("/theme", checkAuth(...adminRoles5), validateRequest(couponValidation.updateThemeSchema), siteSettingController.updateTheme);
+var siteSettingRoutes = router9;
+
+// src/modules/account/account.route.ts
+import { Router as Router10 } from "express";
+import { Role as Role16 } from "@prisma/client";
+
+// src/zod/account.validation.ts
+import { z as z8 } from "zod";
+import { Appearance, ProfileVisibility } from "@prisma/client";
+var usernameField = z8.string().trim().min(3, "Username must be at least 3 characters").max(30, "Username must be at most 30 characters").regex(/^[A-Za-z0-9._]+$/, "Username can only contain letters, numbers, dots and underscores");
+var phoneField = z8.string().trim().regex(/^[+()\-.\s\d]{6,20}$/, "Enter a valid phone number");
+var clearableText = (max) => z8.string().trim().max(max).nullable().optional();
+var updateProfileSchema = z8.object({
+  body: z8.object({
+    name: z8.string().trim().min(1, "Name cannot be empty").max(100, "Name must be at most 100 characters").optional(),
+    username: usernameField.nullable().optional(),
+    bio: z8.string().trim().max(160, "Bio must be at most 160 characters").nullable().optional(),
+    image: clearableText(2048),
+    phone: phoneField.nullable().optional(),
+    countryName: clearableText(100),
+    state: clearableText(100),
+    city: clearableText(100),
+    address: clearableText(300),
+    postalCode: clearableText(20)
+  })
+});
+var updatePreferencesSchema = z8.object({
+  body: z8.object({
+    notifyEmail: z8.boolean().optional(),
+    notifyOrderUpdates: z8.boolean().optional(),
+    notifyPromotions: z8.boolean().optional(),
+    notifyMessages: z8.boolean().optional(),
+    profileVisibility: z8.nativeEnum(ProfileVisibility).optional(),
+    showEmail: z8.boolean().optional(),
+    showPhone: z8.boolean().optional(),
+    appearance: z8.nativeEnum(Appearance).optional(),
+    language: z8.string().trim().min(2, "Language code is too short").max(10, "Language code is too long").regex(/^[A-Za-z-]+$/, "Enter a valid language code").optional()
+  })
+});
+var changePasswordSchema = z8.object({
+  body: z8.object({
+    currentPassword: z8.string().min(1, "Current password is required"),
+    newPassword: z8.string().min(8, "New password must be at least 8 characters").max(128, "New password must be at most 128 characters")
+  })
+});
+var deactivateSchema = z8.object({
+  body: z8.object({
+    password: z8.string().min(1).optional()
+  }).optional().default({})
+});
+var deleteAccountSchema = z8.object({
+  body: z8.object({
+    password: z8.string().min(1).optional(),
+    confirm: z8.literal("DELETE", {
+      message: "Type DELETE to confirm account deletion"
+    })
+  })
+});
+var publicProfileSchema = z8.object({
+  params: z8.object({
+    username: usernameField
+  })
+});
+var accountValidation = {
+  updateProfileSchema,
+  updatePreferencesSchema,
+  changePasswordSchema,
+  deactivateSchema,
+  deleteAccountSchema,
+  publicProfileSchema
+};
+
+// src/modules/account/account.controller.ts
+import status23 from "http-status";
+
+// src/modules/account/account.service.ts
+import status22 from "http-status";
+import {
+  Prisma as Prisma6,
+  ProductStatus as ProductStatus6,
+  ProfileVisibility as ProfileVisibility2,
+  Role as Role15,
+  UserStatus as UserStatus4
+} from "@prisma/client";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
+var serializeSettings = (user) => ({
+  id: user.id,
+  name: user.name,
+  username: user.username,
+  bio: user.bio,
+  image: user.image,
+  email: user.email,
+  emailVerified: user.emailVerified,
+  phone: user.phone,
+  countryName: user.countryName,
+  state: user.state,
+  city: user.city,
+  address: user.address,
+  postalCode: user.postalCode,
+  role: user.role,
+  authProvider: user.authProvider,
+  createdAt: user.createdAt,
+  notifyEmail: user.notifyEmail,
+  notifyOrderUpdates: user.notifyOrderUpdates,
+  notifyPromotions: user.notifyPromotions,
+  notifyMessages: user.notifyMessages,
+  profileVisibility: user.profileVisibility,
+  showEmail: user.showEmail,
+  showPhone: user.showPhone,
+  appearance: user.appearance,
+  language: user.language,
+  deactivatedAt: user.deactivatedAt
+});
+var getActiveUser = async (userId) => {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || user.isDeleted || user.status === UserStatus4.DELETED) {
+    throw new AppError(status22.NOT_FOUND, "User not found");
+  }
+  if (user.status === UserStatus4.BLOCKED) {
+    throw new AppError(status22.FORBIDDEN, "User is blocked");
+  }
+  if (user.deactivatedAt) {
+    throw new AppError(status22.FORBIDDEN, "Account is deactivated. Log in again to reactivate it.");
+  }
+  return user;
+};
+var getSettings = async (userId) => serializeSettings(await getActiveUser(userId));
+var clearable = (value) => value === undefined ? undefined : value?.trim() ? value.trim() : null;
+var updateProfile3 = async (userId, payload) => {
+  const user = await getActiveUser(userId);
+  const data = {};
+  if (payload.name !== undefined)
+    data.name = payload.name.trim();
+  if (payload.bio !== undefined)
+    data.bio = clearable(payload.bio);
+  if (payload.image !== undefined)
+    data.image = clearable(payload.image);
+  if (payload.phone !== undefined)
+    data.phone = clearable(payload.phone);
+  if (payload.countryName !== undefined)
+    data.countryName = clearable(payload.countryName);
+  if (payload.state !== undefined)
+    data.state = clearable(payload.state);
+  if (payload.city !== undefined)
+    data.city = clearable(payload.city);
+  if (payload.address !== undefined)
+    data.address = clearable(payload.address);
+  if (payload.postalCode !== undefined)
+    data.postalCode = clearable(payload.postalCode);
+  if (payload.username !== undefined) {
+    if (payload.username === null || !payload.username.trim()) {
+      data.username = null;
+    } else {
+      const username = payload.username.trim().toLowerCase();
+      if (username !== user.username) {
+        const taken = await prisma.user.findUnique({
+          where: { username },
+          select: { id: true }
+        });
+        if (taken && taken.id !== userId) {
+          throw new AppError(status22.CONFLICT, "This username is already taken. Please choose another one.");
+        }
+      }
+      data.username = username;
+    }
+  }
+  try {
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data
+    });
+    return serializeSettings(updated);
+  } catch (error) {
+    if (error instanceof Prisma6.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new AppError(status22.CONFLICT, "This username is already taken. Please choose another one.");
+    }
+    throw error;
+  }
+};
+var updatePreferences = async (userId, payload) => {
+  await getActiveUser(userId);
+  const data = {};
+  if (payload.notifyEmail !== undefined)
+    data.notifyEmail = payload.notifyEmail;
+  if (payload.notifyOrderUpdates !== undefined)
+    data.notifyOrderUpdates = payload.notifyOrderUpdates;
+  if (payload.notifyPromotions !== undefined)
+    data.notifyPromotions = payload.notifyPromotions;
+  if (payload.notifyMessages !== undefined)
+    data.notifyMessages = payload.notifyMessages;
+  if (payload.profileVisibility !== undefined)
+    data.profileVisibility = payload.profileVisibility;
+  if (payload.showEmail !== undefined)
+    data.showEmail = payload.showEmail;
+  if (payload.showPhone !== undefined)
+    data.showPhone = payload.showPhone;
+  if (payload.appearance !== undefined)
+    data.appearance = payload.appearance;
+  if (payload.language !== undefined)
+    data.language = payload.language.trim().toLowerCase();
+  const updated = await prisma.user.update({ where: { id: userId }, data });
+  return serializeSettings(updated);
+};
+var getCredentialAccount = (userId) => prisma.account.findFirst({
+  where: { userId, providerId: "credential", password: { not: null } }
+});
+var verifyCurrentPassword = async (userId, password, action) => {
+  const account = await getCredentialAccount(userId);
+  if (!account?.password)
+    return null;
+  if (!password) {
+    throw new AppError(status22.BAD_REQUEST, `Password is required to ${action}`);
+  }
+  let matches = false;
+  try {
+    matches = await verifyPassword({ hash: account.password, password });
+  } catch {
+    matches = false;
+  }
+  if (!matches) {
+    throw new AppError(status22.UNAUTHORIZED, "Current password is incorrect");
+  }
+  return account;
+};
+var changePassword3 = async (userId, payload, currentSessionToken) => {
+  await getActiveUser(userId);
+  const account = await getCredentialAccount(userId);
+  if (!account?.password) {
+    throw new AppError(status22.BAD_REQUEST, "This account uses Google sign-in and has no password to change.");
+  }
+  if (payload.newPassword === payload.currentPassword) {
+    throw new AppError(status22.BAD_REQUEST, "New password must be different from the current password");
+  }
+  await verifyCurrentPassword(userId, payload.currentPassword, "change your password");
+  const hashed = await hashPassword(payload.newPassword);
+  const [, updatedUser] = await prisma.$transaction([
+    prisma.account.update({
+      where: { id: account.id },
+      data: { password: hashed }
+    }),
+    prisma.user.update({
+      where: { id: userId },
+      data: {
+        needPasswordChange: false,
+        tokenVersion: { increment: 1 }
+      }
+    }),
+    prisma.session.deleteMany({
+      where: {
+        userId,
+        ...currentSessionToken ? { token: { not: currentSessionToken } } : {}
+      }
+    })
+  ]);
+  return { user: updatedUser };
+};
+var logoutAll = async (userId) => {
+  await getActiveUser(userId);
+  await prisma.$transaction([
+    prisma.session.deleteMany({ where: { userId } }),
+    prisma.user.update({
+      where: { id: userId },
+      data: { tokenVersion: { increment: 1 } }
+    })
+  ]);
+  return { loggedOutAll: true };
+};
+var deactivateAccount = async (userId, payload) => {
+  const user = await getActiveUser(userId);
+  if (user.role === Role15.SUPER_ADMIN) {
+    throw new AppError(status22.BAD_REQUEST, "Super admin account cannot be deactivated");
+  }
+  await verifyCurrentPassword(userId, payload.password, "deactivate your account");
+  const deactivatedAt = new Date;
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { deactivatedAt, tokenVersion: { increment: 1 } }
+    }),
+    prisma.session.deleteMany({ where: { userId } })
+  ]);
+  return { deactivated: true, deactivatedAt };
+};
+var deleteAccount = async (userId, payload) => {
+  const user = await getActiveUser(userId);
+  if (user.role === Role15.SUPER_ADMIN) {
+    throw new AppError(status22.BAD_REQUEST, "Super admin account cannot be deleted");
+  }
+  await verifyCurrentPassword(userId, payload.password, "delete your account");
+  const deletedAt = new Date;
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: {
+        isDeleted: true,
+        status: UserStatus4.DELETED,
+        deletedAt,
+        tokenVersion: { increment: 1 }
+      }
+    }),
+    prisma.product.updateMany({
+      where: { sellerId: userId, status: ProductStatus6.ACTIVE },
+      data: { status: ProductStatus6.DRAFT }
+    }),
+    prisma.session.deleteMany({ where: { userId } })
+  ]);
+  return { deleted: true, deletedAt };
+};
+var getPublicProfile = async (rawUsername) => {
+  const username = rawUsername.trim().toLowerCase();
+  const user = await prisma.user.findUnique({ where: { username } });
+  if (!user || user.isDeleted || user.status === UserStatus4.DELETED || user.deactivatedAt) {
+    throw new AppError(status22.NOT_FOUND, "Profile not found");
+  }
+  if (user.profileVisibility === ProfileVisibility2.PRIVATE) {
+    return {
+      username: user.username,
+      name: user.name,
+      image: user.image,
+      isPrivate: true
+    };
+  }
+  const activeProductCount = await prisma.product.count({
+    where: {
+      sellerId: user.id,
+      status: ProductStatus6.ACTIVE,
+      isDeleted: false
+    }
+  });
+  return {
+    username: user.username,
+    name: user.name,
+    image: user.image,
+    bio: user.bio,
+    isPrivate: false,
+    memberSince: user.createdAt,
+    createdAt: user.createdAt,
+    activeProductCount,
+    ...user.showEmail ? { email: user.email } : {},
+    ...user.showPhone && user.phone ? { phone: user.phone } : {}
+  };
+};
+var accountService = {
+  getSettings,
+  updateProfile: updateProfile3,
+  updatePreferences,
+  changePassword: changePassword3,
+  logoutAll,
+  deactivateAccount,
+  deleteAccount,
+  getPublicProfile
+};
+
+// src/modules/account/account.controller.ts
+var clearAuthCookies = (res) => {
+  const options = {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/"
+  };
+  cookieUtils.clearCookie(res, "accessToken", options);
+  cookieUtils.clearCookie(res, "refreshToken", options);
+  cookieUtils.clearCookie(res, "better-auth.session_token", options);
+};
+var getSettings2 = catchAsync(async (req, res) => {
+  const data = await accountService.getSettings(req.user.id);
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Account settings fetched successfully",
+    data
+  });
+});
+var updateProfile4 = catchAsync(async (req, res) => {
+  const data = await accountService.updateProfile(req.user.id, req.body);
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Profile updated successfully",
+    data
+  });
+});
+var updatePreferences2 = catchAsync(async (req, res) => {
+  const data = await accountService.updatePreferences(req.user.id, req.body);
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Preferences updated successfully",
+    data
+  });
+});
+var changePassword4 = catchAsync(async (req, res) => {
+  const currentSessionToken = req.cookies?.["better-auth.session_token"];
+  const { user } = await accountService.changePassword(req.user.id, req.body, currentSessionToken);
+  const payload = buildTokenPayload(user);
+  tokenUtils.setAccessTokenCookie(res, tokenUtils.getAccessToken(payload));
+  tokenUtils.setRefreshTokenCookie(res, tokenUtils.getRefreshToken(payload));
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Password changed successfully. Other sessions have been logged out.",
+    data: { passwordChanged: true }
+  });
+});
+var logoutAll2 = catchAsync(async (req, res) => {
+  const data = await accountService.logoutAll(req.user.id);
+  clearAuthCookies(res);
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Logged out from all devices successfully",
+    data
+  });
+});
+var deactivateAccount2 = catchAsync(async (req, res) => {
+  const data = await accountService.deactivateAccount(req.user.id, req.body ?? {});
+  clearAuthCookies(res);
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Account deactivated successfully. Log in again to reactivate it.",
+    data
+  });
+});
+var deleteAccount2 = catchAsync(async (req, res) => {
+  const data = await accountService.deleteAccount(req.user.id, req.body);
+  clearAuthCookies(res);
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Account deleted successfully",
+    data
+  });
+});
+var getPublicProfile2 = catchAsync(async (req, res) => {
+  const data = await accountService.getPublicProfile(String(req.params.username));
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Profile fetched successfully",
+    data
+  });
+});
+var accountController = {
+  getSettings: getSettings2,
+  updateProfile: updateProfile4,
+  updatePreferences: updatePreferences2,
+  changePassword: changePassword4,
+  logoutAll: logoutAll2,
+  deactivateAccount: deactivateAccount2,
+  deleteAccount: deleteAccount2,
+  getPublicProfile: getPublicProfile2
+};
+
+// src/modules/account/account.route.ts
+var router10 = Router10();
+var allRoles5 = [Role16.SUPER_ADMIN, Role16.CX_ADMIN, Role16.CUSTOMER];
+router10.get("/public/:username", validateRequest(accountValidation.publicProfileSchema), accountController.getPublicProfile);
+router10.get("/settings", checkAuth(...allRoles5), accountController.getSettings);
+router10.patch("/profile", checkAuth(...allRoles5), validateRequest(accountValidation.updateProfileSchema), accountController.updateProfile);
+router10.patch("/preferences", checkAuth(...allRoles5), validateRequest(accountValidation.updatePreferencesSchema), accountController.updatePreferences);
+router10.post("/change-password", authLimiter, checkAuth(...allRoles5), validateRequest(accountValidation.changePasswordSchema), accountController.changePassword);
+router10.post("/logout-all", authLimiter, checkAuth(...allRoles5), accountController.logoutAll);
+router10.post("/deactivate", authLimiter, checkAuth(...allRoles5), validateRequest(accountValidation.deactivateSchema), accountController.deactivateAccount);
+router10.delete("/", authLimiter, checkAuth(...allRoles5), validateRequest(accountValidation.deleteAccountSchema), accountController.deleteAccount);
+var accountRoutes = router10;
+
+// src/routes/index.ts
+var router11 = Router11();
+router11.use("/auth", authRoutes);
+router11.use("/products", productRoutes);
+router11.use("/categories", categoryRoutes);
+router11.use("/payments", paymentRoutes);
+router11.use("/media", mediaRoutes);
+router11.use("/orders", orderRoutes);
+router11.use("/dashboard", dashboardRoutes);
+router11.use("/coupons", couponRoutes);
+router11.use("/site-settings", siteSettingRoutes);
+router11.use("/account", accountRoutes);
+var apiRoutes = router11;
+
+// src/app.ts
+import path4 from "path";
+
+// src/shared/middlewares/notFound.ts
+import status24 from "http-status";
+function notFound(req, res) {
+  res.status(status24.NOT_FOUND).json({
+    message: `Can't find ${req.originalUrl} on this server!`,
+    path: req.originalUrl,
+    date: Date()
+  });
+}
+
+// src/shared/middlewares/errorHandler.ts
+import status25 from "http-status";
+import { Prisma as Prisma7 } from "@prisma/client";
+import { ZodError } from "zod";
+var errorHandler = (err, req, res, _next) => {
+  const isDevelopment = envVars.NODE_ENV === "development";
+  let statusCode = status25.INTERNAL_SERVER_ERROR;
+  let message = "Internal Server Error";
+  let errors;
+  let stack;
+  if (err instanceof AppError) {
+    statusCode = err.statusCode;
+    message = err.message;
+    stack = err.stack;
+  } else if (err instanceof ZodError) {
+    statusCode = status25.BAD_REQUEST;
+    message = "Validation failed";
+    errors = err.issues.map((issue) => ({
+      path: issue.path.join("."),
+      message: issue.message
+    }));
+    stack = err.stack;
+  } else if (err instanceof Prisma7.PrismaClientKnownRequestError) {
+    stack = err.stack;
+    if (err.code === "P2025") {
+      statusCode = status25.NOT_FOUND;
+      message = "Record not found";
+    } else if (err.code === "P2002") {
+      statusCode = status25.CONFLICT;
+      message = "Duplicate value: a record with this value already exists";
+    } else if (err.code === "P2003") {
+      statusCode = status25.BAD_REQUEST;
+      message = "Related record not found";
+    } else {
+      message = isDevelopment ? err.message : "Database error";
+    }
+  } else if (err instanceof Error && err.name === "MulterError") {
+    statusCode = status25.BAD_REQUEST;
+    message = err.code === "LIMIT_FILE_SIZE" ? `File too large. Max ${envVars.MEDIA_MAX_FILE_SIZE_MB}MB per image.` : `Upload failed: ${err.message}`;
+    stack = err.stack;
+  } else if (err instanceof SyntaxError && "body" in err) {
+    statusCode = status25.BAD_REQUEST;
+    message = "Invalid JSON in request body";
+    stack = err.stack;
+  } else if (err instanceof Error) {
+    message = isDevelopment ? err.message : "Internal Server Error";
+    stack = err.stack;
+  }
+  if (statusCode >= 500) {
+    logger.error(`Global Error Handler: ${req.method} ${req.originalUrl} -> ${statusCode}`, err);
+  } else {
+    logger.warn(`${req.method} ${req.originalUrl} -> ${statusCode}: ${message}`);
+  }
+  const errorResponse = {
+    success: false,
+    message,
+    ...errors ? { errors } : {},
+    stack: isDevelopment ? stack : undefined
+  };
+  res.status(statusCode).json(errorResponse);
+};
+var globalErrorHandler = errorHandler;
+
+// src/app.ts
+var app = express2();
+app.set("query parser", (str) => qs.parse(str));
+app.set("view engine", "ejs");
+app.set("views", path4.resolve(process.cwd(), `src/templates`));
+if (false) {}
+app.use(helmet());
+app.use(httpLogger);
+app.use(cors);
+app.use(globalLimiter);
+app.use(cookieParser());
+app.use("/api/v1/payments/stripe/webhook", express2.raw({ type: "application/json", limit: "1mb" }));
+app.use(express2.json({ limit: "1mb" }));
+app.use(express2.urlencoded({ extended: true, limit: "1mb" }));
+app.get("/", (_req, res) => {
+  res.status(200).json({
+    title: "Welcome to Opperd Official API",
+    description: "Built with Express - A production-ready Express template with TypeScript, security, and best practices.",
+    version: "1.0.0",
+    docs: "https://github.com/mahmud-reza-rafsun/opperd"
+  });
+});
+app.get("/health", (_req, res) => {
+  const missingCritical = criticalEnvVars.filter((name) => missingEnvVars.includes(name));
+  res.status(missingCritical.length ? 503 : 200).json({
+    success: missingCritical.length === 0,
+    message: missingCritical.length ? "Server is not configured yet. Missing environment variables: " + missingCritical.join(", ") : "OK",
+    missingEnv: missingEnvVars
+  });
+});
+app.use("/api/v1", (_req, res, next) => {
+  const missingCritical = criticalEnvVars.filter((name) => missingEnvVars.includes(name));
+  if (missingCritical.length > 0) {
+    return res.status(503).json({
+      success: false,
+      message: "Server is not configured yet. Missing environment variables: " + missingCritical.join(", ") + ". Registration and login will work once these are set.",
+      missingEnv: missingCritical
+    });
+  }
+  next();
+});
+app.use("/api/v1", apiRoutes);
+app.use(notFound);
+app.use(globalErrorHandler);
+
+// src/vercel.ts
+var vercel_default = app;
+export {
+  vercel_default as default
+};

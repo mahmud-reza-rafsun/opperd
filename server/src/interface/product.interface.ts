@@ -6,7 +6,7 @@ export interface ICreateProduct {
     description: string;
     categoryId: string;
     thumbnail?: string;
-    images: string;
+    images: string | string[];
     price: number;
     currency?: Currency;
     location: string;

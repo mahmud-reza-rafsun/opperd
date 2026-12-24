@@ -29,7 +29,7 @@ export default function NotificationDropdown() {
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="relative h-9 w-9 text-zinc-700 dark:text-zinc-200 cursor-pointer">
+                <Button variant="outline" className="relative h-10 w-10 shrink-0 text-zinc-700 dark:text-zinc-200 cursor-pointer">
                     <Bell size={20} />
                     {unreadCount > 0 && (
                         <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white">
@@ -78,11 +78,6 @@ export default function NotificationDropdown() {
                         </DropdownMenuItem>
                     ))}
                 </DropdownMenuGroup>
-                <div className="border-t border-zinc-100 dark:border-zinc-800 mt-1 p-1.5 text-center bg-zinc-50/50 dark:bg-zinc-900/50 rounded-b-md">
-                    <button className="w-full text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline py-1 cursor-pointer transition-colors">
-                        View all notifications →
-                    </button>
-                </div>
             </DropdownMenuContent>
         </DropdownMenu>
     );

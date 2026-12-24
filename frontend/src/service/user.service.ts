@@ -24,8 +24,8 @@ export const userService = {
                 };
             }
 
-            const data = await response.json();
-            return { data, error: null };
+            const result = await response.json();
+            return { data: result?.data ?? result, error: null };
         } catch (error: any) {
             return { data: null, error: error?.message || "Something went wrong" };
         }
@@ -51,8 +51,11 @@ export const userService = {
                 };
             }
 
-            const data = await response.json();
-            return { data, error: null };
+            const result = await response.json();
+            // Backend session object pathay { user: {...} } — caller
+            // (proxy/navbar) user tai expect kore, role shoho.
+            const session = result?.data ?? result;
+            return { data: session?.user ?? session, error: null };
         } catch (error: any) {
             return { data: null, error: error?.message || "Something went wrong" };
         }

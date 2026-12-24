@@ -31,7 +31,7 @@ export const authService = {
 
             const result = await res.json().catch(() => null);
 
-            if (!res.ok || !result) {
+            if (!res.ok || !result || result.success === false) {
                 return {
                     data: null,
                     error: result?.message || result?.error || "Registration failed",
@@ -48,7 +48,8 @@ export const authService = {
                 await setRefreshTokenCookie(refreshToken);
             }
 
-            const sessionToken = result?.data?.sessionToken || result?.sessionToken;
+            const sessionToken =
+                result?.data?.sessionToken || result?.data?.token || result?.sessionToken;
             if (sessionToken) {
                 await setBetterAuthSessionCookie(sessionToken);
             }
@@ -79,7 +80,7 @@ export const authService = {
 
             const result = await res.json().catch(() => null);
 
-            if (!res.ok || !result) {
+            if (!res.ok || !result || result.success === false) {
                 return {
                     data: null,
                     error: result?.message || result?.error || "Invalid email or password",
@@ -96,7 +97,8 @@ export const authService = {
                 await setRefreshTokenCookie(refreshToken);
             }
 
-            const sessionToken = result?.data?.sessionToken || result?.sessionToken;
+            const sessionToken =
+                result?.data?.sessionToken || result?.data?.token || result?.sessionToken;
             if (sessionToken) {
                 await setBetterAuthSessionCookie(sessionToken);
             }
@@ -138,7 +140,8 @@ export const authService = {
                 await setRefreshTokenCookie(refreshToken);
             }
 
-            const sessionToken = result?.data?.sessionToken || result?.sessionToken;
+            const sessionToken =
+                result?.data?.sessionToken || result?.data?.token || result?.sessionToken;
             if (sessionToken) {
                 await setBetterAuthSessionCookie(sessionToken);
             }
@@ -169,7 +172,7 @@ export const authService = {
 
             const result = await res.json().catch(() => null);
 
-            if (!res.ok || !result) {
+            if (!res.ok || !result || result.success === false) {
                 return {
                     data: null,
                     error: result?.message || result?.error || "Invalid OTP",
@@ -186,7 +189,8 @@ export const authService = {
                 await setRefreshTokenCookie(refreshToken);
             }
 
-            const sessionToken = result?.data?.sessionToken || result?.sessionToken;
+            const sessionToken =
+                result?.data?.sessionToken || result?.data?.token || result?.sessionToken;
             if (sessionToken) {
                 await setBetterAuthSessionCookie(sessionToken);
             }
@@ -211,13 +215,66 @@ export const authService = {
 
             const result = await res.json().catch(() => null);
 
-            if (!res.ok) {
+            if (!res.ok || result?.success === false) {
                 return {
                     data: null,
                     error: result?.message || result?.error || "Could not resend OTP",
                 };
             }
 
+            return { data: result?.data ?? result, error: null };
+        } catch (error: any) {
+            return { data: null, error: error?.message || "Something went wrong" };
+        }
+    },
+
+
+    // forget password: email-e reset OTP pathano hoy
+    forgetPassword: async function ({ email }: { email: string }) {
+        try {
+            const res = await fetch(`${AUTH_URL}/api/v1/auth/forget-password`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email }),
+                cache: "no-store",
+            });
+            const result = await res.json().catch(() => null);
+            if (!res.ok || !result || result.success === false) {
+                return {
+                    data: null,
+                    error: result?.message || result?.error || "Could not send reset code",
+                };
+            }
+            return { data: result?.data ?? result, error: null };
+        } catch (error: any) {
+            return { data: null, error: error?.message || "Something went wrong" };
+        }
+    },
+
+    // reset password: OTP verify + notun password ek sathe backend-e jay
+    resetPassword: async function ({
+        email,
+        otp,
+        newPassword,
+    }: {
+        email: string;
+        otp: string;
+        newPassword: string;
+    }) {
+        try {
+            const res = await fetch(`${AUTH_URL}/api/v1/auth/reset-password`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email, otp, newPassword }),
+                cache: "no-store",
+            });
+            const result = await res.json().catch(() => null);
+            if (!res.ok || !result || result.success === false) {
+                return {
+                    data: null,
+                    error: result?.message || result?.error || "Could not reset password",
+                };
+            }
             return { data: result?.data ?? result, error: null };
         } catch (error: any) {
             return { data: null, error: error?.message || "Something went wrong" };

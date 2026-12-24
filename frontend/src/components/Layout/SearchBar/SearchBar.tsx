@@ -21,7 +21,10 @@ import {
     ArrowDownIcon,
 } from "lucide-react";
 import { searchAction } from "@/components/actions/searchAction";
+import { searchDemoProducts } from "@/data/demo-products";
+import { formatPrice, parseProductImages } from "@/lib/product-images";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 
 type Product = {
     id: string;
@@ -31,6 +34,7 @@ type Product = {
 };
 
 export default function SearchBar() {
+    const router = useRouter();
     const [open, setOpen] = React.useState(false);
     const [searchTerm, setSearchTerm] = React.useState("");
     const [products, setProducts] = React.useState<Product[]>([]);
@@ -67,11 +71,34 @@ export default function SearchBar() {
 
             if (!active) return;
 
+            // Backend error/empty holeo demo product search-e match korbe
+            const demoMatches: Product[] = searchDemoProducts(searchTerm.trim()).map(
+                (item) => ({
+                    id: item.id,
+                    images: parseProductImages(item.images, item.thumbnail)[0] || "/logo.png",
+                    price: formatPrice(item.price, item.currency),
+                    productTitle: item.productTitle,
+                }),
+            );
             if (result.error) {
-                setProducts([]);
+                setProducts(demoMatches);
             } else {
                 const productList = result.data?.data || result.data || [];
-                setProducts(Array.isArray(productList) ? productList : []);
+                const realList: Product[] = (Array.isArray(productList) ? productList : []).map(
+                    (item: any) => ({
+                        id: item.id,
+                        images:
+                            parseProductImages(item.images, item.thumbnail)[0] || "/logo.png",
+                        price: formatPrice(item.price, item.currency),
+                        productTitle: item.productTitle,
+                    }),
+                );
+                setProducts([
+                    ...realList,
+                    ...demoMatches.filter(
+                        (demo) => !realList.some((item) => item.id === demo.id),
+                    ),
+                ]);
             }
 
             setLoading(false);
@@ -88,11 +115,11 @@ export default function SearchBar() {
             <Button
                 onClick={() => setOpen(true)}
                 variant="outline"
-                className="relative h-9 w-9 p-0 sm:w-auto sm:px-3 md:w-80 lg:w-96 md:justify-start md:px-4 md:py-2.5 rounded-lg"
+                className="relative h-10 w-10 shrink-0 rounded-lg p-0 lg:w-80 lg:justify-start lg:px-4 lg:py-2.5 xl:w-96"
             >
-                <SearchIcon className="size-4 sm:mr-0 md:mr-3 text-muted-foreground shrink-0" />
+                <SearchIcon className="size-4 shrink-0 text-muted-foreground lg:mr-3" />
 
-                <span className="hidden md:inline-flex text-muted-foreground text-sm font-normal">
+                <span className="hidden text-sm font-normal text-muted-foreground lg:inline-flex">
                     Search products, categories...
                 </span>
 
@@ -139,7 +166,7 @@ export default function SearchBar() {
                                     <CommandItem
                                         key={product.id}
                                         value={product.productTitle}
-                                        onSelect={() => setOpen(false)}
+                                        onSelect={() => { setOpen(false); router.push(`/products/${product.id}`); }}
                                         className="cursor-pointer"
                                     >
                                         <div className="flex items-center gap-3">
@@ -160,6 +187,18 @@ export default function SearchBar() {
                                         </span>
                                     </CommandItem>
                                 ))}
+                                <CommandItem
+                                    value={`view-all-${searchTerm}`}
+                                    onSelect={() => {
+                                        setOpen(false);
+                                        router.push(
+                                            `/products?search=${encodeURIComponent(searchTerm.trim())}`,
+                                        );
+                                    }}
+                                    className="cursor-pointer font-medium text-blue-600 dark:text-blue-400"
+                                >
+                                    View all results for &ldquo;{searchTerm.trim()}&rdquo;
+                                </CommandItem>
                             </CommandGroup>
                         )}
                     </CommandList>

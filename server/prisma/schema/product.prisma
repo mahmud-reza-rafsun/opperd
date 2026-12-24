@@ -23,14 +23,18 @@ model Product {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  seller    User       @relation(fields: [sellerId], references: [id])
-  category  Category   @relation(fields: [categoryId], references: [id])
-  reports   Report[]
-  payments  Payment[]
-  cartItems CartItem[]
+  seller     User        @relation(fields: [sellerId], references: [id])
+  category   Category    @relation(fields: [categoryId], references: [id])
+  reports    Report[]
+  payments   Payment[]
+  cartItems  CartItem[]
+  orderItems OrderItem[]
 
   @@index([sellerId, status, productTitle])
+  @@index([sellerId, createdAt])
   @@index([categoryId, status])
+  @@index([categoryId, createdAt])
   @@index([status, createdAt])
+  @@index([isDeleted, status, createdAt])
   @@map("product")
 }

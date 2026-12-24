@@ -1,10 +1,12 @@
 
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
     PanelLeft,
     ChevronRight,
+    Store,
 } from "lucide-react";
 
 import {
@@ -18,9 +20,9 @@ import NotificationDropdown from "@/components/Layout/Navbar/Notification";
 
 const pageTitles: Record<string, string> = {
     dashboard: "Dashboard",
-    "pending-ideas": "Pending Ideas",
-    "purchase-ideas": "Purchase Ideas",
-    profile: "Profile",
+    users: "Users",
+    "manage-products": "Products",
+    "manage-orders": "Orders",
     settings: "Settings",
 };
 
@@ -38,9 +40,9 @@ export default function DashboardNavbar() {
             .join(" ");
 
     return (
-        <header className="sticky top-2 z-30 mx-8 flex h-12.5 shrink-0 items-center justify-between rounded-lg border bg-background dark:bg-[#171717] px-5">
+        <header className="sticky top-2 z-30 mx-3 flex h-12.5 shrink-0 items-center justify-between gap-2 rounded-lg border bg-background dark:bg-[#171717] px-3 sm:mx-6 sm:px-5 lg:mx-8">
             <div className="flex min-w-0 items-center gap-3">
-                <SidebarTrigger className="-ml-1 size-9">
+                <SidebarTrigger className="-ml-1 size-10 shrink-0 sm:size-9">
                     <PanelLeft className="size-5" />
                 </SidebarTrigger>
 
@@ -53,13 +55,19 @@ export default function DashboardNavbar() {
 
                     <ChevronRight className="hidden size-3 text-muted-foreground sm:inline" />
 
-                    <h1 className="font-semibold">
+                    <h1 className="truncate font-semibold">
                         {pageTitle}
                     </h1>
                 </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+                <Link
+                    href="/"
+                    className="hidden h-10 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors hover:bg-accent sm:inline-flex sm:h-9">
+                    <Store className="size-4" />
+                    View site
+                </Link>
                 <NotificationDropdown />
                 <Theme />
                 <UserSession />

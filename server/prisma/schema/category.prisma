@@ -12,5 +12,7 @@ model Category {
   updatedAt DateTime   @updatedAt
 
   @@index([parentId])
+  @@index([slug])
+  @@index([isActive])
   @@map("category")
 }
