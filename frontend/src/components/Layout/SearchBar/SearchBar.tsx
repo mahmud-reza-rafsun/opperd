@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { searchAction } from "@/components/actions/searchAction";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 
 type Product = {
     id: string;
@@ -31,6 +32,7 @@ type Product = {
 };
 
 export default function SearchBar() {
+    const router = useRouter();
     const [open, setOpen] = React.useState(false);
     const [searchTerm, setSearchTerm] = React.useState("");
     const [products, setProducts] = React.useState<Product[]>([]);
@@ -139,7 +141,7 @@ export default function SearchBar() {
                                     <CommandItem
                                         key={product.id}
                                         value={product.productTitle}
-                                        onSelect={() => setOpen(false)}
+                                        onSelect={() => { setOpen(false); router.push(`/products/${product.id}`); }}
                                         className="cursor-pointer"
                                     >
                                         <div className="flex items-center gap-3">

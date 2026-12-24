@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import ForgotPasswordForm from '@/components/modules/auth/ForgotPasswordForm/ForgotPasswordForm'
 
 export default function page() {
@@ -7,3 +9,9 @@ export default function page() {
         </div>
     )
 }
+
+
+export const metadata: Metadata = {
+    title: "Forgot password",
+    description: "Reset your Opperd account password.",
+};

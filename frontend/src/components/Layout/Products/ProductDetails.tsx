@@ -5,8 +5,13 @@ import { Badge } from "@/components/ui/badge";
 import { ChevronRight, Heart, Share2, ShieldCheck, Truck, MapPin, Tag } from "lucide-react";
 import Image from "next/image";
 import { ProductDetailsProps } from "@/types/products.type";
+import { useCart } from "@/hooks/useCart";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 export default function ProductDetails({ productDetails }: ProductDetailsProps) {
+    const addItem = useCart((state) => state.addItem);
+    const router = useRouter();
     if (!productDetails || !productDetails.data) {
         return (
             <div className="container mx-auto px-4 py-16 text-center">
@@ -130,11 +135,22 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                     )}
 
                     <div className="flex flex-col gap-3 mt-4">
-                        <Button className="w-full rounded-full py-6 text-base font-semibold shadow-sm bg-blue-600 hover:bg-blue-700 text-white">
+                        <Button
+                            onClick={() => {
+                                addItem({ id: product.id, name: product.productTitle, price: Number(product.price) || 0, image: product.images });
+                                router.push("/checkout");
+                            }}
+                            className="w-full rounded-full py-6 text-base font-semibold shadow-sm bg-blue-600 hover:bg-blue-700 text-white">
                             Buy Now
                         </Button>
                         <div className="grid grid-cols-2 gap-3">
-                            <Button variant="outline" className="w-full rounded-full py-5 font-semibold border-blue-600 text-blue-600 hover:bg-blue-50">
+                            <Button
+                                variant="outline"
+                                onClick={() => {
+                                    addItem({ id: product.id, name: product.productTitle, price: Number(product.price) || 0, image: product.images });
+                                    toast.success("Added to cart");
+                                }}
+                                className="w-full rounded-full py-5 font-semibold border-blue-600 text-blue-600 hover:bg-blue-50">
                                 Add to Cart
                             </Button>
                             <Button variant="outline" className="w-full rounded-full py-5 font-semibold border-blue-600 text-blue-600 hover:bg-blue-50">

@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import type { Metadata } from 'next';
 import { productService } from '@/service/product.service';
 import { Skeleton } from '@/components/ui/skeleton';
 import ProductDetails from '@/components/Layout/Products/ProductDetails';
@@ -20,7 +21,7 @@ async function getProductDetails(id: string) {
 async function ProductDetailsFetcher({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
     const productDetails = await getProductDetails(id);
-    return <ProductDetails productDetails={productDetails} />;
+    return <ProductDetails productDetails={{ data: productDetails }} />;
 }
 
 function ProductDetailsSkeleton() {
@@ -61,3 +62,8 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
         </main>
     );
 }
+
+export const metadata: Metadata = {
+    title: "Product details",
+    description: "View this second-hand product on Opperd — condition, price and seller details.",
+};

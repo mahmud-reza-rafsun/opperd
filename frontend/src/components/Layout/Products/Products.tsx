@@ -42,7 +42,7 @@ export default function Products({ products }: ProductsProps) {
                                 <CardContent className='px-0 pt-0'>
                                     <div className='relative aspect-video h-64 w-full overflow-hidden bg-muted'>
                                         <Image
-                                            src={product.images || 'https://cdn.shadcnstudio.com/ss-assets/components/card/image-2.png?height=280&format=auto'}
+                                            src={product.images || '/logo.png'}
                                             alt={product.productTitle || 'Product Image'}
                                             fill
                                             sizes="(max-width: 640px) 100vw, (max-width: 768px) 50vw, 25vw"
@@ -55,13 +55,13 @@ export default function Products({ products }: ProductsProps) {
                                         {product.productTitle}
                                     </CardTitle>
                                     <CardDescription className='line-clamp-2 text-xs mt-1'>
-                                        {product.description || 'Samsung Galaxy Z Fold5 • 512 GB Refurbished'}
+                                        {product.description || 'Second-hand product in good condition.'}
                                     </CardDescription>
 
                                     {/* Price and shipping section like the reference image */}
                                     <div className='mt-3 flex items-baseline gap-2'>
                                         <span className='text-xl font-bold text-foreground'>
-                                            ${product.price || '489.99'}
+                                            {product.price ? `$${product.price}` : 'Price on request'}
                                         </span>
                                         {product.originalPrice && (
                                             <span className='text-sm text-muted-foreground line-through'>
@@ -70,7 +70,7 @@ export default function Products({ products }: ProductsProps) {
                                         )}
                                     </div>
                                     <p className='text-xs font-medium text-emerald-600 dark:text-emerald-400 mt-1'>
-                                        {product.shippingInfo || 'Free shipping'}
+                                        {product.shippingInfo || 'Shipping calculated at checkout'}
                                     </p>
                                 </CardHeader>
                             </div>

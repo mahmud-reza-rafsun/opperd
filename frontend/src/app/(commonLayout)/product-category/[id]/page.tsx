@@ -1,11 +1,17 @@
 import { Suspense } from 'react';
+import type { Metadata } from 'next';
 import Products from '@/components/Layout/Products/Products';
 import { productService } from '@/service/product.service';
 import { Skeleton } from '@/components/ui/skeleton';
 
-async function ProductContent() {
+async function ProductContent({ params }: { params: Promise<{ id: string }> }) {
+    const { id } = await params;
     const response = await productService.getAllProducts();
-    const products = response.data || [];
+    const allProducts = response.data?.data || response.data || [];
+    // category onujayi filter — backend e category filter API ele seta use hobe
+    const products = Array.isArray(allProducts)
+        ? allProducts.filter((product: any) => product.categoryId === id || product.category?.id === id)
+        : [];
 
     return <Products products={products} />;
 }
@@ -30,12 +36,18 @@ function ProductsSkeleton() {
     );
 }
 
-export default function Page() {
+export default function Page({ params }: { params: Promise<{ id: string }> }) {
     return (
-        <div>
+        <main>
+            <h1 className="container mx-auto px-5 pt-8 text-xl font-bold lg:px-0 lg:text-2xl">Category products</h1>
             <Suspense fallback={<ProductsSkeleton />}>
-                <ProductContent />
+                <ProductContent params={params} />
             </Suspense>
-        </div>
+        </main>
     );
 }
+
+export const metadata: Metadata = {
+    title: "Category products",
+    description: "Browse second-hand products in this category on Opperd.",
+};

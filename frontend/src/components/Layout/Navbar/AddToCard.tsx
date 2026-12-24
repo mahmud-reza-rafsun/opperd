@@ -14,37 +14,35 @@ import { ShoppingBag, Trash2, TriangleAlertIcon, X, Plus, Minus, ArrowRight } fr
 import { useLocation } from "@/hooks/useLocation";
 import { Drawer, DrawerClose, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import Link from "next/link";
+import { useCart } from "@/hooks/useCart";
 
-const cartItems = [
-    { id: 1, name: "Nike Air Max 270", variant: "Size 42 · Black", price: 8500, qty: 1, emoji: "👟" },
-    { id: 2, name: "Wireless Earbuds Pro", variant: "White · BT 5.3", price: 3200, qty: 2, emoji: "🎧" },
-    { id: 3, name: "Leather Tote Bag", variant: "Brown · Large", price: 2800, qty: 1, emoji: "👜" },
-];
 
 export function CartDrawer() {
-    const [cart, setCart] = useState(cartItems.map(i => ({ ...i })));
-    const [deleteId, setDeleteId] = useState<number | null>(null);
+    const cart = useCart((state) => state.items);
+    const removeItem = useCart((state) => state.removeItem);
+    const updateQty = useCart((state) => state.changeQty);
+    const clearCartItems = useCart((state) => state.clearCart);
+    const [deleteId, setDeleteId] = useState<string | null>(null);
 
     const totalQty = cart.reduce((s, i) => s + i.qty, 0);
     const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
     const shipping = 60;
 
-    const changeQty = (id: number, delta: number) => {
-        setCart(prev => prev.map(item =>
-            item.id === id ? { ...item, qty: Math.max(1, item.qty + delta) } : item
-        ));
+    const changeQty = (id: string, delta: number) => {
+        const item = cart.find((i) => i.id === id);
+        if (item) updateQty(id, Math.max(1, item.qty + delta));
     };
 
     const confirmRemoveItem = () => {
         if (deleteId !== null) {
-            setCart(prev => prev.filter(i => i.id !== deleteId));
+            removeItem(deleteId);
             setDeleteId(null);
         }
     };
 
     const { location, loading } = useLocation();
 
-    const clearCart = () => setCart([]);
+    const clearCart = () => clearCartItems();
     const getCurrencySymbol = (country?: string) => {
         if (!country) return "$";
         const c = country.toLowerCase();
@@ -121,11 +119,11 @@ export function CartDrawer() {
                                     className="flex items-center gap-3 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/50"
                                 >
                                     <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-zinc-900 text-2xl shadow-sm border border-zinc-100 dark:border-zinc-800">
-                                        {item.emoji}
+                                        <ShoppingBag size={22} className="text-blue-600" />
                                     </div>
                                     <div className="flex-1 min-w-0">
                                         <h4 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">{item.name}</h4>
-                                        <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">{item.variant}</p>
+                                        
                                         <div className="mt-1.5 flex items-center justify-between">
                                             <span className="text-xs font-bold text-blue-600 dark:text-blue-400">
                                                 {fmt(item.price)}

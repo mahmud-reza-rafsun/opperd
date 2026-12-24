@@ -12,6 +12,7 @@ import { useUser } from "@/hooks/useUser";
 import UserMenu from "@/components/modules/user/User";
 import { useAuthModal } from "@/hooks/useAuthModal";
 import SearchBar from "../SearchBar/SearchBar";
+import { CartDrawer } from "./AddToCard";
 
 export default function Navbar() {
     const { location } = useLocation();
@@ -67,6 +68,7 @@ export default function Navbar() {
                                     )}
                                 </div>
                             )}
+                            <CartDrawer />
                             <NotificationDropdown />
                             <Theme />
                         </div>
@@ -80,11 +82,14 @@ export default function Navbar() {
                             <UserMenu />
                         ) : (
                             <Button
+                                asChild
                                 className="flex h-9 md:h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-blue-500 px-2.5 md:px-4 text-sm text-white hover:bg-blue-500/90"
                                 title="Join"
                             >
+                                <Link href="/join">
                                 <UserRoundPlus size={17} className="shrink-0" />
                                 <span className="hidden md:inline">Join</span>
+                                </Link>
                             </Button>
                         )}
                     </div>

@@ -15,9 +15,9 @@ const googleSans = Google_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Opperd — Commodity Trade Marketplace",
+  title: { default: "Opperd — Buy and Sell Second-Hand Products", template: "%s | Opperd" },
   description:
-    "Buy and sell commodities across agriculture, construction, FMCG, textile, and fisheries — with real-time prices, order books, and local payment support.",
+    "Opperd is a second-hand marketplace. Buy quality pre-loved products at fair prices, or sell your unused items quickly and safely.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
