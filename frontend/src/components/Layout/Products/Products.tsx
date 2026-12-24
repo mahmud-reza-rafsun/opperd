@@ -36,7 +36,7 @@ export default function Products({ products, withDemo = false, demoItems }: Prod
 
     return (
         <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6">
                 {productList.map((product) => (
                     <ProductCard key={product.id} product={product} />
                 ))}

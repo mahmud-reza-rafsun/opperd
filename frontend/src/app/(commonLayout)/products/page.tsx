@@ -124,7 +124,7 @@ function ListEmpty({ message }: { message: string }) {
 function ProductListSkeleton() {
     return (
         <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6">
                 {Array.from({ length: 8 }).map((_, index) => (
                     <div key={index} className="flex flex-col gap-3">
                         <Skeleton className="aspect-[4/3] w-full rounded-xl" />

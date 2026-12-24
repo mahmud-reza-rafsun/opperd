@@ -10,7 +10,7 @@ export default function Loading() {
             </div>
 
             <div className="container mx-auto py-8">
-                <div className="grid grid-cols-1 gap-6 px-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 lg:px-0 mt-4">
+                <div className="grid grid-cols-1 gap-6 px-5 sm:grid-cols-3 lg:grid-cols-4 lg:px-0 mt-4">
                     {Array.from({ length: 8 }).map((_, index) => (
                         <div key={index} className="flex flex-col gap-3">
                             <Skeleton className="h-64 w-full rounded-xl" />

@@ -60,7 +60,7 @@ export default function ProductListClient({
         <div>
             <Products products={items} withDemo demoItems={demoItems} />
             {loading && (
-                <div className="container mx-auto mt-4 grid grid-cols-2 px-4 sm:px-6 lg:px-8 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6" aria-hidden="true">
+                <div className="container mx-auto mt-4 grid grid-cols-1 px-4 sm:px-6 lg:px-8 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6" aria-hidden="true">
                     {Array.from({ length: 4 }).map((_, index) => (
                         <div key={index} className="flex flex-col gap-3">
                             <Skeleton className="aspect-[4/3] w-full rounded-xl" />

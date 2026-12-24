@@ -26,7 +26,7 @@ async function LatestProducts() {
 
 function ProductsSkeleton() {
     return (
-        <div className="container mx-auto grid grid-cols-2 gap-3 px-4 py-6 sm:grid-cols-3 sm:gap-4 sm:px-6 sm:py-8 lg:grid-cols-4 lg:gap-6 lg:px-8">
+        <div className="container mx-auto grid grid-cols-1 gap-3 px-4 py-6 sm:grid-cols-3 sm:gap-4 sm:px-6 sm:py-8 lg:grid-cols-4 lg:gap-6 lg:px-8">
             {[1, 2, 3, 4].map((item) => (
                 <div key={item} className="space-y-3 rounded-xl border border-border/60 p-4">
                     <Skeleton className="aspect-[4/3] w-full rounded-xl" />
