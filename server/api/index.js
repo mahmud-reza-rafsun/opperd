@@ -143,7 +143,7 @@ var logger = {
 };
 
 // src/routes/index.ts
-import { Router as Router11 } from "express";
+import { Router as Router12 } from "express";
 
 // src/modules/auth/auth.route.ts
 import { Role as Role4 } from "@prisma/client";
@@ -1407,6 +1407,7 @@ var maxRequests = parseInt(envVars.RATE_LIMIT_MAX_REQUESTS || (envVars.NODE_ENV 
 var globalLimiter = rateLimit({
   windowMs,
   max: maxRequests,
+  skip: (req) => req.path === "/api/v1/analytics/visit",
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -1442,6 +1443,16 @@ var uploadLimiter = rateLimit({
   message: {
     success: false,
     message: "Too many uploads, please try again later."
+  }
+});
+var visitLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: envVars.NODE_ENV === "production" ? 300 : 1000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many requests, please try again later."
   }
 });
 
@@ -4857,27 +4868,171 @@ router10.post("/deactivate", authLimiter, checkAuth(...allRoles5), validateReque
 router10.delete("/", authLimiter, checkAuth(...allRoles5), validateRequest(accountValidation.deleteAccountSchema), accountController.deleteAccount);
 var accountRoutes = router10;
 
-// src/routes/index.ts
+// src/modules/analytics/analytics.route.ts
+import { Router as Router11 } from "express";
+import { Role as Role17 } from "@prisma/client";
+
+// src/zod/analytics.validation.ts
+import { z as z9 } from "zod";
+var trackVisitSchema = z9.object({
+  body: z9.object({
+    visitorId: z9.string().trim().min(8).max(64),
+    path: z9.string().trim().min(1).max(300).regex(/^\//, "Path must start with /"),
+    country: z9.string().trim().max(80).optional(),
+    city: z9.string().trim().max(80).optional(),
+    device: z9.enum(["mobile", "tablet", "desktop"]).optional()
+  })
+});
+var analyticsValidation = {
+  trackVisitSchema
+};
+
+// src/modules/analytics/analytics.controller.ts
+import status24 from "http-status";
+
+// src/modules/analytics/analytics.service.ts
+var trackVisit = async (input) => {
+  await prisma.pageVisit.create({
+    data: {
+      visitorId: input.visitorId,
+      path: input.path,
+      country: input.country || null,
+      city: input.city || null,
+      device: input.device || null
+    }
+  });
+  return { tracked: true };
+};
+var dayKey = (date) => date.toISOString().slice(0, 10);
+var startOfUtcDay = (date) => new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+var getVisitorsAnalytics = async (query = {}) => {
+  const days = query.days === "7" ? 7 : 30;
+  const now = new Date;
+  const todayStart = startOfUtcDay(now);
+  const rangeStart = new Date(todayStart.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
+  const [rangeVisits, totalVisits, uniqueVisitorsRaw, todayUniqueRaw] = await Promise.all([
+    prisma.pageVisit.findMany({
+      where: { createdAt: { gte: rangeStart } },
+      select: { visitorId: true, path: true, country: true, device: true, createdAt: true },
+      orderBy: { createdAt: "asc" }
+    }),
+    prisma.pageVisit.count(),
+    prisma.pageVisit.findMany({
+      distinct: ["visitorId"],
+      select: { visitorId: true }
+    }),
+    prisma.pageVisit.findMany({
+      where: { createdAt: { gte: todayStart } },
+      distinct: ["visitorId"],
+      select: { visitorId: true }
+    })
+  ]);
+  const dailyMap = new Map;
+  for (let i = 0;i < days; i++) {
+    const d = new Date(rangeStart.getTime() + i * 24 * 60 * 60 * 1000);
+    dailyMap.set(dayKey(d), { visits: 0, visitors: new Set });
+  }
+  const pageMap = new Map;
+  const countryMap = new Map;
+  const deviceMap = new Map;
+  for (const visit of rangeVisits) {
+    const entry = dailyMap.get(dayKey(visit.createdAt));
+    if (entry) {
+      entry.visits += 1;
+      entry.visitors.add(visit.visitorId);
+    }
+    pageMap.set(visit.path, (pageMap.get(visit.path) ?? 0) + 1);
+    if (visit.country) {
+      countryMap.set(visit.country, (countryMap.get(visit.country) ?? 0) + 1);
+    }
+    if (visit.device) {
+      deviceMap.set(visit.device, (deviceMap.get(visit.device) ?? 0) + 1);
+    }
+  }
+  const daily = [...dailyMap.entries()].map(([date, entry]) => ({
+    date,
+    visits: entry.visits,
+    uniqueVisitors: entry.visitors.size
+  }));
+  const top = (map, key) => [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, visits]) => ({ [key]: name, visits }));
+  const today = daily[daily.length - 1];
+  return {
+    days,
+    today: {
+      date: dayKey(now),
+      visits: today?.visits ?? 0,
+      uniqueVisitors: todayUniqueRaw.length
+    },
+    range: {
+      visits: rangeVisits.length,
+      uniqueVisitors: new Set(rangeVisits.map((v) => v.visitorId)).size
+    },
+    totalVisits,
+    totalUniqueVisitors: uniqueVisitorsRaw.length,
+    daily,
+    topPages: top(pageMap, "path"),
+    topCountries: top(countryMap, "country"),
+    devices: top(deviceMap, "device")
+  };
+};
+var analyticsService = {
+  trackVisit,
+  getVisitorsAnalytics
+};
+
+// src/modules/analytics/analytics.controller.ts
+var trackVisit2 = catchAsync(async (req, res) => {
+  const data = await analyticsService.trackVisit(req.body);
+  sendResponse(res, {
+    status: status24.CREATED,
+    success: true,
+    message: "Visit tracked",
+    data
+  });
+});
+var getVisitors = catchAsync(async (req, res) => {
+  const data = await analyticsService.getVisitorsAnalytics(req.query);
+  sendResponse(res, {
+    status: status24.OK,
+    success: true,
+    message: "Visitors analytics fetched successfully",
+    data
+  });
+});
+var analyticsController = {
+  trackVisit: trackVisit2,
+  getVisitors
+};
+
+// src/modules/analytics/analytics.route.ts
 var router11 = Router11();
-router11.use("/auth", authRoutes);
-router11.use("/products", productRoutes);
-router11.use("/categories", categoryRoutes);
-router11.use("/payments", paymentRoutes);
-router11.use("/media", mediaRoutes);
-router11.use("/orders", orderRoutes);
-router11.use("/dashboard", dashboardRoutes);
-router11.use("/coupons", couponRoutes);
-router11.use("/site-settings", siteSettingRoutes);
-router11.use("/account", accountRoutes);
-var apiRoutes = router11;
+var adminRoles6 = [Role17.SUPER_ADMIN, Role17.CX_ADMIN];
+router11.post("/visit", visitLimiter, validateRequest(analyticsValidation.trackVisitSchema), analyticsController.trackVisit);
+router11.get("/visitors", checkAuth(...adminRoles6), analyticsController.getVisitors);
+var analyticsRoutes = router11;
+
+// src/routes/index.ts
+var router12 = Router12();
+router12.use("/auth", authRoutes);
+router12.use("/products", productRoutes);
+router12.use("/categories", categoryRoutes);
+router12.use("/payments", paymentRoutes);
+router12.use("/media", mediaRoutes);
+router12.use("/orders", orderRoutes);
+router12.use("/dashboard", dashboardRoutes);
+router12.use("/coupons", couponRoutes);
+router12.use("/site-settings", siteSettingRoutes);
+router12.use("/account", accountRoutes);
+router12.use("/analytics", analyticsRoutes);
+var apiRoutes = router12;
 
 // src/app.ts
 import path4 from "path";
 
 // src/shared/middlewares/notFound.ts
-import status24 from "http-status";
+import status25 from "http-status";
 function notFound(req, res) {
-  res.status(status24.NOT_FOUND).json({
+  res.status(status25.NOT_FOUND).json({
     message: `Can't find ${req.originalUrl} on this server!`,
     path: req.originalUrl,
     date: Date()
@@ -4885,12 +5040,12 @@ function notFound(req, res) {
 }
 
 // src/shared/middlewares/errorHandler.ts
-import status25 from "http-status";
+import status26 from "http-status";
 import { Prisma as Prisma7 } from "@prisma/client";
 import { ZodError } from "zod";
 var errorHandler = (err, req, res, _next) => {
   const isDevelopment = envVars.NODE_ENV === "development";
-  let statusCode = status25.INTERNAL_SERVER_ERROR;
+  let statusCode = status26.INTERNAL_SERVER_ERROR;
   let message = "Internal Server Error";
   let errors;
   let stack;
@@ -4899,7 +5054,7 @@ var errorHandler = (err, req, res, _next) => {
     message = err.message;
     stack = err.stack;
   } else if (err instanceof ZodError) {
-    statusCode = status25.BAD_REQUEST;
+    statusCode = status26.BAD_REQUEST;
     message = "Validation failed";
     errors = err.issues.map((issue) => ({
       path: issue.path.join("."),
@@ -4909,23 +5064,23 @@ var errorHandler = (err, req, res, _next) => {
   } else if (err instanceof Prisma7.PrismaClientKnownRequestError) {
     stack = err.stack;
     if (err.code === "P2025") {
-      statusCode = status25.NOT_FOUND;
+      statusCode = status26.NOT_FOUND;
       message = "Record not found";
     } else if (err.code === "P2002") {
-      statusCode = status25.CONFLICT;
+      statusCode = status26.CONFLICT;
       message = "Duplicate value: a record with this value already exists";
     } else if (err.code === "P2003") {
-      statusCode = status25.BAD_REQUEST;
+      statusCode = status26.BAD_REQUEST;
       message = "Related record not found";
     } else {
       message = isDevelopment ? err.message : "Database error";
     }
   } else if (err instanceof Error && err.name === "MulterError") {
-    statusCode = status25.BAD_REQUEST;
+    statusCode = status26.BAD_REQUEST;
     message = err.code === "LIMIT_FILE_SIZE" ? `File too large. Max ${envVars.MEDIA_MAX_FILE_SIZE_MB}MB per image.` : `Upload failed: ${err.message}`;
     stack = err.stack;
   } else if (err instanceof SyntaxError && "body" in err) {
-    statusCode = status25.BAD_REQUEST;
+    statusCode = status26.BAD_REQUEST;
     message = "Invalid JSON in request body";
     stack = err.stack;
   } else if (err instanceof Error) {

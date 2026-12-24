@@ -10,6 +10,9 @@ const maxRequests = parseInt(
 const globalLimiter = rateLimit({
   windowMs,
   max: maxRequests,
+  // Visitor tracking prottek page-e hoy, tai global limit-e porbe na —
+  // or nijer visitLimiter ache.
+  skip: (req) => req.path === "/api/v1/analytics/visit",
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -57,3 +60,18 @@ const uploadLimiter = rateLimit({
 });
 
 export { paymentLimiter, uploadLimiter };
+
+// Visitor tracking: prottek page visit-e ekta call, tai limit beshi —
+// kintu abuse thamanor jonno cap ache.
+const visitLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: envVars.NODE_ENV === "production" ? 300 : 1000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many requests, please try again later.",
+  },
+});
+
+export { visitLimiter };

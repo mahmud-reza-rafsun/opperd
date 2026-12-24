@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
@@ -7,6 +8,7 @@ import AppToaster from "@/components/provider/app-toaster";
 import { ThemeProvider } from "@/components/provider/ThemeProvider";
 import FestivalThemeProvider from "@/components/festival-theme/FestivalThemeProvider";
 import SplashScreen from "@/components/provider/SplashScreen";
+import VisitorTracker from "@/components/analytics/VisitorTracker";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 const googleSans = Inter({
@@ -32,6 +34,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           disableTransitionOnChange>
           <GoogleProvider>
             <SplashScreen />
+            <Suspense fallback={null}>
+              <VisitorTracker />
+            </Suspense>
             <TooltipProvider>
               {/* Festival theme site-wide: banner, popup ar color accent */}
               <FestivalThemeProvider>{children}</FestivalThemeProvider>

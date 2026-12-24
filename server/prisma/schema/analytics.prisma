@@ -1,0 +1,16 @@
+// Website visitor analytics: prottek page visit-er anonymous record.
+// Personal data nei — shudhu random visitor id, page, desh/shohor, device.
+model PageVisit {
+  id        String   @id @default(uuid())
+  visitorId String // browser localStorage-e thaka anonymous random id
+  path      String
+  country   String?
+  city      String?
+  device    String? // mobile | tablet | desktop
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([visitorId, createdAt])
+  @@index([path, createdAt])
+  @@map("page_visit")
+}

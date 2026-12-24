@@ -7,6 +7,7 @@ import {
     Package,
     ShoppingBag,
     Wallet,
+    Eye,
     Settings,
     Store,
     Plus,
@@ -39,6 +40,11 @@ const navConfig = {
             icon: LayoutDashboard,
         },
         {
+            title: "Visitors",
+            href: "/dashboard/visitors",
+            icon: Eye,
+        },
+        {
             title: "Users",
             href: "/users",
             icon: Users,
@@ -66,6 +72,11 @@ const navConfig = {
             title: "Dashboard",
             href: "/dashboard",
             icon: LayoutDashboard,
+        },
+        {
+            title: "Visitors",
+            href: "/dashboard/visitors",
+            icon: Eye,
         },
         {
             title: "Users",
@@ -160,6 +171,7 @@ export default function DashboardSidebar({ userRole }: SidebarProps) {
                             const isActive =
                                 pathname === link.href ||
                                 (link.href !== "" &&
+                                    link.href !== "/dashboard" &&
                                     pathname.startsWith(`${link.href}/`));
 
                             const Icon = link.icon;

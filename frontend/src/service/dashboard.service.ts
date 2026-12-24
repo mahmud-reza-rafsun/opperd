@@ -9,6 +9,9 @@ export const dashboardService = {
 
     getAdminProducts: () => apiFetch("/dashboard/admin/products"),
 
+    getVisitors: (days: 7 | 30 = 30) =>
+        apiFetch(`/analytics/visitors?days=${days}`),
+
     approveProduct: (id: string) =>
         apiFetch(`/dashboard/admin/products/${encodeURIComponent(id)}/approve`, {
             method: "PATCH",
