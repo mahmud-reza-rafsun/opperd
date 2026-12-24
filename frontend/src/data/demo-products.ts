@@ -167,6 +167,43 @@ export function getDemoProduct(id: string): ProductItem | null {
     };
 }
 
-export function getDemoProductsByCategory(categoryId: string): ProductItem[] {
-    return demoProducts.filter((item) => item.category?.id === categoryId);
+const normalize = (value?: string | null) =>
+    (value ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+// Category filter: demo category id diyeo match hobe, abar real (DB) category
+// select korleo name mile gele demo product show korbe — jemon real
+// "Electronics" category te demo electronics gula ashe.
+export function getDemoProductsByCategory(
+    categoryId?: string,
+    categoryName?: string,
+): ProductItem[] {
+    if (!categoryId && !categoryName) return demoProducts;
+    return demoProducts.filter(
+        (item) =>
+            item.category?.id === categoryId ||
+            (!!categoryName && normalize(item.category?.name) === normalize(categoryName)),
+    );
+}
+
+// Search-e demo product match: title, description, category, location —
+// sob word milte hobe (jemon "iphone berlin").
+export function searchDemoProducts(
+    search?: string,
+    categoryId?: string,
+    categoryName?: string,
+): ProductItem[] {
+    const inCategory = getDemoProductsByCategory(categoryId, categoryName);
+    const words = normalize(search).split(" ").filter(Boolean);
+    if (words.length === 0) return inCategory;
+    return inCategory.filter((item) => {
+        const haystackWords = normalize(
+            [item.productTitle, item.description, item.category?.name, item.location]
+                .filter(Boolean)
+                .join(" "),
+        ).split(" ");
+        // word-er shuru diye match — "table" jeno "comfortable"-e na mile
+        return words.every((word) =>
+            haystackWords.some((haystackWord) => haystackWord.startsWith(word)),
+        );
+    });
 }

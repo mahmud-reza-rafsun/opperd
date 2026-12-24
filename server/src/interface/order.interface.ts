@@ -15,6 +15,7 @@ export interface ICreateOrder {
   shippingPostalCode?: string;
   paymentMethod?: PaymentMethod;
   note?: string;
+  couponCode?: string;
 }
 
 // Payment module markOrderPaid() call kore ei info diye

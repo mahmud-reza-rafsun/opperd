@@ -2,13 +2,14 @@
 
 import {
     LayoutDashboard,
-    Info,
-    Flame,
     UserCircle,
     Users,
     Package,
     ShoppingBag,
     Wallet,
+    Settings,
+    Store,
+    Plus,
 } from "lucide-react";
 
 import Link from "next/link";
@@ -17,7 +18,9 @@ import { usePathname } from "next/navigation";
 import {
     Sidebar as ShadcnSidebar,
     SidebarContent,
+    SidebarFooter,
     SidebarGroup,
+    SidebarGroupLabel,
     SidebarHeader,
     SidebarMenu,
     SidebarMenuButton,
@@ -50,7 +53,14 @@ const navConfig = {
             href: "/manage-orders",
             icon: ShoppingBag,
         },
+        {
+            title: "Settings",
+            href: "/settings",
+            icon: Settings,
+        },
     ],
+    // CX admin-o backend-e admin API gulo pay, tai super admin-er
+    // motoi asol admin page gulotei jay.
     CX_ADMIN: [
         {
             title: "Dashboard",
@@ -58,19 +68,24 @@ const navConfig = {
             icon: LayoutDashboard,
         },
         {
-            title: "Pending Ideas",
-            href: "/pending-ideas",
-            icon: Info,
+            title: "Users",
+            href: "/users",
+            icon: Users,
         },
         {
-            title: "Purchase Ideas",
-            href: "/purchase-ideas",
-            icon: Flame,
+            title: "Products",
+            href: "/manage-products",
+            icon: Package,
         },
         {
-            title: "Profile",
-            href: "/profile",
-            icon: UserCircle,
+            title: "Orders",
+            href: "/manage-orders",
+            icon: ShoppingBag,
+        },
+        {
+            title: "Settings",
+            href: "/settings",
+            icon: Settings,
         },
     ],
     CUSTOMER: [
@@ -121,9 +136,9 @@ export default function DashboardSidebar({ userRole }: SidebarProps) {
                 <div
                     className="flex items-center gap-3 overflow-hidden px-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
                 >
-                    <span className="truncate text-xl font-bold tracking-tight text-primary group-data-[collapsible=icon]:hidden">
+                    <Link href="/" aria-label="Opperd home" className="truncate text-xl font-bold tracking-tight text-primary group-data-[collapsible=icon]:hidden">
                         Opperd
-                    </span>
+                    </Link>
 
 
                 </div>
@@ -132,6 +147,9 @@ export default function DashboardSidebar({ userRole }: SidebarProps) {
             {/* Navigation */}
             <SidebarContent className="px-2 py-3 group-data-[collapsible=icon]:px-0">
                 <SidebarGroup className="group-data-[collapsible=icon]:px-0">
+                    <SidebarGroupLabel className="group-data-[collapsible=icon]:hidden">
+                        {normalizedRole === "SUPER_ADMIN" || normalizedRole === "CX_ADMIN" ? "Manage" : "My account"}
+                    </SidebarGroupLabel>
                     <SidebarMenu className="gap-1">
                         {navLinks.map((link) => {
                             const isActive =
@@ -167,6 +185,32 @@ export default function DashboardSidebar({ userRole }: SidebarProps) {
                 </SidebarGroup>
             </SidebarContent>
 
+            <SidebarFooter className="border-t px-2 py-3 group-data-[collapsible=icon]:px-0">
+                <SidebarMenu className="gap-1">
+                    <SidebarMenuItem>
+                        <SidebarMenuButton
+                            asChild
+                            tooltip="Sell a product"
+                            className="h-11 mx-auto rounded-lg px-3 sm:h-10 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+                            <Link href="/sell" className="flex w-full items-center gap-2 group-data-[collapsible=icon]:justify-center">
+                                <Plus className="size-4.5 shrink-0" />
+                                <span className="group-data-[collapsible=icon]:hidden">Sell a product</span>
+                            </Link>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                        <SidebarMenuButton
+                            asChild
+                            tooltip="View site"
+                            className="h-11 mx-auto rounded-lg px-3 sm:h-10 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+                            <Link href="/" className="flex w-full items-center gap-2 group-data-[collapsible=icon]:justify-center">
+                                <Store className="size-4.5 shrink-0" />
+                                <span className="group-data-[collapsible=icon]:hidden">View site</span>
+                            </Link>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                </SidebarMenu>
+            </SidebarFooter>
         </ShadcnSidebar>
     );
 }

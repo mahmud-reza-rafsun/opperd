@@ -78,11 +78,6 @@ export default function NotificationDropdown() {
                         </DropdownMenuItem>
                     ))}
                 </DropdownMenuGroup>
-                <div className="border-t border-zinc-100 dark:border-zinc-800 mt-1 p-1.5 text-center bg-zinc-50/50 dark:bg-zinc-900/50 rounded-b-md">
-                    <button className="w-full text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline py-1 cursor-pointer transition-colors">
-                        View all notifications →
-                    </button>
-                </div>
             </DropdownMenuContent>
         </DropdownMenu>
     );

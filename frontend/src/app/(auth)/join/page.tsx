@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 
+import { Suspense } from "react";
+import AuthLoading from "../loading";
 import RegisterForm from "@/components/modules/auth/JoinForm/JoinForm";
 
 export default function page() {
     return (
         <div>
-            <RegisterForm />
+            <Suspense fallback={<AuthLoading />}>
+                <RegisterForm />
+            </Suspense>
         </div>
     )
 }

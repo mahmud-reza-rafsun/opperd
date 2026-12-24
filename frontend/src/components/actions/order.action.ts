@@ -22,7 +22,19 @@ async function startPayment(
             : await orderService.initSslCommerz(orderId);
 
     if (res.error || !res.data) {
-        return { error: res.error || "Could not start the payment. Please try again." };
+        const gateway = paymentMethod === "STRIPE" ? "Stripe" : "bKash / Nagad (SSLCommerz)";
+        const raw = res.error || "";
+        // Env/config na thakle backend raw 500 dey — user-ke clear kore boli
+        // payment ekhono configure hoy nai, fake success na.
+        const looksUnconfigured =
+            res.status === 0 ||
+            res.status >= 500 ||
+            /env|config|secret|api.?key|not configured|missing/i.test(raw);
+        return {
+            error: looksUnconfigured
+                ? `${gateway} payment could not be started — the payment gateway may not be configured yet. No payment was taken. Please try again later or contact support.${raw ? ` (${raw})` : ""}`
+                : raw || "Could not start the payment. Please try again.",
+        };
     }
 
     const data = unwrap(res.data);
@@ -45,10 +57,25 @@ export async function placeOrder(payload: CreateOrderPayload): Promise<PlaceOrde
     if (payload.paymentMethod !== "STRIPE" && payload.paymentMethod !== "SSLCOMMERZ") {
         return { success: false, error: "Please choose a payment method." };
     }
+    // Demo/show product DB-te nai — backend-e pathiye bhul error na diye
+    // ekhanei clear message, fake success kokhonoi na.
+    if (payload.items.some((item) => item.productId.startsWith("demo-"))) {
+        return {
+            success: false,
+            error: "This cart contains demo/show products, which cannot be ordered yet. Please remove the demo items from your cart to place a real order.",
+        };
+    }
 
     const orderRes = await orderService.createOrder(payload);
     if (orderRes.error || !orderRes.data) {
-        return { success: false, error: orderRes.error || "Could not place the order. Please try again." };
+        const raw = orderRes.error || "";
+        return {
+            success: false,
+            error:
+                orderRes.status === 0 || orderRes.status >= 500
+                    ? `Order could not be placed — the server/payment setup may not be configured yet. No payment was taken.${raw ? ` (${raw})` : ""}`
+                    : raw || "Could not place the order. Please try again.",
+        };
     }
 
     const order = unwrap(orderRes.data);

@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { getProductsPage } from '@/components/actions/product.action';
 import Products from '@/components/Layout/Products/Products';
 import { Button } from '@/components/ui/button';
@@ -16,10 +15,13 @@ export default function ProductListClient({
     initialItems,
     initialHasMore,
     categoryId,
+    demoItems,
 }: {
     initialItems: ProductItem[];
     initialHasMore: boolean;
     categoryId?: string;
+    // category onujayi filter kora demo product — real list-er pore boshe
+    demoItems?: ProductItem[];
 }) {
     const [items, setItems] = useState<ProductItem[]>(initialItems);
     const [page, setPage] = useState(1);
@@ -56,7 +58,7 @@ export default function ProductListClient({
 
     return (
         <div>
-            <Products products={items} withDemo />
+            <Products products={items} withDemo demoItems={demoItems} />
             {loading && (
                 <div className="container mx-auto mt-4 grid grid-cols-2 px-4 sm:px-6 lg:px-8 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6" aria-hidden="true">
                     {Array.from({ length: 4 }).map((_, index) => (
@@ -64,6 +66,11 @@ export default function ProductListClient({
                             <Skeleton className="aspect-[4/3] w-full rounded-xl" />
                             <Skeleton className="h-4 w-3/4" />
                             <Skeleton className="h-4 w-1/2" />
+                            <Skeleton className="h-11 w-full" />
+                            <div className="grid grid-cols-2 gap-2">
+                                <Skeleton className="h-11 w-full" />
+                                <Skeleton className="h-11 w-full" />
+                            </div>
                         </div>
                     ))}
                 </div>
@@ -81,8 +88,12 @@ export default function ProductListClient({
                         disabled={loading}
                         className="h-11 min-w-44 bg-blue-600 px-6 font-semibold text-white hover:bg-blue-700"
                     >
-                        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        {loading ? 'Loading...' : error ? 'Try again' : 'Load more products'}
+                        {loading ? (
+                            <span className="flex items-center gap-2">
+                                <span aria-hidden="true" className="skeleton-shimmer h-3 w-16 rounded-full" />
+                                Loading products
+                            </span>
+                        ) : error ? 'Try again' : 'Load more products'}
                     </Button>
                 </div>
             )}

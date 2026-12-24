@@ -9,6 +9,7 @@ export interface CreateOrderPayload {
     shippingCity: string;
     shippingPostalCode?: string;
     paymentMethod: PaymentMethodChoice;
+    couponCode?: string;
 }
 
 export const orderService = {

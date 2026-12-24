@@ -4,6 +4,7 @@ import { AppError } from "../../shared/errors/appError";
 import { catchAsync } from "../../shared/utils/catchAsync";
 import {
   frontendUrl,
+  getSslCommerzConfig,
   getStripe,
   getStripeWebhookSecret,
   logPaymentError,
@@ -25,6 +26,7 @@ const buyerOf = (req: Request) => ({
 });
 
 const createStripeCheckout = catchAsync(async (req: Request, res: Response) => {
+  getStripe(); // env na thakle agei clear 503, onno validation er age
   const orderId = requireOrderId(req);
   const { url, paymentId } = await paymentService.createStripeCheckout(
     orderId,
@@ -40,6 +42,10 @@ const createStripeCheckout = catchAsync(async (req: Request, res: Response) => {
 });
 
 const stripeWebhook = catchAsync(async (req: Request, res: Response) => {
+  // Env na thakle signature check er agei clear 503.
+  const stripe = getStripe();
+  const webhookSecret = getStripeWebhookSecret();
+
   const signature = req.headers["stripe-signature"];
   if (typeof signature !== "string" || signature === "") {
     throw new AppError(status.BAD_REQUEST, "Missing stripe-signature header");
@@ -53,10 +59,6 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response) => {
   const rawBody: Buffer | string = Buffer.isBuffer(req.body)
     ? req.body
     : JSON.stringify(req.body ?? {});
-
-  // Env na thakle ekhanei 503 — signature error er sathe guliye felbo na.
-  const stripe = getStripe();
-  const webhookSecret = getStripeWebhookSecret();
 
   let event;
   try {
@@ -72,6 +74,7 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response) => {
 });
 
 const initSslCommerz = catchAsync(async (req: Request, res: Response) => {
+  getSslCommerzConfig(); // env na thakle agei clear 503
   const orderId = requireOrderId(req);
   const { gatewayUrl, paymentId } = await paymentService.initSslCommerz(
     orderId,
@@ -151,6 +154,8 @@ const sslCommerzCancel = catchAsync(async (req: Request, res: Response) => {
 });
 
 const sslCommerzIpn = catchAsync(async (req: Request, res: Response) => {
+  // Env na thakle DB lookup er agei clear 503 (na hole DB error 500 hoto).
+  getSslCommerzConfig();
   const payload = sslCallbackOf(req);
   if (!payload.tran_id && !payload.value_b) {
     throw new AppError(status.BAD_REQUEST, "tran_id is required");

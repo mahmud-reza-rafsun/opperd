@@ -39,7 +39,8 @@ async function DashboardContent({
     customer: React.ReactNode;
 }) {
     const session = await userService.getMe();
-    const userRole = session?.data?.data?.role;
+    // getMe() backend-er { data: user } theke user tai return kore.
+    const userRole = session?.data?.role;
 
     return (
         <SidebarProvider defaultOpen={true}>

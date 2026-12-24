@@ -4,6 +4,7 @@ import Products from '@/components/Layout/Products/Products';
 import { productService } from '@/service/product.service';
 import { Skeleton } from '@/components/ui/skeleton';
 import { demoCategories, getDemoProductsByCategory } from '@/data/demo-products';
+import { categoryService } from '@/service/category.service';
 
 async function ProductContent({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
@@ -13,9 +14,17 @@ async function ProductContent({ params }: { params: Promise<{ id: string }> }) {
     const realProducts = Array.isArray(allProducts)
         ? allProducts.filter((product: any) => product.categoryId === id || product.category?.id === id)
         : [];
+    // Real (DB) category hole name diye demo match kore — jemon real
+    // "Electronics" page-eo demo electronics show korbe.
+    let category = demoCategories.find((item) => item.id === id);
+    if (!category) {
+        const categoryResponse = await categoryService.getAllCategories();
+        const raw = categoryResponse?.data;
+        const list = Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : [];
+        category = list.find((item: any) => item.id === id);
+    }
     // DB seed na howa porjonto demo product category onujayi show kore
-    const products = [...realProducts, ...getDemoProductsByCategory(id)];
-    const category = demoCategories.find((item) => item.id === id);
+    const products = [...realProducts, ...getDemoProductsByCategory(id, category?.name)];
 
     return (
         <>
@@ -42,6 +51,10 @@ function ProductsSkeleton() {
                             <Skeleton className='h-6 w-1/2 mt-2' />
                         </div>
                         <Skeleton className='mt-4 h-11 w-full rounded-md' />
+                        <div className='mt-2 grid grid-cols-2 gap-2'>
+                            <Skeleton className='h-11 w-full rounded-md' />
+                            <Skeleton className='h-11 w-full rounded-md' />
+                        </div>
                     </div>
                 ))}
             </div>

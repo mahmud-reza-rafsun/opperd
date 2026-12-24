@@ -32,7 +32,11 @@ function ProductsSkeleton() {
                     <Skeleton className="aspect-[4/3] w-full rounded-xl" />
                     <Skeleton className="h-4 w-full" />
                     <Skeleton className="h-4 w-3/4" />
-                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-11 w-full" />
+                    <div className="grid grid-cols-2 gap-2">
+                        <Skeleton className="h-11 w-full" />
+                        <Skeleton className="h-11 w-full" />
+                    </div>
                 </div>
             ))}
         </div>

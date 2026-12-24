@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import type { CategoryItem } from '@/types/category.type';
+import { demoCategories, searchDemoProducts } from '@/data/demo-products';
 
 export const metadata: Metadata = {
     title: 'Products | Opperd',
@@ -20,41 +21,60 @@ export const metadata: Metadata = {
 async function ProductListFetcher({
     search,
     categoryId,
+    categoryName,
 }: {
     search?: string;
     categoryId?: string;
+    categoryName?: string;
 }) {
+    // Demo/show product sob jaygay: search-e match korle, category filter-e
+    // oi category-r demo, na hole sob 12ta. Backend error/empty holeo
+    // demo diye page bhora thakbe — all products kokhonoi khali na.
+    const demoItems = searchDemoProducts(search, categoryId, categoryName);
+
     // Search thakle search API; na hole page/limit pagination shoho list,
     // jate notun post kora product shobar age (createdAt desc) ashe.
     if (search) {
         const response = await productService.searchProducts({ searchTerm: search });
-        if (response?.error) {
-            return <ListError message={response.error} />;
-        }
         const data = response?.data;
         const items = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
         const filtered = categoryId
             ? items.filter(
-                  (item: any) => item.categoryId === categoryId || item.category?.id === categoryId,
+                  (item: any) =>
+                      item.categoryId === categoryId ||
+                      item.category?.id === categoryId ||
+                      (categoryName &&
+                          item.category?.name?.toLowerCase() === categoryName.toLowerCase()),
               )
             : items;
-        if (filtered.length === 0) {
-            return <ListEmpty message={`No products found for "${search}".`} />;
-        }
-        return (
-            <Products products={filtered} />
+        const merged = [...filtered, ...demoItems].filter(
+            (item: any, index: number, list: any[]) =>
+                list.findIndex((entry) => entry.id === item.id) === index,
         );
+        if (merged.length === 0) {
+            return response?.error ? (
+                <ListError message={response.error} />
+            ) : (
+                <ListEmpty message={`No products found for "${search}".`} />
+            );
+        }
+        return <Products products={merged} />;
     }
 
-    const result = await getProductsPage({
-        page: 1,
-        limit: PRODUCTS_PAGE_SIZE,
-        categoryId,
-    });
-    if (!result.success) {
+    // Demo category select korle backend-e oi id nai — real list khali dhore
+    // shudhu demo dekhai, bhul error na.
+    const isDemoCategory = categoryId?.startsWith('demo-cat-');
+    const result = isDemoCategory
+        ? { success: true, items: [], hasMore: false, error: undefined as string | undefined }
+        : await getProductsPage({
+              page: 1,
+              limit: PRODUCTS_PAGE_SIZE,
+              categoryId,
+          });
+    if (!result.success && demoItems.length === 0) {
         return <ListError message={result.error || 'Failed to load products.'} />;
     }
-    if (result.items.length === 0) {
+    if (result.items.length === 0 && demoItems.length === 0) {
         return (
             <ListEmpty
                 message={
@@ -70,8 +90,9 @@ async function ProductListFetcher({
             <ProductListClient
                 key={categoryId ?? 'all'}
                 initialItems={result.items}
-                initialHasMore={result.hasMore}
+                initialHasMore={result.success ? result.hasMore : false}
                 categoryId={categoryId}
+                demoItems={demoItems}
             />
         </div>
     );
@@ -128,11 +149,22 @@ export default async function Page({
 
     const categoryResponse = await categoryService.getAllCategories();
     const rawCategories = categoryResponse?.data;
-    const categories: CategoryItem[] = Array.isArray(rawCategories)
+    const realCategories: CategoryItem[] = Array.isArray(rawCategories)
         ? rawCategories
         : Array.isArray(rawCategories?.data)
           ? rawCategories.data
           : [];
+    // Demo category-o filter-e thakbe; real category-r name mile gele
+    // duplicate na diye real-tai rakhi (demo tokhon name diye match kore).
+    const categories: CategoryItem[] = [
+        ...realCategories,
+        ...demoCategories.filter(
+            (demo) =>
+                !realCategories.some(
+                    (item) => item.name?.toLowerCase() === demo.name.toLowerCase(),
+                ),
+        ),
+    ];
     const activeCategory = categories.find((item) => item.id === categoryId);
 
     return (
@@ -187,7 +219,11 @@ export default async function Page({
                 key={`${searchTerm ?? ''}-${categoryId ?? 'all'}`}
                 fallback={<ProductListSkeleton />}
             >
-                <ProductListFetcher search={searchTerm} categoryId={categoryId} />
+                <ProductListFetcher
+                    search={searchTerm}
+                    categoryId={categoryId}
+                    categoryName={activeCategory?.name}
+                />
             </Suspense>
         </main>
     );

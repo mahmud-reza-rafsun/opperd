@@ -15,21 +15,13 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog";
 import {
-    AlertDialog,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
     Select,
     SelectContent,
     SelectItem,
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import { Plus, Image as ImageIcon, Trash2, X, MapPin, TriangleAlertIcon } from "lucide-react";
+import { Plus, Image as ImageIcon, Trash2, X, MapPin } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { useCategories } from "@/hooks/useCategories";
 import { useUser } from "@/hooks/useUser";
@@ -38,8 +30,7 @@ import { toast } from "sonner";
 
 export default function SellProduct() {
     const [isOpen, setIsOpen] = useState(false);
-    const [isAlertOpen, setIsAlertOpen] = useState(false);
-    const { user } = useUser();
+    const { user, loading: userLoading } = useUser();
     const router = useRouter();
     const [productTitle, setProductTitle] = useState("");
     const [price, setPrice] = useState("");
@@ -58,10 +49,14 @@ export default function SellProduct() {
 
     const [images, setImagePreviews] = useState<string[]>([]);
 
+    // Login na thakle popup noy — soja login page-e pathai, login-er
+    // por sell page-e fire ashe (redirect=/sell).
     const handleOpenChange = (open: boolean) => {
         if (open && !user) {
-            setIsAlertOpen(true);
             setIsOpen(false);
+            if (!userLoading) {
+                router.push("/login?redirect=/sell");
+            }
         } else {
             setIsOpen(open);
         }
@@ -164,7 +159,7 @@ export default function SellProduct() {
                 <DialogTrigger asChild>
                     <Button className="flex h-10 min-w-10 shrink-0 cursor-pointer items-center gap-1.5 bg-blue-500 px-2.5 text-sm font-medium text-white hover:bg-blue-500/90 sm:px-3 md:px-4">
                         <Plus size={20} className="shrink-0" />
-                        <span className="hidden md:inline">Sell Product</span><span className="sr-only md:hidden">Sell Product</span>
+                        <span className="hidden md:inline">Sell a product</span><span className="sr-only md:hidden">Sell a product</span>
                     </Button>
                 </DialogTrigger>
                 <DialogContent className="bg-gradient-to-b from-blue-50/90 via-white to-white dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950 max-w-2xl sm:max-w-2xl w-[96vw] p-7 rounded-2xl border dark:border-zinc-800 shadow-2xl max-h-[92vh] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] [&>button]:cursor-pointer [&>button]:bg-zinc-100 dark:[&>button]:bg-zinc-800 [&>button]:p-2 [&>button]:rounded-full [&>button]:hover:bg-zinc-200">
@@ -424,29 +419,6 @@ export default function SellProduct() {
                 </DialogContent>
             </Dialog>
 
-            <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
-                <AlertDialogContent>
-                    <AlertDialogHeader className="place-items-center! items-center">
-                        <div className='bg-destructive/10 mx-auto mb-2 flex size-12 items-center justify-center rounded-full'>
-                            <TriangleAlertIcon className="text-destructive size-6" />
-                        </div>
-                        <AlertDialogTitle>Login Required</AlertDialogTitle>
-                        <AlertDialogDescription className="text-center">
-                            You must be logged in to post a product. Please login to continue.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <Button variant="default" className="bg-red-500 hover:bg-red-500/90 text-white cursor-pointer" onClick={() => setIsAlertOpen(false)}>Cancel</Button>
-                        <Button
-                            variant="default"
-                            className="bg-blue-500 px-5 py-2 hover:bg-blue-500/90 text-white cursor-pointer"
-                            onClick={() => router.push("/login")}
-                        >
-                            Login
-                        </Button>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
         </>
     );
 }

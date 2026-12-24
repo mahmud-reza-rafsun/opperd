@@ -41,8 +41,13 @@ export interface MyProduct {
     image?: string;
     status: string;
     createdAt?: string;
+    sellerId?: string;
     sellerName?: string;
     sellerEmail?: string;
+    description?: string;
+    location?: string;
+    condition?: string;
+    currency?: string;
 }
 
 export interface Sale {
@@ -221,8 +226,13 @@ export function normalizeProduct(raw: any): MyProduct {
             "ACTIVE",
         ).toUpperCase(),
         createdAt: str(product.createdAt) || undefined,
+        sellerId: str(product.sellerId, product.seller?.id, product.user?.id) || undefined,
         sellerName: str(product.seller?.name, product.user?.name) || undefined,
         sellerEmail: str(product.seller?.email, product.user?.email) || undefined,
+        description: str(product.description) || undefined,
+        location: str(product.location) || undefined,
+        condition: str(product.productCondition, product.condition) || undefined,
+        currency: str(product.currency) || undefined,
     };
 }
 

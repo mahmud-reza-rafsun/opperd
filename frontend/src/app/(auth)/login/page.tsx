@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 
 import { Suspense } from 'react'
+import AuthLoading from "../loading";
 import LoginForm from '@/components/modules/auth/LoginForm/LoginForm'
 
 export default function page() {
     return (
         <div>
-            <Suspense fallback={null}>
+            <Suspense fallback={<AuthLoading />}>
                 <LoginForm />
             </Suspense>
         </div>

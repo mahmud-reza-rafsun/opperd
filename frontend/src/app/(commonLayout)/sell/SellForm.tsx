@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { ImagePlus, Loader2, X } from 'lucide-react';
+import { ImagePlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { sellProducts, uploadProductImages } from '@/components/actions/product.action';
 import { Button } from '@/components/ui/button';
@@ -439,7 +439,6 @@ export default function SellForm({
                 disabled={busy || categories.length === 0}
                 className="h-11 w-full bg-blue-600 font-semibold text-white hover:bg-blue-700"
             >
-                {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {stage === 'uploading'
                     ? 'Uploading images...'
                     : stage === 'publishing'

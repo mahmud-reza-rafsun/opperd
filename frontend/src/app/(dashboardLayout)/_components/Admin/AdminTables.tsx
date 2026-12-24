@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +23,9 @@ import {
     TableRow,
 } from "@/components/ui/table";
 import { approveProduct, updateOrderStatus } from "@/components/actions/order.action";
+import { Badge } from "@/components/ui/badge";
+import { useUser } from "@/hooks/useUser";
+import { ProductManageActions } from "./ProductManageActions";
 import { StatusBadge } from "@/components/orders/order-ui";
 import { PaginationControls, usePagination } from "@/components/orders/pagination-controls";
 import { ProductThumb } from "@/components/orders/product-thumb";
@@ -86,9 +90,7 @@ function ApproveButton({ product }: { product: MyProduct }) {
             <span className="inline-flex items-center gap-1 text-sm font-medium text-emerald-600">
                 <CheckCircle2 className="h-4 w-4" /> Approved
             </span>
-        ) : (
-            <span className="text-sm text-muted-foreground">—</span>
-        );
+        ) : null;
     }
 
     return (
@@ -108,13 +110,13 @@ function ApproveButton({ product }: { product: MyProduct }) {
                     }
                 })
             }>
-            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-            Approve
+            {isPending ? "Approving..." : "Approve"}
         </Button>
     );
 }
 
 export function AdminProductsTable({ products }: { products: MyProduct[] }) {
+    const { user } = useUser();
     const pageSize = 10;
     const { page, setPage, totalPages, pageItems, total } = usePagination(products, pageSize);
 
@@ -144,7 +146,14 @@ export function AdminProductsTable({ products }: { products: MyProduct[] }) {
                                     </div>
                                 </TableCell>
                                 <TableCell>
-                                    <span className="block font-medium">{product.sellerName || "—"}</span>
+                                    <span className="flex flex-wrap items-center gap-1.5 font-medium">
+                                        {product.sellerName || "—"}
+                                        {user?.id && product.sellerId === user.id ? (
+                                            <Badge variant="secondary" className="bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                                                Your product
+                                            </Badge>
+                                        ) : null}
+                                    </span>
                                     {product.sellerEmail ? (
                                         <span className="block break-all text-xs text-muted-foreground">{product.sellerEmail}</span>
                                     ) : null}
@@ -154,8 +163,11 @@ export function AdminProductsTable({ products }: { products: MyProduct[] }) {
                                     <StatusBadge status={product.status} />
                                 </TableCell>
                                 <TableCell className="whitespace-nowrap">{formatDate(product.createdAt)}</TableCell>
-                                <TableCell className="text-right">
-                                    <ApproveButton product={product} />
+                                <TableCell>
+                                    <div className="flex flex-wrap items-center justify-end gap-2">
+                                        <ApproveButton product={product} />
+                                        <ProductManageActions product={product} />
+                                    </div>
                                 </TableCell>
                             </TableRow>
                         ))}
@@ -206,7 +218,7 @@ function OrderStatusSelect({ order }: { order: Order }) {
                     ))}
                 </SelectContent>
             </Select>
-            {isPending ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" /> : null}
+            {isPending ? <Skeleton className="h-4 w-16 shrink-0" aria-label="Updating status" /> : null}
         </div>
     );
 }

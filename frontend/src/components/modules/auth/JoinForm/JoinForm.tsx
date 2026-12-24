@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import React, { useState, useRef, useEffect } from 'react';
 import { toast } from 'sonner';
 import { RegisterAction } from '../actions/RegisterAction';
@@ -110,6 +110,16 @@ const FloatingLabelInput: React.FC<{
 
 const JoinForm: React.FC = () => {
     const router = useRouter();
+    const searchParams = useSearchParams();
+    // ?redirect=/sell — shudhu nijer site-er path-i allow kori.
+    // Redirect na thakle role onujayi dashboard: admin hole admin
+    // dashboard, customer hole user dashboard (ek-i /dashboard route,
+    // layout/navigation role diye alada hoy).
+    const redirectParam = searchParams.get('redirect') || '';
+    const redirectTo =
+        redirectParam.startsWith('/') && !redirectParam.startsWith('//')
+            ? redirectParam
+            : '/dashboard';
 
     const [step, setStep] = useState<'register' | 'otp'>('register');
     const [showPassword, setShowPassword] = useState<boolean>(false);
@@ -196,7 +206,7 @@ const JoinForm: React.FC = () => {
 
             if (result?.success) {
                 toast.success("Email verified! Logging you in...");
-                router.push('/');
+                router.push(redirectTo);
                 router.refresh();
             } else {
                 toast.error(result?.error || "Invalid OTP. Please try again.");
@@ -306,7 +316,15 @@ const JoinForm: React.FC = () => {
                                 </p>
                             </div>
 
-                            <GoogleButton />
+                            {redirectTo === '/sell' && (
+                                <p role="status" className="mb-6 rounded-md border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm text-blue-800 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-200">
+                                    You need an account to sell a product. Log in or create
+                                    your account first — after that you can post your product
+                                    for sale. You will be taken to the sell page right after.
+                                </p>
+                            )}
+
+                            <GoogleButton redirectTo={redirectTo} />
 
                             <div className="relative my-6">
                                 <div className="absolute inset-0 flex items-center">
@@ -377,10 +395,10 @@ const JoinForm: React.FC = () => {
                                 <span className="text-neutral-600 dark:text-neutral-300">
                                     Already have an account?{' '}
                                     <Link
-                                        href="/login"
+                                        href={redirectParam ? `/login?redirect=${encodeURIComponent(redirectTo)}` : '/login'}
                                         className="text-neutral-900 dark:text-white underline underline-offset-4 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
                                     >
-                                        Login
+                                        Log in
                                     </Link>
                                 </span>
                             </div>

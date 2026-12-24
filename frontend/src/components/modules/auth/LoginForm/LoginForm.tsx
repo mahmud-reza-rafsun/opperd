@@ -94,12 +94,15 @@ const LoginForm: React.FC = () => {
     const router = useRouter();
     const searchParams = useSearchParams();
     const cardRef = useRef<HTMLDivElement>(null);
-    // ?redirect=/sell — shudhu nijer site-er path-i allow kori
+    // ?redirect=/sell — shudhu nijer site-er path-i allow kori.
+    // Redirect na thakle role onujayi dashboard: admin hole admin
+    // dashboard, customer hole user dashboard (ek-i /dashboard route,
+    // layout/navigation role diye alada hoy).
     const redirectParam = searchParams.get('redirect') || '';
     const redirectTo =
         redirectParam.startsWith('/') && !redirectParam.startsWith('//')
             ? redirectParam
-            : '/';
+            : '/dashboard';
 
     const togglePasswordVisibility = () => {
         setShowPassword(!showPassword);
@@ -154,6 +157,14 @@ const LoginForm: React.FC = () => {
                                 Enter your credentials to Login
                             </p>
                         </div>
+
+                        {redirectTo === '/sell' && (
+                            <p role="status" className="mb-6 rounded-md border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm text-blue-800 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-200">
+                                You need an account to sell a product. Log in or create
+                                your account first — after that you can post your product
+                                for sale. You will be taken to the sell page right after.
+                            </p>
+                        )}
 
                         <GoogleButton redirectTo={redirectTo} />
 
@@ -221,10 +232,10 @@ const LoginForm: React.FC = () => {
                             <p className="text-neutral-600 dark:text-neutral-300">
                                 Don&apos;t have an account?{' '}
                                 <Link
-                                    href="/join"
+                                    href={redirectParam ? `/join?redirect=${encodeURIComponent(redirectTo)}` : '/join'}
                                     className="text-neutral-900 dark:text-white underline underline-offset-4 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
                                 >
-                                    Join
+                                    Create account
                                 </Link>
                             </p>
                         </div>

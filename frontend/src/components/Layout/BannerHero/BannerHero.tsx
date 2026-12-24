@@ -30,7 +30,7 @@ export default function BannerHero() {
                                 variant="default"
                                 className="min-h-11 cursor-pointer rounded-full bg-white px-6 py-2.5 text-xs font-semibold text-black transition-colors hover:bg-neutral-200 sm:px-8 sm:py-3 sm:text-sm md:px-10 md:py-5"
                             >
-                                Sign in
+                                Create account
                             </Button>
                         </Link>
                     </div>

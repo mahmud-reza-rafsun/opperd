@@ -1,10 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { AlertCircle, CreditCard, Loader2, ShieldCheck, ShoppingCart, Smartphone } from 'lucide-react';
+import { AlertCircle, CreditCard, ShieldCheck, ShoppingCart, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
 import { placeOrder } from '@/components/actions/order.action';
+import CouponApply from '@/components/coupon/CouponApply';
+import type { AppliedCoupon } from '@/service/coupon.service';
 import { ProductThumb } from '@/components/orders/product-thumb';
 import { useCart } from '@/hooks/useCart';
 import { Button } from '@/components/ui/button';
@@ -12,7 +14,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { formatMoney, type PaymentMethodChoice } from '@/types/order.type';
+import { Skeleton } from '@/components/ui/skeleton';
+import type { PaymentMethodChoice } from '@/types/order.type';
+import { formatPrice } from '@/lib/product-images';
+import { isDemoProduct } from '@/data/demo-products';
 import { cn } from '@/lib/utils';
 
 const PAYMENT_OPTIONS: {
@@ -46,11 +51,71 @@ export default function CheckoutView() {
     const [isPlacing, setIsPlacing] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
+    const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+    // Cart hydrate howar age empty-cart flash na, skeleton shimmer
+    const [mounted, setMounted] = useState(false);
+    useEffect(() => setMounted(true), []);
 
-    const subtotal = items.reduce((sum, item) => sum + item.price * item.qty, 0);
+    // currency onujayi subtotal — demo EUR product ৳ diye dekhabe na
+    const subtotals = items.reduce<Record<string, number>>((acc, item) => {
+        const code = (item.currency || 'EUR').toUpperCase();
+        acc[code] = (acc[code] || 0) + item.price * item.qty;
+        return acc;
+    }, {});
+    const hasDemoItem = items.some((item) => isDemoProduct(item.id));
+    // Coupon ekta currency-r subtotal-e hishab hoy — mixed currency cart-e
+    // coupon bosbe na, demo item thakleo na (order-i hobe na).
+    const couponCurrencies = Object.keys(subtotals);
+    const couponCurrency = couponCurrencies.length === 1 ? couponCurrencies[0] : null;
+    const couponSubtotal = couponCurrency ? subtotals[couponCurrency] : 0;
+    const showCoupon = !hasDemoItem && couponCurrency !== null && couponSubtotal > 0;
+    const paymentTouched = useRef(false);
+
+    // BDT product hole bKash/Nagad (SSLCommerz), non-BDT hole Stripe age theke
+    // select thakbe; user nije change korle setai thakbe.
+    useEffect(() => {
+        if (paymentTouched.current || items.length === 0) return;
+        const allBdt = items.every(
+            (item) => (item.currency || 'EUR').toUpperCase() === 'BDT',
+        );
+        setPaymentMethod(allBdt ? 'SSLCOMMERZ' : 'STRIPE');
+    }, [items]);
+
+    // Demo/mixed-currency hoye gele applied coupon ar valid na — clear.
+    useEffect(() => {
+        if (!showCoupon) setAppliedCoupon(null);
+    }, [showCoupon]);
 
     // order create hoye payment start na hole cart clear hoye jay,
     // tokhon empty-cart er bodle order er error panel dekhano hoy
+    if (!mounted) {
+        return (
+            <div className="container mx-auto max-w-5xl px-4 py-6 sm:py-8" aria-busy="true">
+                <Skeleton className="h-9 w-40" />
+                <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
+                    <div className="flex flex-col gap-6 lg:col-span-2">
+                        <div className="space-y-4 rounded-xl border border-border/60 p-4">
+                            <Skeleton className="h-5 w-40" />
+                            <Skeleton className="h-11 w-full" />
+                            <Skeleton className="h-11 w-full" />
+                            <Skeleton className="h-24 w-full" />
+                        </div>
+                        <div className="space-y-3 rounded-xl border border-border/60 p-4">
+                            <Skeleton className="h-5 w-40" />
+                            <Skeleton className="h-16 w-full" />
+                            <Skeleton className="h-16 w-full" />
+                        </div>
+                    </div>
+                    <div className="space-y-3 rounded-xl border border-border/60 p-4">
+                        <Skeleton className="h-5 w-32" />
+                        <Skeleton className="h-12 w-full" />
+                        <Skeleton className="h-11 w-full" />
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     if (items.length === 0 && placedOrderId) {
         return (
             <div className="container mx-auto max-w-3xl px-4 py-12 text-center sm:py-16">
@@ -90,6 +155,16 @@ export default function CheckoutView() {
         e.preventDefault();
         if (isPlacing) return;
 
+        // Demo/show product DB-te nai, tai order/payment hobe na — fake
+        // success na diye clear error, cart-o clear hobe na.
+        if (hasDemoItem) {
+            const message =
+                'This cart contains demo/show products, which cannot be ordered yet. Please remove the demo items from your cart to place a real order.';
+            setError(message);
+            toast.error(message);
+            return;
+        }
+
         const form = new FormData(e.currentTarget);
         setIsPlacing(true);
         setError(null);
@@ -103,6 +178,9 @@ export default function CheckoutView() {
                 shippingCity: String(form.get('city') ?? '').trim(),
                 shippingPostalCode: String(form.get('postalCode') ?? '').trim() || undefined,
                 paymentMethod,
+                // Applied coupon thakle code jabe; backend abar validate kore
+                // total theke discount katbe. Demo cart ekhane ashei na.
+                couponCode: showCoupon ? appliedCoupon?.code : undefined,
             });
 
             if (result.orderId) {
@@ -148,6 +226,35 @@ export default function CheckoutView() {
                                 Open your order to retry payment
                             </Link>
                         ) : null}
+                        {/log in|login|unauthorized/i.test(error) ? (
+                            <div className="mt-3">
+                                <Button asChild className="h-11 bg-blue-600 px-5 text-white hover:bg-blue-700">
+                                    <Link href="/login">Log in to place your order</Link>
+                                </Button>
+                                <p className="mt-2 text-xs text-muted-foreground">
+                                    Your cart items will stay saved while you log in.
+                                </p>
+                            </div>
+                        ) : null}
+                    </div>
+                </div>
+            ) : null}
+
+            {hasDemoItem ? (
+                <div
+                    role="alert"
+                    className="mt-4 flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm">
+                    <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                    <div className="min-w-0">
+                        <p className="font-medium">Demo products in cart</p>
+                        <p className="mt-0.5 break-words text-muted-foreground">
+                            Demo/show products are for browsing only and cannot be ordered or paid
+                            for yet. Remove them from your cart to place a real order with Stripe or
+                            bKash / Nagad.
+                        </p>
+                        <Link href="/cart" className="mt-1 inline-block font-medium text-primary hover:underline">
+                            Go to cart
+                        </Link>
                     </div>
                 </div>
             ) : null}
@@ -211,7 +318,10 @@ export default function CheckoutView() {
                                         key={option.value}
                                         type="button"
                                         aria-pressed={selected}
-                                        onClick={() => setPaymentMethod(option.value)}
+                                        onClick={() => {
+                                            paymentTouched.current = true;
+                                            setPaymentMethod(option.value);
+                                        }}
                                         className={cn(
                                             'flex min-h-12 w-full items-start gap-3 rounded-lg border px-4 py-3 text-left transition-colors',
                                             selected
@@ -276,25 +386,53 @@ export default function CheckoutView() {
                                 <span className="min-w-0 flex-1">
                                     <span className="block break-words">{item.name}</span>
                                     <span className="text-muted-foreground">
-                                        {formatMoney(item.price)} × {item.qty}
+                                        {formatPrice(item.price, item.currency)} × {item.qty}
                                     </span>
                                 </span>
-                                <span className="shrink-0 font-medium">{formatMoney(item.price * item.qty)}</span>
+                                <span className="shrink-0 font-medium">{formatPrice(item.price * item.qty, item.currency)}</span>
                             </div>
                         ))}
-                        <div className="flex items-center justify-between border-t pt-3 font-semibold">
-                            <span>Subtotal</span>
-                            <span>{formatMoney(subtotal)}</span>
-                        </div>
+                        {Object.entries(subtotals).map(([code, total]) => (
+                            <div key={code} className="flex items-center justify-between border-t pt-3 font-semibold">
+                                <span>Subtotal{Object.keys(subtotals).length > 1 ? ` (${code})` : ''}</span>
+                                <span>{formatPrice(total, code)}</span>
+                            </div>
+                        ))}
+                        {showCoupon && couponCurrency ? (
+                            <CouponApply
+                                key={couponCurrency}
+                                subtotal={couponSubtotal}
+                                currency={couponCurrency}
+                                onChange={setAppliedCoupon}
+                            />
+                        ) : (
+                            <p className="text-xs text-muted-foreground">
+                                {hasDemoItem
+                                    ? 'Coupons cannot be applied while demo/show products are in your cart.'
+                                    : 'Coupons cannot be applied to a cart with multiple currencies.'}
+                            </p>
+                        )}
+                        {showCoupon && appliedCoupon && couponCurrency ? (
+                            <>
+                                <div className="flex items-center justify-between text-sm font-medium text-green-700 dark:text-green-500">
+                                    <span>Discount ({appliedCoupon.code})</span>
+                                    <span>-{formatPrice(appliedCoupon.discountAmount, couponCurrency)}</span>
+                                </div>
+                                <div className="flex items-center justify-between border-t pt-3 font-semibold">
+                                    <span>Total after discount</span>
+                                    <span>{formatPrice(appliedCoupon.totalAfterDiscount, couponCurrency)}</span>
+                                </div>
+                            </>
+                        ) : null}
                         <p className="text-xs text-muted-foreground">
                             Delivery charge, if any, is added by the server when the order is placed.
                         </p>
-                        <Button type="submit" disabled={isPlacing} className="mt-2 h-11 w-full sm:h-10">
+                        <Button type="submit" disabled={isPlacing} className="mt-2 h-11 w-full bg-blue-600 text-white hover:bg-blue-700 sm:h-10">
                             {isPlacing ? (
-                                <>
-                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                <span className="flex items-center gap-2">
+                                    <span aria-hidden="true" className="skeleton-shimmer h-3 w-16 rounded-full" />
                                     Placing order…
-                                </>
+                                </span>
                             ) : paymentMethod === 'SSLCOMMERZ' ? (
                                 'Place order & pay with bKash / Nagad'
                             ) : (

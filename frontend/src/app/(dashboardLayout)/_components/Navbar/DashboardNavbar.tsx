@@ -1,10 +1,12 @@
 
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
     PanelLeft,
     ChevronRight,
+    Store,
 } from "lucide-react";
 
 import {
@@ -18,9 +20,9 @@ import NotificationDropdown from "@/components/Layout/Navbar/Notification";
 
 const pageTitles: Record<string, string> = {
     dashboard: "Dashboard",
-    "pending-ideas": "Pending Ideas",
-    "purchase-ideas": "Purchase Ideas",
-    profile: "Profile",
+    users: "Users",
+    "manage-products": "Products",
+    "manage-orders": "Orders",
     settings: "Settings",
 };
 
@@ -60,6 +62,12 @@ export default function DashboardNavbar() {
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+                <Link
+                    href="/"
+                    className="hidden h-10 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors hover:bg-accent sm:inline-flex sm:h-9">
+                    <Store className="size-4" />
+                    View site
+                </Link>
                 <NotificationDropdown />
                 <Theme />
                 <UserSession />

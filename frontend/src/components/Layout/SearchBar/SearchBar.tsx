@@ -21,6 +21,8 @@ import {
     ArrowDownIcon,
 } from "lucide-react";
 import { searchAction } from "@/components/actions/searchAction";
+import { searchDemoProducts } from "@/data/demo-products";
+import { formatPrice, parseProductImages } from "@/lib/product-images";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 
@@ -69,11 +71,34 @@ export default function SearchBar() {
 
             if (!active) return;
 
+            // Backend error/empty holeo demo product search-e match korbe
+            const demoMatches: Product[] = searchDemoProducts(searchTerm.trim()).map(
+                (item) => ({
+                    id: item.id,
+                    images: parseProductImages(item.images, item.thumbnail)[0] || "/logo.png",
+                    price: formatPrice(item.price, item.currency),
+                    productTitle: item.productTitle,
+                }),
+            );
             if (result.error) {
-                setProducts([]);
+                setProducts(demoMatches);
             } else {
                 const productList = result.data?.data || result.data || [];
-                setProducts(Array.isArray(productList) ? productList : []);
+                const realList: Product[] = (Array.isArray(productList) ? productList : []).map(
+                    (item: any) => ({
+                        id: item.id,
+                        images:
+                            parseProductImages(item.images, item.thumbnail)[0] || "/logo.png",
+                        price: formatPrice(item.price, item.currency),
+                        productTitle: item.productTitle,
+                    }),
+                );
+                setProducts([
+                    ...realList,
+                    ...demoMatches.filter(
+                        (demo) => !realList.some((item) => item.id === demo.id),
+                    ),
+                ]);
             }
 
             setLoading(false);
@@ -162,6 +187,18 @@ export default function SearchBar() {
                                         </span>
                                     </CommandItem>
                                 ))}
+                                <CommandItem
+                                    value={`view-all-${searchTerm}`}
+                                    onSelect={() => {
+                                        setOpen(false);
+                                        router.push(
+                                            `/products?search=${encodeURIComponent(searchTerm.trim())}`,
+                                        );
+                                    }}
+                                    className="cursor-pointer font-medium text-blue-600 dark:text-blue-400"
+                                >
+                                    View all results for &ldquo;{searchTerm.trim()}&rdquo;
+                                </CommandItem>
                             </CommandGroup>
                         )}
                     </CommandList>

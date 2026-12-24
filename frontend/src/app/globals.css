@@ -216,6 +216,48 @@ body {
   --chart-segment-line: oklch(1 0 0 / 0.25);
 }
 
+/* Skeleton shimmer: sada alo dan theke bame jay, spinner noy.
+   Light/dark duitatei pora jay emon base + shimmer. */
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: rgb(228 228 231);
+}
+.dark .skeleton-shimmer {
+  background-color: rgb(39 39 42);
+}
+.skeleton-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.8),
+    transparent
+  );
+  animation: skeleton-shimmer 1.4s infinite;
+}
+.dark .skeleton-shimmer::after {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.16),
+    transparent
+  );
+}
+@keyframes skeleton-shimmer {
+  100% {
+    transform: translateX(-100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer::after {
+    animation: none;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

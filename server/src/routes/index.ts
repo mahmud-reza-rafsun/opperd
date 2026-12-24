@@ -6,6 +6,8 @@ import { paymentRoutes } from "../modules/payment/payment.route";
 import { mediaRoutes } from "../modules/media/media.route";
 import { orderRoutes } from "../modules/order/order.route";
 import { dashboardRoutes } from "../modules/dashboard/dashboard.route";
+import { couponRoutes } from "../modules/coupon/coupon.route";
+import { siteSettingRoutes } from "../modules/site-setting/site-setting.route";
 
 const router = Router();
 
@@ -16,5 +18,7 @@ router.use("/payments", paymentRoutes);
 router.use("/media", mediaRoutes);
 router.use("/orders", orderRoutes);
 router.use("/dashboard", dashboardRoutes);
+router.use("/coupons", couponRoutes);
+router.use("/site-settings", siteSettingRoutes);
 
 export const apiRoutes = router;

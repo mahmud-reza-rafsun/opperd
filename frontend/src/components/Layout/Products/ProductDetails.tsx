@@ -54,13 +54,23 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
         .toUpperCase();
     const price = Number(product.price) || 0;
 
-    const addToCart = () => {
-        addItem({
-            id: product.id,
-            name: product.productTitle,
-            price,
-            image: gallery[0],
-        });
+    // Optimistic instant add; fail hole rollback + toast
+    const addToCart = (): boolean => {
+        const snapshot = useCart.getState().items;
+        try {
+            addItem({
+                id: product.id,
+                name: product.productTitle,
+                price,
+                currency: product.currency || "EUR",
+                image: gallery[0],
+            });
+            return true;
+        } catch {
+            useCart.setState({ items: snapshot });
+            toast.error("Could not add to cart. Please try again.");
+            return false;
+        }
     };
 
     const handleShare = async () => {
@@ -229,7 +239,7 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                             <Button
                                 asChild
                                 variant="outline"
-                                className="h-11 shrink-0 rounded-full border-blue-600 px-4 text-xs text-blue-600 hover:bg-blue-50"
+                                className="h-11 shrink-0 rounded-full border-blue-600 px-4 text-xs text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950"
                             >
                                 <a
                                     href={`mailto:${product.seller.email}?subject=${encodeURIComponent(`About: ${product.productTitle}`)}`}
@@ -278,8 +288,7 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                     <div className="mt-4 flex flex-col gap-3">
                         <Button
                             onClick={() => {
-                                addToCart();
-                                router.push("/checkout");
+                                if (addToCart()) router.push("/checkout");
                             }}
                             className="min-h-12 w-full rounded-full bg-blue-600 py-6 text-base font-semibold whitespace-normal text-white shadow-sm hover:bg-blue-700"
                         >
@@ -289,10 +298,16 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                             <Button
                                 variant="outline"
                                 onClick={() => {
-                                    addToCart();
-                                    toast.success("Added to cart");
+                                    if (!addToCart()) return;
+                                    toast.success("Added to cart", {
+                                        description: product.productTitle,
+                                        action: {
+                                            label: "View cart",
+                                            onClick: () => router.push("/cart"),
+                                        },
+                                    });
                                 }}
-                                className="min-h-11 w-full rounded-full border-blue-600 px-2 py-5 font-semibold whitespace-normal text-blue-600 hover:bg-blue-50"
+                                className="min-h-11 w-full rounded-full border-blue-600 px-2 py-5 font-semibold whitespace-normal text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950"
                             >
                                 Add to Cart
                             </Button>
@@ -300,7 +315,7 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                                 variant="outline"
                                 aria-pressed={wishlisted}
                                 onClick={() => setWishlisted((value) => !value)}
-                                className="min-h-11 w-full rounded-full border-blue-600 px-2 py-5 font-semibold whitespace-normal text-blue-600 hover:bg-blue-50"
+                                className="min-h-11 w-full rounded-full border-blue-600 px-2 py-5 font-semibold whitespace-normal text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950"
                             >
                                 {wishlisted ? "Wishlisted" : "Wishlist"}
                             </Button>

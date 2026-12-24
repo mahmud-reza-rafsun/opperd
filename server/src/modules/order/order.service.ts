@@ -17,6 +17,7 @@ import {
 } from "../../shared/utils/pagination";
 import { bumpCacheVersion } from "../../config/cache";
 import { PRODUCT_CACHE_NAMESPACE } from "../product/product.service";
+import { applyCouponInTransaction } from "../coupon/coupon.service";
 import {
   ICreateOrder,
   IOrderPaymentInfo,
@@ -140,7 +141,23 @@ const createOrder = async (buyerId: string, payload: ICreateOrder) => {
       .reduce((sum, item) => sum.plus(item.totalPrice), new Prisma.Decimal(0))
       .toDecimalPlaces(2);
     const shippingFee = new Prisma.Decimal(0);
-    const totalAmount = subtotal.plus(shippingFee);
+
+    // Coupon thakle server-side validate + discount, usedCount-o bare
+    let couponCode: string | null = null;
+    let discountAmount = new Prisma.Decimal(0);
+    if (payload.couponCode) {
+      const applied = await applyCouponInTransaction(
+        tx,
+        payload.couponCode,
+        subtotal,
+      );
+      couponCode = applied.code;
+      discountAmount = applied.discountAmount;
+    }
+    const totalAmount = subtotal
+      .plus(shippingFee)
+      .minus(discountAmount)
+      .toDecimalPlaces(2);
 
     // Race-safe reserve: ACTIVE thaklei RESERVED hobe, onno keu
     // age order kore felle count milbe na -> transaction rollback
@@ -163,6 +180,8 @@ const createOrder = async (buyerId: string, payload: ICreateOrder) => {
         currency,
         subtotal,
         shippingFee,
+        couponCode,
+        discountAmount,
         totalAmount,
         shippingName: payload.shippingName,
         shippingPhone: payload.shippingPhone,

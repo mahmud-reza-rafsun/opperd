@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { AlertCircle, Inbox } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -56,6 +59,8 @@ export function ErrorState({
     message: string;
     showLogin?: boolean;
 }) {
+    const router = useRouter();
+    const pathname = usePathname();
     return (
         <div className="flex flex-col items-center px-4 py-10 text-center">
             <AlertCircle className="h-10 w-10 text-destructive" />
@@ -64,11 +69,15 @@ export function ErrorState({
             <div className="mt-5 flex flex-wrap justify-center gap-2">
                 {showLogin ? (
                     <Button asChild className="h-11 px-5 sm:h-9">
-                        <Link href="/login">Log in</Link>
+                        <Link href={`/login?redirect=${encodeURIComponent(pathname)}`}>Log in</Link>
                     </Button>
                 ) : null}
-                <Button asChild variant="outline" className="h-11 px-5 sm:h-9">
-                    <Link href="">Try again</Link>
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 cursor-pointer px-5 sm:h-9"
+                    onClick={() => router.refresh()}>
+                    Try again
                 </Button>
             </div>
         </div>

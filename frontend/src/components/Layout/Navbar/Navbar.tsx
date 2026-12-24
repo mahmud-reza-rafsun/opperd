@@ -14,7 +14,7 @@ import { CartDrawer } from "./AddToCard";
 
 export default function Navbar() {
     const { location } = useLocation();
-    const { user } = useUser();
+    const { user, loading } = useUser();
     return (
         <header className="sticky top-0 z-50 w-full border-b border-zinc-200 bg-white transition-colors dark:border-zinc-800 dark:bg-gray-900">
 
@@ -67,18 +67,20 @@ export default function Navbar() {
                         {/* Sell Product */}
                         <SellProduct />
 
-                        {/* User */}
-                        {user ? (
+                        {/* User — loading-e Join button jeno flash na kore */}
+                        {loading ? (
+                            <div className="h-10 w-10 shrink-0" aria-hidden="true" />
+                        ) : user ? (
                             <UserMenu />
                         ) : (
                             <Button
                                 asChild
                                 className="flex h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-blue-500 px-2.5 text-sm text-white hover:bg-blue-500/90 sm:px-3 md:px-4"
-                                title="Join"
+                                title="Sign up"
                             >
                                 <Link href="/join">
                                 <UserRoundPlus size={17} className="shrink-0" />
-                                <span className="hidden sm:inline">Join</span>
+                                <span className="hidden sm:inline">Sign up</span>
                                 </Link>
                             </Button>
                         )}
@@ -86,6 +88,31 @@ export default function Navbar() {
                 </div>
             </div>
 
+            {/* Quick links row */}
+            <nav aria-label="Marketplace" className="border-t border-zinc-100 dark:border-zinc-800">
+                <div className="container mx-auto flex items-center gap-1 overflow-x-auto px-2.5 sm:px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                    <Link href="/products" className="flex h-10 shrink-0 items-center rounded-md px-2.5 text-sm font-medium text-zinc-700 transition-colors hover:text-blue-600 dark:text-zinc-200 dark:hover:text-blue-400">
+                        All products
+                    </Link>
+                    <Link href="/sell" className="flex h-10 shrink-0 items-center rounded-md px-2.5 text-sm font-medium text-zinc-700 transition-colors hover:text-blue-600 dark:text-zinc-200 dark:hover:text-blue-400">
+                        Sell a product
+                    </Link>
+                    {user ? (
+                        <>
+                            <Link href="/orders" className="flex h-10 shrink-0 items-center rounded-md px-2.5 text-sm font-medium text-zinc-700 transition-colors hover:text-blue-600 dark:text-zinc-200 dark:hover:text-blue-400">
+                                My orders
+                            </Link>
+                            <Link href="/dashboard" className="flex h-10 shrink-0 items-center rounded-md px-2.5 text-sm font-medium text-zinc-700 transition-colors hover:text-blue-600 dark:text-zinc-200 dark:hover:text-blue-400">
+                                Dashboard
+                            </Link>
+                        </>
+                    ) : (
+                        <Link href="/login" className="flex h-10 shrink-0 items-center rounded-md px-2.5 text-sm font-medium text-zinc-700 transition-colors hover:text-blue-600 dark:text-zinc-200 dark:hover:text-blue-400">
+                            Log in
+                        </Link>
+                    )}
+                </div>
+            </nav>
         </header>
     );
 }

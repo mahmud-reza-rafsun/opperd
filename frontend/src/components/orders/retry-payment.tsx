@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CreditCard, Loader2, Smartphone } from "lucide-react";
+import { CreditCard, Smartphone } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { retryPayment } from "@/components/actions/order.action";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,7 @@ export function RetryPayment({ orderId }: { orderId: string }) {
                 disabled={payingWith !== null}
                 onClick={() => pay("SSLCOMMERZ")}>
                 {payingWith === "SSLCOMMERZ" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Skeleton className="h-4 w-10" />
                 ) : (
                     <Smartphone className="h-4 w-4" />
                 )}
@@ -47,7 +48,7 @@ export function RetryPayment({ orderId }: { orderId: string }) {
                 disabled={payingWith !== null}
                 onClick={() => pay("STRIPE")}>
                 {payingWith === "STRIPE" ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Skeleton className="h-4 w-10" />
                 ) : (
                     <CreditCard className="h-4 w-4" />
                 )}
