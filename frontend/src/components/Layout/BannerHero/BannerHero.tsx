@@ -3,8 +3,8 @@ import { Button } from '@/components/ui/button'
 
 export default function BannerHero() {
     return (
-        <div className="px-5">
-            <div className="relative container mx-auto w-full rounded-lg overflow-hidden shadow-lg min-h-[260px] sm:min-h-[320px] md:h-80 flex items-center my-4">
+        <div className="px-3 sm:px-5 lg:px-0">
+            <div className="relative container mx-auto my-4 flex min-h-[260px] w-full items-center overflow-hidden rounded-lg shadow-lg sm:min-h-[320px] md:h-80">
                 {/* Background Image with Dark Overlay */}
                 <div
                     className="absolute inset-0 bg-cover bg-center bg-no-repeat"
@@ -17,8 +17,8 @@ export default function BannerHero() {
                 </div>
 
                 {/* Content */}
-                <div className="relative z-10 px-5 sm:px-8 md:px-16 max-w-xl text-white space-y-2.5 sm:space-y-4 py-8">
-                    <h1 className="text-2xl sm:text-3xl md:text-5xl font-bold tracking-tight leading-tight">
+                <div className="relative z-10 min-w-0 max-w-xl space-y-2.5 px-5 py-8 text-white sm:space-y-4 sm:px-8 md:px-16">
+                    <h1 className="text-2xl leading-tight font-bold tracking-tight break-words sm:text-3xl md:text-5xl">
                         Returns made simple
                     </h1>
                     <p className="text-xs sm:text-sm md:text-base text-neutral-200 max-w-md">
@@ -28,7 +28,7 @@ export default function BannerHero() {
                         <Link href="/join">
                             <Button
                                 variant="default"
-                                className="bg-white cursor-pointer text-black hover:bg-neutral-200 font-semibold px-6 py-2.5 sm:px-8 sm:py-3 md:px-10 md:py-5 rounded-full text-xs sm:text-sm transition-colors"
+                                className="min-h-11 cursor-pointer rounded-full bg-white px-6 py-2.5 text-xs font-semibold text-black transition-colors hover:bg-neutral-200 sm:px-8 sm:py-3 sm:text-sm md:px-10 md:py-5"
                             >
                                 Sign in
                             </Button>

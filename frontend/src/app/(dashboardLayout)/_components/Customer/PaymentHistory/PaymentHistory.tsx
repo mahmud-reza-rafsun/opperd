@@ -43,11 +43,11 @@ export default function PaymentHistory() {
     const currentData = paymentHistory.slice(startIndex, startIndex + itemsPerPage);
 
     return (
-        <div className="border border-slate-200 dark:border-neutral-800 rounded-lg p-6 bg-white dark:bg-[#171717] shadow-none space-y-4">
-            <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-200">Recent Payment History</h2>
+        <div className="min-w-0 border border-slate-200 dark:border-neutral-800 rounded-lg p-4 bg-white sm:p-6 dark:bg-[#171717] shadow-none space-y-4">
+            <h2 className="text-base font-semibold break-words sm:text-lg text-slate-800 dark:text-slate-200">Recent Payment History</h2>
 
-            <div className="overflow-x-auto">
-                <Table>
+            <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+                <Table className="min-w-[560px]">
                     <TableHeader className="bg-slate-50 dark:bg-neutral-900 border-b border-slate-200 dark:border-neutral-800">
                         <TableRow>
                             <TableHead className="py-3 px-4 text-xs uppercase text-slate-500 dark:text-neutral-400">Invoice ID</TableHead>
@@ -82,11 +82,11 @@ export default function PaymentHistory() {
 
             {/* Pagination Section */}
             {totalPages > 1 && (
-                <div className="flex items-center justify-between pt-2">
+                <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-xs text-slate-500 dark:text-neutral-400">
                         Showing {startIndex + 1} to {Math.min(startIndex + itemsPerPage, paymentHistory.length)} of {paymentHistory.length} entries
                     </p>
-                    <Pagination className="justify-end w-auto mx-0">
+                    <Pagination className="mx-0 w-auto justify-start overflow-x-auto sm:justify-end">
                         <PaginationContent>
                             <PaginationItem>
                                 <PaginationPrevious

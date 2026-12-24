@@ -90,11 +90,11 @@ export default function SearchBar() {
             <Button
                 onClick={() => setOpen(true)}
                 variant="outline"
-                className="relative h-9 w-9 p-0 sm:w-auto sm:px-3 md:w-80 lg:w-96 md:justify-start md:px-4 md:py-2.5 rounded-lg"
+                className="relative h-10 w-10 shrink-0 rounded-lg p-0 lg:w-80 lg:justify-start lg:px-4 lg:py-2.5 xl:w-96"
             >
-                <SearchIcon className="size-4 sm:mr-0 md:mr-3 text-muted-foreground shrink-0" />
+                <SearchIcon className="size-4 shrink-0 text-muted-foreground lg:mr-3" />
 
-                <span className="hidden md:inline-flex text-muted-foreground text-sm font-normal">
+                <span className="hidden text-sm font-normal text-muted-foreground lg:inline-flex">
                     Search products, categories...
                 </span>
 

@@ -26,19 +26,19 @@ async function ProductDetailsFetcher({ params }: { params: Promise<{ id: string 
 
 function ProductDetailsSkeleton() {
     return (
-        <div className="container mx-auto px-4 py-8 max-w-7xl">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-                <div className="lg:col-span-7 flex flex-col gap-4">
+        <div className="container mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
+                <div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
                     <Skeleton className="aspect-square w-full rounded-2xl" />
                 </div>
-                <div className="lg:col-span-5 flex flex-col gap-5">
+                <div className="flex min-w-0 flex-col gap-5 lg:col-span-5">
                     <Skeleton className="h-4 w-32" />
                     <Skeleton className="h-10 w-3/4" />
                     <Skeleton className="h-4 w-1/2" />
                     <Skeleton className="h-16 w-full rounded-xl" />
                     <hr className="border-border/60" />
-                    <Skeleton className="h-10 w-48" />
-                    <Skeleton className="h-4 w-64" />
+                    <Skeleton className="h-10 w-48 max-w-full" />
+                    <Skeleton className="h-4 w-64 max-w-full" />
                     <hr className="border-border/60" />
                     <Skeleton className="h-24 w-full rounded-lg" />
                     <Skeleton className="h-12 w-full rounded-full mt-4" />

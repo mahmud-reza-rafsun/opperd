@@ -69,7 +69,7 @@ export function CartDrawer() {
                         variant="outline"
                         size="icon"
                         aria-label="Open cart"
-                        className="relative h-9 w-9 text-zinc-700 dark:text-zinc-200 cursor-pointer"
+                        className="relative h-10 w-10 shrink-0 text-zinc-700 dark:text-zinc-200 cursor-pointer"
                     >
                         <ShoppingBag size={20} />
                         {totalQty > 0 && (

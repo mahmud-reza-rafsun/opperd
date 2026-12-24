@@ -44,10 +44,10 @@ const CheckIcon: React.FC = () => (
 );
 
 const primaryButtonClass =
-    "inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-white dark:ring-offset-neutral-950 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/40 dark:focus-visible:ring-white/60 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-linear-to-b from-[#4a4a4a] via-[#2a2a2a] to-[#121212] text-white hover:brightness-110 active:scale-95 dark:ring-1 dark:ring-white/15 h-10 px-4 py-2 w-full";
+    "inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-white dark:ring-offset-neutral-950 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/40 dark:focus-visible:ring-white/60 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-linear-to-b from-[#4a4a4a] via-[#2a2a2a] to-[#121212] text-white hover:brightness-110 active:scale-95 dark:ring-1 dark:ring-white/15 h-11 px-4 py-2 w-full sm:h-10";
 
 const otpBoxClass =
-    "h-11 w-full rounded-md border border-neutral-200 bg-white text-center text-lg font-medium text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white ring-offset-white dark:ring-offset-neutral-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 transition-all duration-200";
+    "h-12 w-full min-w-0 rounded-md border border-neutral-200 bg-white text-center text-lg font-medium text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white ring-offset-white dark:ring-offset-neutral-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 transition-all duration-200";
 
 const linkButtonClass =
     "text-neutral-900 dark:text-white underline underline-offset-4 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors disabled:cursor-not-allowed disabled:no-underline disabled:text-neutral-500 dark:disabled:text-neutral-400";
@@ -102,14 +102,14 @@ const FloatingLabelInput: React.FC<{
                 onChange={onChange}
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setIsFocused(false)}
-                className="flex h-10 w-full rounded-md border border-neutral-200 bg-white text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white pl-10 pr-10 py-2 text-sm ring-offset-white dark:ring-offset-neutral-950 file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all duration-200 peer placeholder-transparent"
+                className="flex h-11 w-full rounded-md border border-neutral-200 bg-white text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white pl-10 pr-11 py-2 text-base sm:text-sm ring-offset-white dark:ring-offset-neutral-950 file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all duration-200 peer placeholder-transparent"
                 placeholder={placeholder}
             />
             <label
                 htmlFor={id}
                 className={`absolute left-10 transition-all duration-200 pointer-events-none text-sm font-medium ${isFocused || value
                     ? '-top-2 text-xs bg-white dark:bg-neutral-950 px-2 text-neutral-900 dark:text-white rounded-sm'
-                    : 'top-2.5 text-neutral-500 dark:text-neutral-400'
+                    : 'top-3 text-neutral-500 dark:text-neutral-400'
                     }`}
             >
                 {placeholder}
@@ -118,7 +118,7 @@ const FloatingLabelInput: React.FC<{
                 <button
                     type="button"
                     onClick={onRightIconClick}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors focus:outline-none focus:text-neutral-900 dark:focus:text-white"
+                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors focus:outline-none focus:text-neutral-900 dark:focus:text-white"
                 >
                     {rightIcon}
                 </button>
@@ -230,12 +230,12 @@ const ForgotPasswordForm: React.FC = () => {
 
     return (
         <>
-            <div className="fixed inset-0 z-40 flex overflow-y-auto p-6 bg-white dark:bg-neutral-950 scrollbar-none [&::-webkit-scrollbar]:hidden">
+            <div className="fixed inset-0 z-40 flex overflow-y-auto p-4 bg-white sm:p-6 dark:bg-neutral-950 scrollbar-none [&::-webkit-scrollbar]:hidden">
                 <div className="w-full max-w-sm relative m-auto">
                     {/* Main Card with shadcn/ui styling */}
                     <div
                         ref={cardRef}
-                        className="relative bg-white dark:bg-neutral-950 border border-neutral-200/80 dark:border-white/10 rounded-lg p-6 transition-all duration-200"
+                        className="relative bg-white dark:bg-neutral-950 border border-neutral-200/80 dark:border-white/10 rounded-lg p-5 transition-all sm:p-6 duration-200"
                     >
                         {/* Animated height wrapper (padding keeps focus rings from being clipped) */}
                         <motion.div
@@ -270,7 +270,7 @@ const ForgotPasswordForm: React.FC = () => {
                                                 {step === 'otp' && (
                                                     <>
                                                         {' '}
-                                                        <span className="font-medium text-neutral-900 dark:text-white">{email}</span>
+                                                        <span className="font-medium break-all text-neutral-900 dark:text-white">{email}</span>
                                                     </>
                                                 )}
                                             </p>
@@ -299,7 +299,7 @@ const ForgotPasswordForm: React.FC = () => {
                                         {/* Step 2: OTP */}
                                         {step === 'otp' && (
                                             <form className="space-y-4" onSubmit={handleOtpSubmit}>
-                                                <div className="grid grid-cols-6 gap-2">
+                                                <div className="grid grid-cols-6 gap-1.5 sm:gap-2">
                                                     {otp.map((digit, index) => (
                                                         <input
                                                             key={index}
@@ -328,7 +328,7 @@ const ForgotPasswordForm: React.FC = () => {
                                                     Verify Code
                                                 </button>
 
-                                                <div className="flex items-center justify-between text-sm">
+                                                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                                                     <button
                                                         type="button"
                                                         onClick={handleResend}

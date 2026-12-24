@@ -21,7 +21,6 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from "@/components/ui/sidebar";
-import Image from "next/image";
 
 interface SidebarProps {
     userRole?: string;
@@ -90,19 +89,9 @@ export default function DashboardSidebar({ userRole }: SidebarProps) {
                 <div
                     className="flex items-center gap-3 overflow-hidden px-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
                 >
-                    <div className="flex shrink-0 items-center justify-center">
-                        <Image
-                            src="/logo.png"
-                            alt="Opperd"
-                            width={60}
-                            height={60}
-                            priority
-                            className="object-cover"
-                        />
-                        <span className="mt-2 font-semibold group-data-[collapsible=icon]:hidden">
-                            Opperd
-                        </span>
-                    </div>
+                    <span className="truncate text-xl font-bold tracking-tight text-primary group-data-[collapsible=icon]:hidden">
+                        Opperd
+                    </span>
 
 
                 </div>
@@ -126,7 +115,7 @@ export default function DashboardSidebar({ userRole }: SidebarProps) {
                                         asChild
                                         isActive={isActive}
                                         tooltip={link.title}
-                                        className="h-10 mx-auto rounded-lg px-3 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+                                        className="h-11 mx-auto rounded-lg px-3 sm:h-10 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
                                     >
                                         <Link
                                             href={link.href}

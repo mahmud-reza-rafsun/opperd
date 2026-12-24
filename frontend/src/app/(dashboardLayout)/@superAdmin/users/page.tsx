@@ -18,15 +18,15 @@ export const metadata: Metadata = {
 // API ready hole ekhane fetch kore table e bosate hobe.
 export default function Page() {
     return (
-        <main className="mx-auto w-full max-w-6xl px-4 py-8">
-            <h1 className="mb-6 text-2xl font-bold">Users</h1>
+        <main className="mx-auto w-full max-w-6xl px-3 py-6 sm:px-6 sm:py-8 lg:px-8">
+            <h1 className="mb-4 text-xl font-bold sm:mb-6 sm:text-2xl">Users</h1>
             <Card>
                 <CardHeader>
                     <CardTitle>All users</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <div className="overflow-x-auto">
-                        <Table>
+                    <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+                        <Table className="min-w-[640px]">
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Name</TableHead>

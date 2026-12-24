@@ -20,7 +20,7 @@ async function ProductListFetcher({ search }: { search?: string }) {
 
     if (response?.error) {
         return (
-            <div className="text-center py-10">
+            <div className="px-4 py-10 text-center break-words">
                 <p className="text-destructive">Failed to load products. Please try again later.</p>
                 <p className="text-sm text-muted-foreground mt-2">{response.error}</p>
             </div>
@@ -36,7 +36,7 @@ async function ProductListFetcher({ search }: { search?: string }) {
 
     if (productList.length === 0) {
         return (
-            <div className="text-center py-10">
+            <div className="px-4 py-10 text-center break-words">
                 <p className="text-muted-foreground">
                     {search
                         ? `No products found for "${search}".`
@@ -51,14 +51,14 @@ async function ProductListFetcher({ search }: { search?: string }) {
 
 function ProductListSkeleton() {
     return (
-        <div className="container mx-auto py-8">
-            <div className="grid grid-cols-1 gap-6 px-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 lg:px-0 mt-4">
+        <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6">
                 {Array.from({ length: 8 }).map((_, index) => (
                     <div key={index} className="flex flex-col gap-3">
-                        <Skeleton className="h-64 w-full rounded-xl" />
+                        <Skeleton className="aspect-[4/3] w-full rounded-xl" />
                         <Skeleton className="h-4 w-3/4" />
                         <Skeleton className="h-4 w-1/2" />
-                        <Skeleton className="h-10 w-full" />
+                        <Skeleton className="h-11 w-full" />
                     </div>
                 ))}
             </div>
@@ -76,24 +76,24 @@ export default async function Page({
 
     return (
         <main className="min-h-screen bg-background">
-            <div className="container mx-auto px-5 lg:px-0 pt-8">
-                <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            <div className="container mx-auto px-4 pt-6 sm:px-6 sm:pt-8 lg:px-8">
+                <h1 className="text-2xl font-bold tracking-tight break-words sm:text-3xl">
                     {searchTerm ? `Results for "${searchTerm}"` : 'All Products'}
                 </h1>
-                <p className="text-muted-foreground mt-2">
+                <p className="mt-2 text-sm text-muted-foreground sm:text-base">
                     Browse second-hand and new products listed on Opperd.
                 </p>
 
                 {/* simple GET search form, ?search= diye page reload hobe */}
-                <form action="/products" method="get" className="mt-6 flex max-w-xl gap-2">
+                <form action="/products" method="get" className="mt-6 flex w-full max-w-xl gap-2">
                     <Input
                         type="search"
                         name="search"
                         defaultValue={searchTerm ?? ''}
                         placeholder="Search products..."
-                        className="h-10"
+                        className="h-11 min-w-0 flex-1"
                     />
-                    <Button type="submit" className="h-10 shrink-0">
+                    <Button type="submit" className="h-11 shrink-0 px-4 sm:px-5">
                         Search
                     </Button>
                 </form>

@@ -18,17 +18,17 @@ async function ProductContent({ params }: { params: Promise<{ id: string }> }) {
 
 function ProductsSkeleton() {
     return (
-        <div className='container mx-auto py-8'>
-            <div className='grid grid-cols-1 gap-6 px-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 lg:px-0 mt-4'>
+        <div className='container mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8'>
+            <div className='mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6'>
                 {[...Array(3)].map((_, index) => (
                     <div key={index} className='flex flex-col space-y-3 p-4 border border-border/60 rounded-xl'>
-                        <Skeleton className='aspect-video h-64 w-full rounded-xl' />
+                        <Skeleton className='aspect-[4/3] w-full rounded-xl' />
                         <div className='space-y-2 pt-2'>
                             <Skeleton className='h-4 w-full' />
                             <Skeleton className='h-4 w-3/4' />
                             <Skeleton className='h-6 w-1/2 mt-2' />
                         </div>
-                        <Skeleton className='h-10 w-full rounded-md mt-4' />
+                        <Skeleton className='mt-4 h-11 w-full rounded-md' />
                     </div>
                 ))}
             </div>
@@ -38,8 +38,8 @@ function ProductsSkeleton() {
 
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
     return (
-        <main>
-            <h1 className="container mx-auto px-5 pt-8 text-xl font-bold lg:px-0 lg:text-2xl">Category products</h1>
+        <main className="min-h-screen bg-background">
+            <h1 className="container mx-auto px-4 pt-6 text-xl font-bold break-words sm:px-6 sm:pt-8 sm:text-2xl lg:px-8">Category products</h1>
             <Suspense fallback={<ProductsSkeleton />}>
                 <ProductContent params={params} />
             </Suspense>

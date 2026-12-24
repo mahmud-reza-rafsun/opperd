@@ -25,13 +25,13 @@ export default function CustomerDashboard() {
     ];
 
     return (
-        <div className="py-7 px-8 space-y-6">
+        <div className="space-y-4 px-3 py-5 sm:space-y-6 sm:px-6 sm:py-7 lg:px-8">
 
             {/* Metric Cards Section (Customer Focused) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
 
                 {/* 1. Total Products Purchased */}
-                <div className="border border-slate-200 dark:border-neutral-800 rounded-lg p-5 bg-white dark:bg-[#171717] flex flex-col justify-between shadow-none">
+                <div className="border border-slate-200 dark:border-neutral-800 rounded-lg p-4 bg-white sm:p-5 dark:bg-[#171717] flex flex-col justify-between shadow-none">
                     <div>
                         <div className="flex items-center justify-between">
                             <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-950/50 flex items-center justify-center text-blue-600 dark:text-blue-400">
@@ -48,7 +48,7 @@ export default function CustomerDashboard() {
                 </div>
 
                 {/* 2. Last Month Purchase */}
-                <div className="border border-slate-200 dark:border-neutral-800 rounded-lg p-5 bg-white dark:bg-[#171717] flex flex-col justify-between shadow-none">
+                <div className="border border-slate-200 dark:border-neutral-800 rounded-lg p-4 bg-white sm:p-5 dark:bg-[#171717] flex flex-col justify-between shadow-none">
                     <div>
                         <div className="flex items-center justify-between">
                             <div className="w-9 h-9 rounded-lg bg-purple-50 dark:bg-purple-950/50 flex items-center justify-center text-purple-600 dark:text-purple-400">
@@ -65,7 +65,7 @@ export default function CustomerDashboard() {
                 </div>
 
                 {/* 3. Total Expense */}
-                <div className="border border-slate-200 dark:border-neutral-800 rounded-lg p-5 bg-white dark:bg-[#171717] flex flex-col justify-between shadow-none">
+                <div className="border border-slate-200 dark:border-neutral-800 rounded-lg p-4 bg-white sm:p-5 dark:bg-[#171717] flex flex-col justify-between shadow-none">
                     <div>
                         <div className="flex items-center justify-between">
                             <div className="w-9 h-9 rounded-lg bg-orange-50 dark:bg-orange-950/50 flex items-center justify-center text-orange-600 dark:text-orange-400 font-bold">
@@ -82,7 +82,7 @@ export default function CustomerDashboard() {
                 </div>
 
                 {/* 4. Pending Orders */}
-                <div className="border border-slate-200 dark:border-neutral-800 rounded-lg p-5 bg-white dark:bg-[#171717] flex flex-col justify-between shadow-none">
+                <div className="border border-slate-200 dark:border-neutral-800 rounded-lg p-4 bg-white sm:p-5 dark:bg-[#171717] flex flex-col justify-between shadow-none">
                     <div>
                         <div className="flex items-center justify-between">
                             <div className="w-9 h-9 rounded-lg bg-amber-50 dark:bg-amber-950/50 flex items-center justify-center text-amber-600 dark:text-amber-400">
@@ -99,7 +99,7 @@ export default function CustomerDashboard() {
                 </div>
 
                 {/* 5. Completed Orders */}
-                <div className="border border-slate-200 dark:border-neutral-800 rounded-lg p-5 bg-white dark:bg-[#171717] flex flex-col justify-between shadow-none">
+                <div className="border border-slate-200 dark:border-neutral-800 rounded-lg p-4 bg-white sm:p-5 dark:bg-[#171717] flex flex-col justify-between shadow-none">
                     <div>
                         <div className="flex items-center justify-between">
                             <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
@@ -118,11 +118,11 @@ export default function CustomerDashboard() {
             </div>
 
             {/* Charts Row: Area Chart & Bar Chart */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 gap-4 sm:gap-6 xl:grid-cols-2">
                 {/* Area Chart */}
-                <div className="border border-slate-200 dark:border-neutral-800 rounded-lg p-6 bg-white dark:bg-[#171717] shadow-none">
-                    <h2 className="text-lg font-semibold mb-4 text-slate-800 dark:text-slate-200">Spending Overview (Timeline)</h2>
-                    <div className="h-72 w-full flex items-center justify-center">
+                <div className="border border-slate-200 dark:border-neutral-800 min-w-0 rounded-lg p-4 bg-white dark:bg-[#171717] shadow-none sm:p-6">
+                    <h2 className="text-base font-semibold mb-4 break-words sm:text-lg text-slate-800 dark:text-slate-200">Spending Overview (Timeline)</h2>
+                    <div className="flex h-56 w-full min-w-0 items-center justify-center sm:h-72">
                         <AreaChart data={areaData} className="w-full h-full">
                             <Grid horizontal />
                             <Area dataKey="revenue" fill="#0ea5e9" />
@@ -134,9 +134,9 @@ export default function CustomerDashboard() {
                 </div>
 
                 {/* Bar Chart */}
-                <div className="border border-slate-200 dark:border-neutral-800 rounded-lg p-6 bg-white dark:bg-[#171717] shadow-none">
-                    <h2 className="text-lg font-semibold mb-4 text-slate-800 dark:text-slate-200">Monthly Expenses & Savings</h2>
-                    <div className="h-72 w-full flex items-center justify-center">
+                <div className="border border-slate-200 dark:border-neutral-800 min-w-0 rounded-lg p-4 bg-white dark:bg-[#171717] shadow-none sm:p-6">
+                    <h2 className="text-base font-semibold mb-4 break-words sm:text-lg text-slate-800 dark:text-slate-200">Monthly Expenses & Savings</h2>
+                    <div className="flex h-56 w-full min-w-0 items-center justify-center sm:h-72">
                         <BarChart data={barData} xDataKey="month" className="w-full h-full">
                             <Grid horizontal />
                             <Bar dataKey="revenue" fill="#3b82f6" lineCap="round" />

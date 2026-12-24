@@ -45,10 +45,10 @@ async function DashboardContent({
         <SidebarProvider defaultOpen={true}>
             <DashboardSidebar userRole={userRole} />
 
-            <SidebarInset className="">
+            <SidebarInset className="min-w-0">
                 <DashboardNavbar />
 
-                <main className="">
+                <main className="min-w-0">
                     {
                         userRole === Roles.superAdmin
                             ? superAdmin

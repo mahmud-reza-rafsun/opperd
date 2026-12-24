@@ -162,9 +162,9 @@ export default function SellProduct() {
         <>
             <Dialog open={isOpen} onOpenChange={handleOpenChange}>
                 <DialogTrigger asChild>
-                    <Button className="bg-blue-500 hover:bg-blue-500/90 text-white h-9 md:h-10 text-sm cursor-pointer flex items-center gap-1.5 font-medium">
+                    <Button className="flex h-10 min-w-10 shrink-0 cursor-pointer items-center gap-1.5 bg-blue-500 px-2.5 text-sm font-medium text-white hover:bg-blue-500/90 sm:px-3 md:px-4">
                         <Plus size={20} className="shrink-0" />
-                        <span className="hidden md:inline">Sell Product</span>
+                        <span className="hidden md:inline">Sell Product</span><span className="sr-only md:hidden">Sell Product</span>
                     </Button>
                 </DialogTrigger>
                 <DialogContent className="bg-gradient-to-b from-blue-50/90 via-white to-white dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950 max-w-2xl sm:max-w-2xl w-[96vw] p-7 rounded-2xl border dark:border-zinc-800 shadow-2xl max-h-[92vh] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] [&>button]:cursor-pointer [&>button]:bg-zinc-100 dark:[&>button]:bg-zinc-800 [&>button]:p-2 [&>button]:rounded-full [&>button]:hover:bg-zinc-200">

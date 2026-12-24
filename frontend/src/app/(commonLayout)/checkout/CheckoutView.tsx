@@ -21,13 +21,13 @@ export default function CheckoutView() {
 
     if (items.length === 0) {
         return (
-            <div className="container mx-auto max-w-3xl px-4 py-16 text-center">
+            <div className="container mx-auto max-w-3xl px-4 py-12 text-center sm:py-16">
                 <ShoppingCart className="mx-auto h-12 w-12 text-muted-foreground" />
                 <h1 className="mt-4 text-2xl font-bold">Your cart is empty</h1>
                 <p className="mt-2 text-muted-foreground">
                     Add some products to your cart before checkout.
                 </p>
-                <Button asChild className="mt-6">
+                <Button asChild className="mt-6 h-11 px-5 sm:h-9">
                     <Link href="/products">Browse products</Link>
                 </Button>
             </div>
@@ -41,7 +41,7 @@ export default function CheckoutView() {
     };
 
     return (
-        <div className="container mx-auto max-w-5xl px-4 py-8">
+        <div className="container mx-auto max-w-5xl px-4 py-6 sm:py-8">
             <h1 className="text-2xl font-bold sm:text-3xl">Checkout</h1>
 
             <form
@@ -56,7 +56,7 @@ export default function CheckoutView() {
                         <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div className="flex flex-col gap-2">
                                 <Label htmlFor="name">Full name</Label>
-                                <Input id="name" name="name" placeholder="Your name" required />
+                                <Input id="name" name="name" placeholder="Your name" required className="h-11 text-base sm:text-sm" />
                             </div>
                             <div className="flex flex-col gap-2">
                                 <Label htmlFor="phone">Phone number</Label>
@@ -66,6 +66,7 @@ export default function CheckoutView() {
                                     type="tel"
                                     placeholder="01XXXXXXXXX"
                                     required
+                                    className="h-11 text-base sm:text-sm"
                                 />
                             </div>
                             <div className="flex flex-col gap-2 sm:col-span-2">
@@ -75,11 +76,12 @@ export default function CheckoutView() {
                                     name="address"
                                     placeholder="House, road, area"
                                     required
+                                    className="min-h-24 text-base sm:text-sm"
                                 />
                             </div>
                             <div className="flex flex-col gap-2">
                                 <Label htmlFor="city">City</Label>
-                                <Input id="city" name="city" placeholder="Your city" required />
+                                <Input id="city" name="city" placeholder="Your city" required className="h-11 text-base sm:text-sm" />
                             </div>
                         </CardContent>
                     </Card>
@@ -95,7 +97,7 @@ export default function CheckoutView() {
                                     key={method}
                                     type="button"
                                     onClick={() => setPaymentMethod(method)}
-                                    className={`flex items-center gap-3 rounded-lg border px-4 py-3 text-left text-sm font-medium transition-colors ${
+                                    className={`flex min-h-12 w-full items-center gap-3 rounded-lg border px-4 py-3 text-left text-sm font-medium transition-colors ${
                                         paymentMethod === method
                                             ? 'border-primary bg-primary/5'
                                             : 'border-border hover:bg-muted/50'
@@ -118,7 +120,7 @@ export default function CheckoutView() {
                 </div>
 
                 {/* order summary */}
-                <Card className="h-fit">
+                <Card className="h-fit lg:sticky lg:top-24">
                     <CardHeader>
                         <CardTitle>Order Summary</CardTitle>
                     </CardHeader>
@@ -128,7 +130,7 @@ export default function CheckoutView() {
                                 key={item.id}
                                 className="flex items-start justify-between gap-3 text-sm">
                                 <span className="min-w-0">
-                                    <span className="block truncate">{item.name}</span>
+                                    <span className="block break-words">{item.name}</span>
                                     <span className="text-muted-foreground">Qty: {item.qty}</span>
                                 </span>
                                 <span className="shrink-0">
@@ -143,10 +145,10 @@ export default function CheckoutView() {
                         <p className="text-xs text-muted-foreground">
                             Delivery charge will be calculated when the order API is connected.
                         </p>
-                        <Button type="submit" className="mt-2 w-full">
+                        <Button type="submit" className="mt-2 h-11 w-full sm:h-10">
                             Place Order
                         </Button>
-                        <Button asChild variant="outline" className="w-full">
+                        <Button asChild variant="outline" className="h-11 w-full sm:h-10">
                             <Link href="/cart">Back to cart</Link>
                         </Button>
                     </CardContent>

@@ -26,10 +26,10 @@ async function LatestProducts() {
 
 function ProductsSkeleton() {
     return (
-        <div className="container mx-auto grid grid-cols-1 gap-6 px-5 py-8 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 lg:px-0">
+        <div className="container mx-auto grid grid-cols-2 gap-3 px-4 py-6 sm:grid-cols-3 sm:gap-4 sm:px-6 sm:py-8 lg:grid-cols-4 lg:gap-6 lg:px-8">
             {[1, 2, 3, 4].map((item) => (
                 <div key={item} className="space-y-3 rounded-xl border border-border/60 p-4">
-                    <Skeleton className="h-48 w-full rounded-xl" />
+                    <Skeleton className="aspect-[4/3] w-full rounded-xl" />
                     <Skeleton className="h-4 w-full" />
                     <Skeleton className="h-4 w-3/4" />
                     <Skeleton className="h-10 w-full" />
@@ -41,14 +41,14 @@ function ProductsSkeleton() {
 
 export default function Home() {
     return (
-        <main>
+        <main className="min-w-0 overflow-x-clip">
             <HeroBanner />
             <Category />
 
-            <section className="container mx-auto px-5 pt-4 lg:px-0">
+            <section className="container mx-auto px-4 pt-4 sm:px-5 lg:px-0">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="text-xl font-bold lg:text-2xl">Latest listings</h2>
-                    <Button asChild variant="outline">
+                    <h2 className="min-w-0 text-xl font-bold break-words lg:text-2xl">Latest listings</h2>
+                    <Button asChild variant="outline" className="min-h-10 shrink-0">
                         <Link href="/products">View all products</Link>
                     </Button>
                 </div>
@@ -57,39 +57,39 @@ export default function Home() {
                 <LatestProducts />
             </Suspense>
 
-            <section className="container mx-auto px-5 py-10 lg:px-0">
+            <section className="container mx-auto px-4 py-8 sm:px-5 sm:py-10 lg:px-0">
                 <h2 className="mb-6 text-center text-xl font-bold lg:text-2xl">How Opperd works</h2>
-                <div className="grid gap-6 sm:grid-cols-3">
-                    <Card>
+                <div className="grid gap-4 sm:grid-cols-3 lg:gap-6">
+                    <Card className="min-w-0">
                         <CardHeader>
                             <Search className="h-8 w-8 text-primary" aria-hidden="true" />
                             <CardTitle>Find a deal</CardTitle>
                         </CardHeader>
-                        <CardContent className="text-sm text-muted-foreground">
+                        <CardContent className="text-sm break-words text-muted-foreground">
                             Search and browse second-hand products by category, condition and price.
                         </CardContent>
                     </Card>
-                    <Card>
+                    <Card className="min-w-0">
                         <CardHeader>
                             <Tag className="h-8 w-8 text-primary" aria-hidden="true" />
                             <CardTitle>Sell what you don&apos;t use</CardTitle>
                         </CardHeader>
-                        <CardContent className="text-sm text-muted-foreground">
+                        <CardContent className="text-sm break-words text-muted-foreground">
                             Post your unused items in minutes and reach buyers looking for a fair price.
                         </CardContent>
                     </Card>
-                    <Card>
+                    <Card className="min-w-0">
                         <CardHeader>
                             <ShieldCheck className="h-8 w-8 text-primary" aria-hidden="true" />
                             <CardTitle>Buy with confidence</CardTitle>
                         </CardHeader>
-                        <CardContent className="text-sm text-muted-foreground">
+                        <CardContent className="text-sm break-words text-muted-foreground">
                             Check product condition and seller details before you order, and track your order after checkout.
                         </CardContent>
                     </Card>
                 </div>
                 <div className="mt-8 text-center">
-                    <Button asChild size="lg">
+                    <Button asChild size="lg" className="min-h-11 max-w-full whitespace-normal">
                         <Link href="/sell">Sell a product</Link>
                     </Button>
                 </div>

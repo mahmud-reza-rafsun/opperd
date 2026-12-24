@@ -21,8 +21,8 @@ export default async function OrderTrackingPage({
 
     return (
         <main className="min-h-screen bg-background">
-            <div className="container mx-auto max-w-3xl px-4 py-8">
-                <Button asChild variant="ghost" size="sm" className="-ml-2">
+            <div className="container mx-auto max-w-3xl px-4 py-6 sm:py-8">
+                <Button asChild variant="ghost" size="sm" className="-ml-2 h-10 px-3 sm:h-8">
                     <Link href="/orders">
                         <ArrowLeft className="h-4 w-4" />
                         Back to orders
@@ -31,10 +31,10 @@ export default async function OrderTrackingPage({
 
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                     <h1 className="text-2xl font-bold sm:text-3xl">Track Order</h1>
-                    <Badge variant="secondary">Live status API pending</Badge>
+                    <Badge variant="secondary" className="whitespace-normal text-center">Live status API pending</Badge>
                 </div>
                 <p className="mt-2 text-sm text-muted-foreground">
-                    Order ID: <span className="font-medium text-foreground">{id}</span>
+                    Order ID: <span className="font-medium break-all text-foreground">{id}</span>
                 </p>
 
                 <Card className="mt-6">
@@ -52,8 +52,8 @@ export default async function OrderTrackingPage({
                                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-muted text-sm font-medium text-muted-foreground">
                                         {index + 1}
                                     </span>
-                                    <div className="pt-1">
-                                        <p className="font-medium">{step}</p>
+                                    <div className="min-w-0 pt-1">
+                                        <p className="font-medium break-words">{step}</p>
                                         <p className="text-sm text-muted-foreground">
                                             Waiting for live status update.
                                         </p>

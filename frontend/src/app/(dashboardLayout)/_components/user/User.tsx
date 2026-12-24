@@ -56,7 +56,7 @@ export default function UserSession() {
         <div className="flex items-center">
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button variant="outline" className="relative h-9 w-9 cursor-pointer rounded-full transition-all active:scale-95">
+                    <Button variant="outline" className="relative h-10 w-10 cursor-pointer rounded-full sm:h-9 sm:w-9 transition-all active:scale-95">
                         <Avatar className="h-9 w-9">
                             <AvatarImage className='object-cover' src={user.image} alt={user.name} />
                             <AvatarFallback className="bg-blue-500 text-white">
@@ -66,12 +66,12 @@ export default function UserSession() {
                     </Button>
                 </DropdownMenuTrigger>
 
-                <DropdownMenuContent className="w-56 mt-2" align="end" sideOffset={8}>
+                <DropdownMenuContent className="mt-2 w-56 max-w-[calc(100vw-1.5rem)]" align="end" sideOffset={8}>
                     <DropdownMenuLabel className="font-normal">
                         <div className="flex flex-col space-y-1">
-                            <p className="text-sm font-semibold leading-none">{user.name}</p>
+                            <p className="text-sm font-semibold leading-none break-words">{user.name}</p>
                             <p className="text-xs text-muted-foreground capitalize">{user.role}</p>
-                            <p className="text-xs leading-none text-muted-foreground/80">{user.email}</p>
+                            <p className="text-xs leading-none break-all text-muted-foreground/80">{user.email}</p>
                         </div>
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />

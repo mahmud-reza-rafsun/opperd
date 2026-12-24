@@ -82,14 +82,14 @@ const FloatingLabelInput: React.FC<{
                 onChange={onChange}
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setIsFocused(false)}
-                className="flex h-10 w-full rounded-md border border-neutral-200 bg-white text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white pl-10 pr-10 py-2 text-sm ring-offset-white dark:ring-offset-neutral-950 file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all duration-200 peer placeholder-transparent"
+                className="flex h-11 w-full rounded-md border border-neutral-200 bg-white text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white pl-10 pr-11 py-2 text-base sm:text-sm ring-offset-white dark:ring-offset-neutral-950 file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all duration-200 peer placeholder-transparent"
                 placeholder={placeholder}
             />
             <label
                 htmlFor={id}
                 className={`absolute left-10 transition-all duration-200 pointer-events-none text-sm font-medium ${isFocused || value
                     ? '-top-2 text-xs bg-white dark:bg-neutral-950 px-2 text-neutral-900 dark:text-white rounded-sm'
-                    : 'top-2.5 text-neutral-500 dark:text-neutral-400'
+                    : 'top-3 text-neutral-500 dark:text-neutral-400'
                     }`}
             >
                 {placeholder}
@@ -98,7 +98,7 @@ const FloatingLabelInput: React.FC<{
                 <button
                     type="button"
                     onClick={onRightIconClick}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors focus:outline-none focus:text-neutral-900 dark:focus:text-white"
+                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors focus:outline-none focus:text-neutral-900 dark:focus:text-white"
                 >
                     {rightIcon}
                 </button>
@@ -256,7 +256,7 @@ const JoinForm: React.FC = () => {
     };
 
     return (
-        <div className="fixed inset-0 z-40 flex overflow-y-auto p-6 pt-24 bg-white dark:bg-neutral-950 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="fixed inset-0 z-40 flex overflow-y-auto p-4 pt-20 sm:p-6 sm:pt-24 bg-white dark:bg-neutral-950 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <style>{`
                 @keyframes stepInRight {
                     from { opacity: 0; transform: translateX(24px); }
@@ -270,7 +270,7 @@ const JoinForm: React.FC = () => {
             <div className="w-full max-w-sm relative m-auto">
                 <div
                     ref={cardRef}
-                    className="relative bg-white dark:bg-neutral-950 border border-neutral-200/80 dark:border-white/10 rounded-lg p-6 transition-all duration-200 overflow-hidden"
+                    className="relative bg-white dark:bg-neutral-950 border border-neutral-200/80 dark:border-white/10 rounded-lg p-5 transition-all sm:p-6 duration-200 overflow-hidden"
                 >
                     {step === 'register' ? (
                         <div
@@ -289,7 +289,7 @@ const JoinForm: React.FC = () => {
                             <Button
                                 variant={"outline"}
                                 type="button"
-                                className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-white dark:ring-offset-neutral-950 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-neutral-200 bg-white text-neutral-900 cursor-pointer hover:bg-neutral-50 dark:border-white/15 dark:bg-white/5 dark:text-white dark:hover:bg-white/10 h-10 px-4 py-2 w-full"
+                                className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-white dark:ring-offset-neutral-950 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 border border-neutral-200 bg-white text-neutral-900 cursor-pointer hover:bg-neutral-50 dark:border-white/15 dark:bg-white/5 dark:text-white dark:hover:bg-white/10 h-11 px-4 py-2 w-full sm:h-10"
                             >
                                 <GoogleIcon />
                                 <span className="ml-2">Continue with Google</span>
@@ -349,7 +349,7 @@ const JoinForm: React.FC = () => {
                                     variant="default"
                                     type="submit"
                                     disabled={isLoading}
-                                    className="inline-flex h-10 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-md px-4 py-2 text-sm text-white bg-blue-500 hover:bg-blue-500/90 font-semibold"
+                                    className="inline-flex h-11 w-full cursor-pointer sm:h-10 items-center justify-center whitespace-nowrap rounded-md px-4 py-2 text-sm text-white bg-blue-500 hover:bg-blue-500/90 font-semibold"
                                 >
                                     {isLoading ? "Creating Account..." : "Create Account"}
                                 </Button>
@@ -384,7 +384,7 @@ const JoinForm: React.FC = () => {
                                 </p>
                             </div>
 
-                            <div className="flex justify-between gap-2 mb-6">
+                            <div className="flex justify-between gap-1.5 mb-6 sm:gap-2">
                                 {otp.map((digit, index) => (
                                     <input
                                         key={index}
@@ -410,7 +410,7 @@ const JoinForm: React.FC = () => {
                                 type="button"
                                 disabled={isVerifying || otp.some((d) => d === '')}
                                 onClick={() => verifyOtp(otp.join(''))}
-                                className="inline-flex h-10 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-md px-4 py-2 text-sm text-white bg-blue-500 hover:bg-blue-500/90 font-semibold"
+                                className="inline-flex h-11 w-full cursor-pointer sm:h-10 items-center justify-center whitespace-nowrap rounded-md px-4 py-2 text-sm text-white bg-blue-500 hover:bg-blue-500/90 font-semibold"
                             >
                                 {isVerifying ? "Verifying..." : "Verify & Continue"}
                             </button>

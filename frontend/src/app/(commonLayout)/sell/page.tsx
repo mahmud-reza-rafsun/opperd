@@ -38,10 +38,10 @@ export default async function Page({
 
     return (
         <main className="min-h-screen bg-background">
-            <div className="container mx-auto px-4 py-8 sm:py-12">
+            <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-12">
                 <Card className="mx-auto w-full max-w-2xl">
                     <CardHeader>
-                        <CardTitle className="text-2xl font-bold tracking-tight">
+                        <CardTitle className="text-xl font-bold tracking-tight break-words sm:text-2xl">
                             Sell a Product
                         </CardTitle>
                         <CardDescription>
@@ -51,7 +51,7 @@ export default async function Page({
 
                     <CardContent>
                         {pending && (
-                            <p className="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                            <p className="mb-5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm break-words text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
                                 Listing API integration is pending — your product has not been
                                 published yet.
                             </p>
@@ -64,17 +64,17 @@ export default async function Page({
                                     id="title"
                                     name="title"
                                     placeholder="e.g. iPhone 13 Pro Max / Minimal Sofa"
-                                    className="h-10 px-4"
+                                    className="h-11 px-4"
                                     required
                                 />
                             </div>
 
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                <div className="grid gap-2">
+                                <div className="grid min-w-0 gap-2">
                                     <Label htmlFor="category">Category</Label>
                                     {/* placeholder options — real category API theke asbe */}
                                     <Select name="category" required>
-                                        <SelectTrigger id="category" className="h-10 w-full px-4">
+                                        <SelectTrigger id="category" className="min-h-11 w-full px-4">
                                             <SelectValue placeholder="Select category" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -88,10 +88,10 @@ export default async function Page({
                                     </Select>
                                 </div>
 
-                                <div className="grid gap-2">
+                                <div className="grid min-w-0 gap-2">
                                     <Label htmlFor="condition">Condition</Label>
                                     <Select name="condition" defaultValue="GOOD" required>
-                                        <SelectTrigger id="condition" className="h-10 w-full px-4">
+                                        <SelectTrigger id="condition" className="min-h-11 w-full px-4">
                                             <SelectValue placeholder="Select condition" />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -110,10 +110,11 @@ export default async function Page({
                                     id="price"
                                     name="price"
                                     type="number"
+                                    inputMode="decimal"
                                     step="0.01"
                                     min="0"
                                     placeholder="e.g. 150"
-                                    className="h-10 px-4"
+                                    className="h-11 px-4"
                                     required
                                 />
                             </div>
@@ -136,7 +137,7 @@ export default async function Page({
                                     name="imageUrl"
                                     type="url"
                                     placeholder="https://example.com/product-image.jpg"
-                                    className="h-10 px-4"
+                                    className="h-11 px-4"
                                 />
                             </div>
 
