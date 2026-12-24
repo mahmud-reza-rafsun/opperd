@@ -178,16 +178,19 @@ const logoutUser = catchAsync(
       httpOnly: true,
       secure: true,
       sameSite: "none",
+      path: "/",
     });
     cookieUtils.clearCookie(res, 'refreshToken', {
       httpOnly: true,
       secure: true,
       sameSite: "none",
+      path: "/",
     });
     cookieUtils.clearCookie(res, 'better-auth.session_token', {
       httpOnly: true,
       secure: true,
       sameSite: "none",
+      path: "/",
     });
 
     sendResponse(res, {
@@ -252,10 +255,18 @@ const googleLogin = catchAsync(async (req: Request, res: Response) => {
 
   const result = await authService.googleLogin(payload);
 
-  const { accessToken, refreshToken } = result;
+  const { accessToken, refreshToken, token, user } = result;
 
-  tokenUtils.setAccessTokenCookie(res, accessToken);
-  tokenUtils.setRefreshTokenCookie(res, refreshToken);
+  if (token) {
+    tokenUtils.setAuthCookies(res, {
+      accessToken,
+      refreshToken,
+      sessionToken: token,
+    });
+  } else {
+    tokenUtils.setAccessTokenCookie(res, accessToken);
+    tokenUtils.setRefreshTokenCookie(res, refreshToken);
+  }
 
   sendResponse(res, {
     status: status.OK,
@@ -264,6 +275,8 @@ const googleLogin = catchAsync(async (req: Request, res: Response) => {
     data: {
       accessToken,
       refreshToken,
+      token,
+      user,
     },
   });
 });

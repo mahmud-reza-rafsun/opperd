@@ -13,7 +13,7 @@ router.get("/me", checkAuth(Role.SUPER_ADMIN, Role.CX_ADMIN, Role.CUSTOMER), aut
 router.get("/session", checkAuth(Role.SUPER_ADMIN, Role.CX_ADMIN, Role.CUSTOMER), authController.getUserSession)
 router.post("/refresh-token", authLimiter, authController.getNewToken)
 router.post("/change-password", checkAuth(Role.SUPER_ADMIN, Role.CX_ADMIN, Role.CUSTOMER), authController.changePassword)
-router.post("/logout", checkAuth(Role.SUPER_ADMIN, Role.CX_ADMIN, Role.CUSTOMER), authController.logoutUser)
+router.post("/logout", authController.logoutUser)
 router.post("/verify-email", authLimiter, authController.verifyEmail)
 router.post("/forget-password", authLimiter, authController.forgetPassword)
 router.post("/reset-password", authLimiter, authController.resetPassword)

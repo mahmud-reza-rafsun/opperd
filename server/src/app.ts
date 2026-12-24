@@ -9,6 +9,7 @@ import path from "path";
 import { notFound } from "./shared/middlewares/notFound";
 import { globalErrorHandler } from "./shared/middlewares/errorHandler";
 import { globalLimiter } from "./config/rateLimit";
+import { criticalEnvVars, missingEnvVars } from "./config/env";
 
 const app: Application = express();
 
@@ -49,7 +50,36 @@ app.get("/", (_req: Request, res: Response) => {
 });
 
 app.get("/health", (_req: Request, res: Response) => {
-  res.status(200).json({ success: true, message: "OK" });
+  const missingCritical = criticalEnvVars.filter((name) =>
+    missingEnvVars.includes(name),
+  );
+  res.status(missingCritical.length ? 503 : 200).json({
+    success: missingCritical.length === 0,
+    message: missingCritical.length
+      ? "Server is not configured yet. Missing environment variables: " +
+        missingCritical.join(", ")
+      : "OK",
+    missingEnv: missingEnvVars,
+  });
+});
+
+// Critical env (DATABASE_URL, auth secret) na thakle crash noy —
+// clear 503, kon env missing seta naam shoho.
+app.use("/api/v1", (_req: Request, res: Response, next) => {
+  const missingCritical = criticalEnvVars.filter((name) =>
+    missingEnvVars.includes(name),
+  );
+  if (missingCritical.length > 0) {
+    return res.status(503).json({
+      success: false,
+      message:
+        "Server is not configured yet. Missing environment variables: " +
+        missingCritical.join(", ") +
+        ". Registration and login will work once these are set.",
+      missingEnv: missingCritical,
+    });
+  }
+  next();
 });
 
 app.use("/api/v1", apiRoutes);

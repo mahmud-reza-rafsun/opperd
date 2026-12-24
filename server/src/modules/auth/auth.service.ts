@@ -41,7 +41,20 @@ const buildTokenPayload = (user: {
 });
 
 const registerUser = async (payload: IRegisterUserPayload) => {
-  const { name, email, password, image } = payload;
+  const { name, email, password, image } = payload || ({} as IRegisterUserPayload);
+
+  if (!name?.trim()) {
+    throw new AppError(status.BAD_REQUEST, "Name is required");
+  }
+  if (!email?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new AppError(status.BAD_REQUEST, "A valid email is required");
+  }
+  if (!password || password.length < 8) {
+    throw new AppError(
+      status.BAD_REQUEST,
+      "Password must be at least 8 characters",
+    );
+  }
 
   if (email) {
     const existingUser = await prisma.user.findUnique({
@@ -90,7 +103,11 @@ const registerUser = async (payload: IRegisterUserPayload) => {
 }
 
 const loginUser = async (payload: ILoginUserPayload, requestHeaders: Headers,) => {
-  const { email, password } = payload;
+  const { email, password } = payload || ({} as ILoginUserPayload);
+
+  if (!email?.trim() || !password) {
+    throw new AppError(status.BAD_REQUEST, "Email and password are required");
+  }
 
   let data;
   try {
@@ -120,6 +137,13 @@ const loginUser = async (payload: ILoginUserPayload, requestHeaders: Headers,) =
     ) {
       const needsVerification = { needsVerification: true, email };
       return needsVerification as NeedsVerification;
+    }
+    if (
+      msg.toLowerCase().includes("invalid email or password") ||
+      msg.toLowerCase().includes("invalid credentials") ||
+      msg.toLowerCase().includes("user not found")
+    ) {
+      throw new AppError(status.UNAUTHORIZED, "Invalid email or password");
     }
     throw err;
   }
@@ -336,13 +360,21 @@ const changePassword = async (payload: IChangePasswordPayload, sessionToken: str
 }
 
 const logoutUser = async (sessionToken: string) => {
-  const result = await auth.api.signOut({
-    headers: new Headers({
-      Authorization: `Bearer ${sessionToken}`
-    })
-  })
-
-  return result;
+  if (!sessionToken) return { success: true };
+  try {
+    await prisma.session.deleteMany({ where: { token: sessionToken } });
+  } catch {
+    // session record na thakleo logout success
+  }
+  try {
+    return await auth.api.signOut({
+      headers: new Headers({
+        Authorization: `Bearer ${sessionToken}`,
+      }),
+    });
+  } catch {
+    return { success: true };
+  }
 }
 
 const verifyEmail = async (email: string, otp: string) => {
@@ -438,6 +470,15 @@ const resetPassword = async (email: string, otp: string, newPassword: string) =>
 }
 
 const googleLogin = async (payload: IGoogleLoginPayload) => {
+  if (!envVars.GOOGLE_CLIENT_ID) {
+    throw new AppError(
+      status.SERVICE_UNAVAILABLE,
+      "Google login is not configured yet. Missing environment variable: GOOGLE_CLIENT_ID",
+    );
+  }
+  if (!payload?.idToken) {
+    throw new AppError(status.BAD_REQUEST, "Google idToken is required");
+  }
   let googleIdTokenPayload: TokenPayload | null | undefined = null;
   try {
     const ticket = await googleClient.verifyIdToken({
@@ -561,10 +602,21 @@ const googleLogin = async (payload: IGoogleLoginPayload) => {
   const accessToken = tokenUtils.getAccessToken(tokenPayload);
   const refreshToken = tokenUtils.getRefreshToken(tokenPayload);
 
+  // Session record banano hoy jate /me, /session, refresh-token
+  // Google login-eo email login-er motoi kaj kore.
+  const session = await prisma.session.create({
+    data: {
+      userId: user.id,
+      token: crypto.randomUUID() + crypto.randomUUID(),
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    },
+  });
+
   return {
     accessToken,
     refreshToken,
-    token: undefined as string | undefined,
+    token: session.token as string | undefined,
+    user,
   };
 };
 

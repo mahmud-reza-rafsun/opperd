@@ -48,7 +48,8 @@ export const authService = {
                 await setRefreshTokenCookie(refreshToken);
             }
 
-            const sessionToken = result?.data?.sessionToken || result?.sessionToken;
+            const sessionToken =
+                result?.data?.sessionToken || result?.data?.token || result?.sessionToken;
             if (sessionToken) {
                 await setBetterAuthSessionCookie(sessionToken);
             }
@@ -96,7 +97,8 @@ export const authService = {
                 await setRefreshTokenCookie(refreshToken);
             }
 
-            const sessionToken = result?.data?.sessionToken || result?.sessionToken;
+            const sessionToken =
+                result?.data?.sessionToken || result?.data?.token || result?.sessionToken;
             if (sessionToken) {
                 await setBetterAuthSessionCookie(sessionToken);
             }
@@ -138,7 +140,8 @@ export const authService = {
                 await setRefreshTokenCookie(refreshToken);
             }
 
-            const sessionToken = result?.data?.sessionToken || result?.sessionToken;
+            const sessionToken =
+                result?.data?.sessionToken || result?.data?.token || result?.sessionToken;
             if (sessionToken) {
                 await setBetterAuthSessionCookie(sessionToken);
             }
@@ -186,7 +189,8 @@ export const authService = {
                 await setRefreshTokenCookie(refreshToken);
             }
 
-            const sessionToken = result?.data?.sessionToken || result?.sessionToken;
+            const sessionToken =
+                result?.data?.sessionToken || result?.data?.token || result?.sessionToken;
             if (sessionToken) {
                 await setBetterAuthSessionCookie(sessionToken);
             }
