@@ -18,6 +18,24 @@ model User {
     address     String?
     postalCode  String?
 
+    // Account settings (profile + preferences)
+    username           String?           @unique // lowercase-e store hoy
+    bio                String?
+    phone              String?
+    notifyEmail        Boolean           @default(true)
+    notifyOrderUpdates Boolean           @default(true)
+    notifyPromotions   Boolean           @default(false)
+    notifyMessages     Boolean           @default(true)
+    profileVisibility  ProfileVisibility @default(PUBLIC)
+    showEmail          Boolean           @default(false)
+    showPhone          Boolean           @default(false)
+    appearance         Appearance        @default(SYSTEM)
+    language           String            @default("en")
+    deactivatedAt      DateTime? // set thakle account deactivated, login-e reactivate hoy
+    // Logout-all / deactivate / delete / change-password-e bare —
+    // purono JWT access token tokhon ar cholbe na (checkAuth-e miliye dekhe)
+    tokenVersion       Int               @default(0)
+
     createdAt DateTime @default(now())
     updatedAt DateTime @updatedAt
 

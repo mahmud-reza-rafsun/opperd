@@ -1,43 +1,44 @@
 "use client";
 
+// Nijer product-er profile grid: 3-column square chobi, niche price +
+// status overlay, click-e product details. Data dashboard API thekei
+// ashe — demo product ekhane kokhonoi boshe na.
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { StatusBadge } from "@/components/orders/order-ui";
-import { PaginationControls, usePagination } from "@/components/orders/pagination-controls";
 import { ProductThumb } from "@/components/orders/product-thumb";
-import { formatDate, formatMoney, type MyProduct } from "@/types/order.type";
+import { formatMoney, prettyStatus, type MyProduct } from "@/types/order.type";
 
 export default function MyProducts({ products }: { products: MyProduct[] }) {
-    const pageSize = 8;
-    const { page, setPage, totalPages, pageItems, total } = usePagination(products, pageSize);
-
     return (
-        <div>
-            <ul className="flex flex-col divide-y">
-                {pageItems.map((product) => (
-                    <li key={product.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0 sm:gap-4">
-                        <ProductThumb src={product.image} alt={product.title} />
-                        <div className="min-w-0 flex-1">
-                            <p className="line-clamp-2 break-words font-medium">{product.title}</p>
-                            <p className="text-sm text-muted-foreground">
-                                {formatMoney(product.price)}
-                                {product.createdAt ? ` · Posted ${formatDate(product.createdAt)}` : ""}
-                            </p>
-                        </div>
-                        <StatusBadge status={product.status} />
-                        <Button asChild variant="outline" size="sm" className="hidden h-9 px-3 sm:inline-flex sm:h-8">
-                            <Link href={`/products/${product.id}`}>View</Link>
-                        </Button>
-                    </li>
-                ))}
-            </ul>
-            <PaginationControls
-                page={page}
-                totalPages={totalPages}
-                total={total}
-                pageSize={pageSize}
-                onPageChange={setPage}
-            />
-        </div>
+        <ul data-profile-product-grid className="grid grid-cols-3 gap-1 sm:gap-2">
+            {products.map((product) => (
+                <li key={product.id} className="min-w-0">
+                    <Link
+                        href={`/products/${product.id}`}
+                        aria-label={`${product.title}, ${formatMoney(product.price)}, ${prettyStatus(product.status)}`}
+                        className="group relative block overflow-hidden rounded-md bg-muted focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
+                    >
+                        <ProductThumb
+                            src={product.image}
+                            alt={product.title}
+                            sizes="(max-width: 640px) 33vw, 220px"
+                            className="aspect-square h-auto w-full rounded-md transition-transform duration-300 group-hover:scale-105 sm:h-auto sm:w-full"
+                        />
+                        {/* hover-e halka dark + title */}
+                        <span
+                            aria-hidden="true"
+                            className="absolute inset-0 flex items-center justify-center bg-black/45 p-2 text-center text-xs font-medium text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
+                        >
+                            <span className="line-clamp-3 break-words">{product.title}</span>
+                        </span>
+                        <span className="absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm sm:text-[11px]">
+                            {prettyStatus(product.status)}
+                        </span>
+                        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-2 pt-5 pb-1.5 text-xs font-bold text-white sm:text-sm">
+                            {formatMoney(product.price)}
+                        </span>
+                    </Link>
+                </li>
+            ))}
+        </ul>
     );
 }

@@ -22,7 +22,10 @@ import { TokenPayload } from "google-auth-library";
 import { googleClient } from "../../lib/googleAuth";
 import { IGoogleLoginPayload } from "../../interface/auth.interface";
 
-const buildTokenPayload = (user: {
+// Account module-o (change-password-e fresh cookie) eta reuse kore.
+// tokenVersion: logout-all/deactivate/delete/change-password-e DB-te
+// bare, tokhon ager version-er JWT checkAuth-e batil hoy.
+export const buildTokenPayload = (user: {
   id: string;
   role: string;
   name: string | null;
@@ -30,6 +33,7 @@ const buildTokenPayload = (user: {
   status: string | null;
   isDeleted: boolean | null;
   emailVerified: boolean | null;
+  tokenVersion?: number | null;
 }) => ({
   userId: user.id,
   role: user.role,
@@ -38,6 +42,7 @@ const buildTokenPayload = (user: {
   status: user.status,
   isDeleted: user.isDeleted,
   emailVerified: user.emailVerified,
+  tokenVersion: user.tokenVersion ?? 0,
 });
 
 const registerUser = async (payload: IRegisterUserPayload) => {
@@ -156,7 +161,20 @@ const loginUser = async (payload: ILoginUserPayload, requestHeaders: Headers,) =
     throw new AppError(status.NOT_FOUND, "User is deleted");
   }
 
-  const token = buildTokenPayload(data.user);
+  // Deactivated account login korlei abar active hoy (Instagram dhache).
+  // DB theke fresh user ana hoy tokenVersion-er jonno-o (better-auth
+  // user object-e oi field nai).
+  let dbUser = await prisma.user.findUnique({
+    where: { id: data.user.id },
+  });
+  if (dbUser?.deactivatedAt) {
+    dbUser = await prisma.user.update({
+      where: { id: dbUser.id },
+      data: { deactivatedAt: null },
+    });
+  }
+
+  const token = buildTokenPayload(dbUser ?? data.user);
   const accessToken = tokenUtils.getAccessToken(token);
   const refreshToken = tokenUtils.getRefreshToken(token);
 
@@ -348,7 +366,12 @@ const changePassword = async (payload: IChangePasswordPayload, sessionToken: str
     });
   }
 
-  const token = buildTokenPayload(session.user);
+  // Fresh DB user: tokenVersion shoho token banate hobe, na hole
+  // checkAuth purono version bole batil kore dibe
+  const dbUser = await prisma.user.findUnique({
+    where: { id: session.user.id },
+  });
+  const token = buildTokenPayload(dbUser ?? session.user);
   const accessToken = tokenUtils.getAccessToken(token);
   const refreshToken = tokenUtils.getRefreshToken(token);
 
@@ -596,6 +619,14 @@ const googleLogin = async (payload: IGoogleLoginPayload) => {
 
   if (user.isDeleted || user.status === UserStatus.DELETED) {
     throw new AppError(status.FORBIDDEN, "User Is Deleted");
+  }
+
+  // Deactivated account Google login-eo abar active hoy
+  if (user.deactivatedAt) {
+    user = await prisma.user.update({
+      where: { id: user.id },
+      data: { deactivatedAt: null },
+    });
   }
 
   const tokenPayload = buildTokenPayload(user);

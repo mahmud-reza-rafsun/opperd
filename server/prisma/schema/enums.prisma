@@ -109,3 +109,16 @@ enum AuthProvider {
   GOOGLE
   CREDENTIAL
 }
+
+// Account settings: public profile dekha jabe kina
+enum ProfileVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+// Account settings: UI theme preference
+enum Appearance {
+  SYSTEM
+  LIGHT
+  DARK
+}

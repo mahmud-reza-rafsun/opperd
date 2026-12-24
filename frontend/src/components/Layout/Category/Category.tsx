@@ -2,58 +2,93 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import {
+    Baby,
+    Bike,
+    Car,
+    Cpu,
+    Home,
+    LayoutGrid,
+    Music,
+    Shirt,
+    Sofa,
+    type LucideIcon,
+} from 'lucide-react';
 import { useCategories } from '@/hooks/useCategories';
 import { demoCategories } from '@/data/demo-products';
 
+// Category image na thakle name dekhe icon boshe
+function categoryIcon(name: string): LucideIcon {
+    const key = name.toLowerCase();
+    if (/electronic|phone|computer|gadget|tech/.test(key)) return Cpu;
+    if (/furniture|sofa/.test(key)) return Sofa;
+    if (/vehicle|car|bike|motor/.test(key)) return Car;
+    if (/fashion|cloth|wear|shoe/.test(key)) return Shirt;
+    if (/home|kitchen|garden/.test(key)) return Home;
+    if (/sport|fitness|bicycle|cycle/.test(key)) return Bike;
+    if (/baby|kid|child|toy/.test(key)) return Baby;
+    if (/music|instrument/.test(key)) return Music;
+    return LayoutGrid;
+}
+
 export default function Category() {
-    const { categories: apiCategories, loading } = useCategories();
+    const { categories: apiCategories } = useCategories();
     // API/DB theke category na ele demo category show kore (seed hole API category asbe)
     const categories = apiCategories.length > 0 ? apiCategories : demoCategories;
 
     return (
-        <div className='container mx-auto min-w-0 py-6 sm:py-8'>
-            <div className="mb-6 flex flex-col items-center justify-between border-none bg-blue-500 px-4 py-5 sm:mb-8 sm:flex-row sm:p-6 lg:rounded-md dark:bg-blue-500/90">
-                <div className="mx-auto max-w-full text-center text-lg font-semibold break-words uppercase text-white sm:text-xl lg:text-2xl">
-                    Browse by Categories
+        <section aria-label="Browse by categories" className='container mx-auto min-w-0 py-6 sm:py-8'>
+            <div className="flex flex-wrap items-end justify-between gap-2 px-4 sm:px-5 lg:px-0">
+                <div>
+                    <h2 className='text-xl font-bold break-words text-gray-800 lg:text-2xl dark:text-gray-100'>
+                        Browse by Categories
+                    </h2>
+                    <p className="mt-0.5 text-sm text-muted-foreground">Today&apos;s deals, category by category</p>
                 </div>
+                <Link href="/products" className="text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400">
+                    View all
+                </Link>
             </div>
 
-            <h2 className='px-4 text-xl font-bold break-words text-gray-800 sm:px-5 lg:px-0 lg:text-2xl dark:text-gray-100'>Today's Deals</h2>
-
-            {/* Loading & Error States */}
-            {loading && apiCategories.length === 0 && <p className="px-5 lg:px-0 mt-4 text-gray-500">Loading categories...</p>}
-
-            {/* Categories Grid */}
-            {(!loading || categories.length > 0) && (
-                <div className='mt-4 grid grid-cols-2 gap-3 px-4 min-[480px]:grid-cols-3 sm:gap-4 sm:px-5 md:grid-cols-4 lg:grid-cols-6 lg:gap-6 lg:px-0'>
-                    {Array.isArray(categories) && categories.map((category) => (
+            {/* Story-circle style: mobile-e horizontal scroll, boro screen-e wrap.
+                Ring Opperd blue gradient — onno app-er rong copy noy. */}
+            <div
+                data-category-circles
+                className='no-scrollbar mt-5 flex snap-x gap-4 overflow-x-auto px-4 pb-1 sm:gap-6 sm:px-5 md:flex-wrap md:overflow-visible lg:px-0'
+            >
+                {Array.isArray(categories) && categories.map((category) => {
+                    const Icon = categoryIcon(category.name || '');
+                    return (
                         <Link
                             key={category.id}
                             href={`/product-category/${category.id}`}
-                            className='group relative flex min-w-0 flex-col justify-between rounded-md bg-transparent'
+                            aria-label={`Browse ${category.name}`}
+                            className='group flex w-20 shrink-0 snap-start flex-col items-center gap-2 sm:w-24'
                         >
-                            <div className='flex h-36 flex-col items-center justify-center sm:h-44 lg:h-52'>
-                                <div className='isolate relative h-full w-full overflow-hidden rounded-md bg-gray-100 dark:bg-zinc-800'>
-                                    {category.image ? (
-                                        <Image
-                                            src={category.image}
-                                            alt={category.name || 'Category'}
-                                            fill
-                                            sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 16vw"
-                                            className='object-cover transition-transform duration-300 group-hover:scale-105'
-                                        />
-                                    ) : null}
-                                    <div className='absolute top-2 left-2 max-w-[calc(100%-1rem)] rounded-sm border border-white/10 bg-black/40 px-2.5 py-1 backdrop-blur-md sm:top-3 sm:left-3 sm:px-3'>
-                                        <h3 className='truncate text-xs font-semibold text-white'>
-                                            {category.name}
-                                        </h3>
-                                    </div>
-                                </div>
-                            </div>
+                            <span className='rounded-full bg-gradient-to-tr from-blue-700 via-blue-500 to-sky-300 p-[3px] transition-transform duration-300 group-hover:scale-105 group-active:scale-95'>
+                                <span className='block rounded-full bg-background p-[3px]'>
+                                    <span className='relative flex h-[68px] w-[68px] items-center justify-center overflow-hidden rounded-full bg-blue-50 text-blue-600 sm:h-20 sm:w-20 dark:bg-blue-950 dark:text-blue-300'>
+                                        {category.image ? (
+                                            <Image
+                                                src={category.image}
+                                                alt={category.name || 'Category'}
+                                                fill
+                                                sizes="(max-width: 640px) 68px, 80px"
+                                                className='object-cover transition-transform duration-300 group-hover:scale-110'
+                                            />
+                                        ) : (
+                                            <Icon className='h-8 w-8' aria-hidden="true" />
+                                        )}
+                                    </span>
+                                </span>
+                            </span>
+                            <span className='w-full truncate text-center text-xs font-medium text-foreground sm:text-sm'>
+                                {category.name}
+                            </span>
                         </Link>
-                    ))}
-                </div>
-            )}
-        </div>
+                    );
+                })}
+            </div>
+        </section>
     );
 }

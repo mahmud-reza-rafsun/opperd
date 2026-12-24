@@ -8,6 +8,7 @@ import { orderRoutes } from "../modules/order/order.route";
 import { dashboardRoutes } from "../modules/dashboard/dashboard.route";
 import { couponRoutes } from "../modules/coupon/coupon.route";
 import { siteSettingRoutes } from "../modules/site-setting/site-setting.route";
+import { accountRoutes } from "../modules/account/account.route";
 
 const router = Router();
 
@@ -20,5 +21,6 @@ router.use("/orders", orderRoutes);
 router.use("/dashboard", dashboardRoutes);
 router.use("/coupons", couponRoutes);
 router.use("/site-settings", siteSettingRoutes);
+router.use("/account", accountRoutes);
 
 export const apiRoutes = router;

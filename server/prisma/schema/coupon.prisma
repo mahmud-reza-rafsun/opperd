@@ -45,7 +45,14 @@ model SiteSetting {
   id            String        @id @default("site")
   festivalTheme FestivalTheme @default(NORMAL)
   bannerText    String?
-  updatedAt     DateTime      @updatedAt
+  // Admin site settings: naam/contact + order-er commission/delivery.
+  // commissionPercent null thakle env PLATFORM_COMMISSION_PERCENT chole.
+  siteName          String   @default("Opperd")
+  contactEmail      String?
+  contactPhone      String?
+  commissionPercent Decimal? @db.Decimal(5, 2)
+  deliveryCharge    Decimal  @db.Decimal(12, 2) @default(0)
+  updatedAt         DateTime @updatedAt
 
   @@map("site_setting")
 }

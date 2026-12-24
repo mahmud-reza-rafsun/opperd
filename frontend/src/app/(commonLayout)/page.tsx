@@ -29,7 +29,7 @@ function ProductsSkeleton() {
         <div className="container mx-auto grid grid-cols-2 gap-3 px-4 py-6 sm:grid-cols-3 sm:gap-4 sm:px-6 sm:py-8 lg:grid-cols-4 lg:gap-6 lg:px-8">
             {[1, 2, 3, 4].map((item) => (
                 <div key={item} className="space-y-3 rounded-xl border border-border/60 p-4">
-                    <Skeleton className="aspect-[4/3] w-full rounded-xl" />
+                    <Skeleton className="aspect-[4/5] w-full rounded-xl" />
                     <Skeleton className="h-4 w-full" />
                     <Skeleton className="h-4 w-3/4" />
                     <Skeleton className="h-11 w-full" />

@@ -1,0 +1,134 @@
+"use client";
+
+// Mobile bottom navigation — feed-app vibe, kintu Opperd-er blue porichoy.
+// Shudhu common layout-e boshe: dashboard-e sidebar ache bole sekhane
+// dekhano hoy na, auth page-o porishkar thake. Desktop-e md:hidden.
+import { useSyncExternalStore } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { CircleUserRound, Home, Plus, Search, ShoppingBag } from "lucide-react";
+import { useCart } from "@/hooks/useCart";
+import { useUser } from "@/hooks/useUser";
+import { cn } from "@/lib/utils";
+
+export default function MobileBottomNav() {
+    const pathname = usePathname() ?? "/";
+    const { user, loading } = useUser();
+    const items = useCart((state) => state.items);
+    // persist kora cart SSR-e thake na — mount-er por badge dekhale
+    // hydration mismatch hobe na
+    const mounted = useSyncExternalStore(
+        () => () => {},
+        () => true,
+        () => false,
+    );
+
+    const cartCount = mounted ? items.reduce((sum, item) => sum + item.qty, 0) : 0;
+
+    // Login na thakle Sell/Profile soja login page-e (popup noy) —
+    // navbar-er Sell button-er eki rule, login-er por fire ashe.
+    const sellHref = !loading && !user ? "/login?redirect=/sell" : "/sell";
+    const profileHref = !loading && !user ? "/login?redirect=/dashboard" : "/dashboard";
+
+    const links = [
+        {
+            label: "Home",
+            href: "/",
+            icon: Home,
+            active: pathname === "/",
+        },
+        {
+            label: "Search",
+            href: "/products",
+            icon: Search,
+            active:
+                pathname.startsWith("/products") ||
+                pathname.startsWith("/product-category"),
+        },
+    ];
+    const trailingLinks = [
+        {
+            label: "Cart",
+            href: "/cart",
+            icon: ShoppingBag,
+            active: pathname.startsWith("/cart") || pathname.startsWith("/checkout"),
+            badge: cartCount,
+        },
+        {
+            label: "Profile",
+            href: profileHref,
+            icon: CircleUserRound,
+            active: pathname.startsWith("/dashboard"),
+            badge: 0,
+        },
+    ];
+
+    const linkClass = (active: boolean) =>
+        cn(
+            "relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors",
+            active
+                ? "text-blue-600 dark:text-blue-400"
+                : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100",
+        );
+
+    return (
+        <nav
+            aria-label="Mobile"
+            data-mobile-bottom-nav
+            className="fixed inset-x-0 bottom-0 z-50 border-t border-zinc-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden dark:border-zinc-800 dark:bg-gray-900/95"
+        >
+            <div className="mx-auto flex max-w-md items-stretch px-1">
+                {links.map(({ label, href, icon: Icon, active }) => (
+                    <Link
+                        key={label}
+                        href={href}
+                        aria-current={active ? "page" : undefined}
+                        className={linkClass(active)}
+                    >
+                        <Icon className="h-6 w-6" strokeWidth={active ? 2.4 : 2} aria-hidden="true" />
+                        {label}
+                    </Link>
+                ))}
+
+                {/* Majhkhane Sell — blue circle, ektu prominent */}
+                <Link
+                    href={sellHref}
+                    aria-label="Sell a product"
+                    aria-current={pathname.startsWith("/sell") ? "page" : undefined}
+                    className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400"
+                >
+                    <span
+                        className={cn(
+                            "-mt-5 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-tr from-blue-700 via-blue-500 to-sky-400 text-white shadow-lg shadow-blue-600/30 ring-4 ring-white transition-transform active:scale-95 dark:ring-gray-900",
+                            pathname.startsWith("/sell") && "ring-blue-100 dark:ring-blue-950",
+                        )}
+                    >
+                        <Plus className="h-6 w-6" strokeWidth={2.6} aria-hidden="true" />
+                    </span>
+                    <span className={cn(pathname.startsWith("/sell") && "text-blue-600 dark:text-blue-400")}>
+                        Sell
+                    </span>
+                </Link>
+
+                {trailingLinks.map(({ label, href, icon: Icon, active, badge }) => (
+                    <Link
+                        key={label}
+                        href={href}
+                        aria-current={active ? "page" : undefined}
+                        className={linkClass(active)}
+                    >
+                        <span className="relative">
+                            <Icon className="h-6 w-6" strokeWidth={active ? 2.4 : 2} aria-hidden="true" />
+                            {badge > 0 && (
+                                <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-bold text-white">
+                                    {badge > 99 ? "99+" : badge}
+                                </span>
+                            )}
+                        </span>
+                        {label}
+                    </Link>
+                ))}
+            </div>
+        </nav>
+    );
+}

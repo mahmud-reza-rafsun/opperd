@@ -5,6 +5,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Separator } from "@/components/ui/separator";
 import AdminThemeSelect from "@/components/festival-theme/AdminThemeSelect";
 import AdminCouponManager from "@/components/coupon/AdminCouponManager";
+import AdminSiteSettings from "@/components/settings/AdminSiteSettings";
+import AccountSettings from "@/components/settings/AccountSettings";
 import { userService } from "@/service/user.service";
 
 export const metadata: Metadata = {
@@ -29,6 +31,12 @@ export default async function Page() {
 
                 {/* Coupons — checkout discount code manage */}
                 <AdminCouponManager />
+
+                {/* Site settings — name, contact, commission, delivery charge */}
+                <AdminSiteSettings />
+
+                {/* Nijer account settings — customer der motoi profile/password */}
+                <AccountSettings />
 
                 {/* Account */}
                 <Card>

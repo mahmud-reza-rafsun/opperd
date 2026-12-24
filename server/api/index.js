@@ -143,7 +143,7 @@ var logger = {
 };
 
 // src/routes/index.ts
-import { Router as Router10 } from "express";
+import { Router as Router11 } from "express";
 
 // src/modules/auth/auth.route.ts
 import { Role as Role4 } from "@prisma/client";
@@ -510,7 +510,8 @@ var buildTokenPayload = (user) => ({
   email: user.email,
   status: user.status,
   isDeleted: user.isDeleted,
-  emailVerified: user.emailVerified
+  emailVerified: user.emailVerified,
+  tokenVersion: user.tokenVersion ?? 0
 });
 var registerUser = async (payload) => {
   const { name, email, password, image } = payload || {};
@@ -605,7 +606,16 @@ var loginUser = async (payload, requestHeaders) => {
   if (data.user.isDeleted || data.user.status === UserStatus2.DELETED) {
     throw new AppError(status3.NOT_FOUND, "User is deleted");
   }
-  const token = buildTokenPayload(data.user);
+  let dbUser = await prisma.user.findUnique({
+    where: { id: data.user.id }
+  });
+  if (dbUser?.deactivatedAt) {
+    dbUser = await prisma.user.update({
+      where: { id: dbUser.id },
+      data: { deactivatedAt: null }
+    });
+  }
+  const token = buildTokenPayload(dbUser ?? data.user);
   const accessToken = tokenUtils.getAccessToken(token);
   const refreshToken = tokenUtils.getRefreshToken(token);
   return {
@@ -754,7 +764,10 @@ var changePassword = async (payload, sessionToken) => {
       }
     });
   }
-  const token = buildTokenPayload(session.user);
+  const dbUser = await prisma.user.findUnique({
+    where: { id: session.user.id }
+  });
+  const token = buildTokenPayload(dbUser ?? session.user);
   const accessToken = tokenUtils.getAccessToken(token);
   const refreshToken = tokenUtils.getRefreshToken(token);
   return {
@@ -951,6 +964,12 @@ var googleLogin = async (payload) => {
   }
   if (user.isDeleted || user.status === UserStatus2.DELETED) {
     throw new AppError(status3.FORBIDDEN, "User Is Deleted");
+  }
+  if (user.deactivatedAt) {
+    user = await prisma.user.update({
+      where: { id: user.id },
+      data: { deactivatedAt: null }
+    });
   }
   const tokenPayload = buildTokenPayload(user);
   const accessToken = tokenUtils.getAccessToken(tokenPayload);
@@ -1266,7 +1285,7 @@ var authController = {
 
 // src/shared/middlewares/checkAuth.ts
 import status5 from "http-status";
-import { Role as Role3, UserStatus as UserStatus3 } from "@prisma/client";
+import { UserStatus as UserStatus3 } from "@prisma/client";
 var checkAuth = (...authRoles) => async (req, res, next) => {
   try {
     const sessionToken = cookieUtils.getCookie(req, "better-auth.session_token");
@@ -1301,6 +1320,9 @@ var checkAuth = (...authRoles) => async (req, res, next) => {
         if (user.isDeleted) {
           throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User is deleted.");
         }
+        if (user.deactivatedAt) {
+          throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! Account is deactivated. Log in again to reactivate it.");
+        }
         if (authRoles.length > 0 && !authRoles.includes(user.role)) {
           throw new AppError(status5.FORBIDDEN, "Forbidden access! You do not have permission to access this resource.");
         }
@@ -1326,17 +1348,47 @@ var checkAuth = (...authRoles) => async (req, res, next) => {
       const message = verifiedToken.code === "TOKEN_EXPIRED" ? "Unauthorized access! Access token has expired. Please refresh your token." : "Unauthorized access! Invalid access token.";
       throw new AppError(status5.UNAUTHORIZED, message);
     }
-    if (authRoles.length > 0 && !authRoles.includes(verifiedToken.data.role)) {
-      throw new AppError(status5.FORBIDDEN, "Forbidden access! You do not have permission to access this resource.");
-    }
     if (!req.user) {
       const tokenData = verifiedToken.data;
+      const userId = String(tokenData.userId || tokenData.id || "");
+      if (!userId) {
+        throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User information is missing in the token.");
+      }
+      const dbUser = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          image: true,
+          status: true,
+          isDeleted: true,
+          deactivatedAt: true,
+          tokenVersion: true
+        }
+      });
+      if (!dbUser || dbUser.isDeleted || dbUser.status === UserStatus3.DELETED) {
+        throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User is deleted.");
+      }
+      if (dbUser.status === UserStatus3.BLOCKED) {
+        throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User is not active.");
+      }
+      if (dbUser.deactivatedAt) {
+        throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! Account is deactivated. Log in again to reactivate it.");
+      }
+      if ((tokenData.tokenVersion ?? 0) !== dbUser.tokenVersion) {
+        throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! Session has been revoked. Please log in again.");
+      }
+      if (authRoles.length > 0 && !authRoles.includes(dbUser.role)) {
+        throw new AppError(status5.FORBIDDEN, "Forbidden access! You do not have permission to access this resource.");
+      }
       req.user = {
-        id: String(tokenData.userId || tokenData.id || ""),
-        name: String(tokenData.name || ""),
-        email: String(tokenData.email || ""),
-        role: tokenData.role || Role3.CUSTOMER,
-        image: String(tokenData.image || "")
+        id: dbUser.id,
+        name: dbUser.name,
+        email: dbUser.email,
+        role: dbUser.role,
+        image: dbUser.image ?? ""
       };
     }
     if (!req.user?.id) {
@@ -2156,7 +2208,7 @@ import {
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
-  Prisma as Prisma3,
+  Prisma as Prisma4,
   ProductStatus as ProductStatus3,
   Role as Role8,
   SellerEarningStatus
@@ -2272,6 +2324,126 @@ var couponService = {
   applyCouponInTransaction
 };
 
+// src/modules/site-setting/site-setting.service.ts
+import { FestivalTheme, Prisma as Prisma3 } from "@prisma/client";
+var getTheme = async () => {
+  const setting = await prisma.siteSetting.findUnique({
+    where: { id: "site" }
+  });
+  return {
+    festivalTheme: setting?.festivalTheme ?? FestivalTheme.NORMAL,
+    bannerText: setting?.bannerText ?? null
+  };
+};
+var updateTheme = async (payload) => {
+  const setting = await prisma.siteSetting.upsert({
+    where: { id: "site" },
+    create: {
+      id: "site",
+      festivalTheme: payload.festivalTheme,
+      bannerText: payload.bannerText ?? null
+    },
+    update: {
+      festivalTheme: payload.festivalTheme,
+      ...payload.bannerText !== undefined ? { bannerText: payload.bannerText } : {}
+    }
+  });
+  return {
+    festivalTheme: setting.festivalTheme,
+    bannerText: setting.bannerText
+  };
+};
+var defaultSiteSettings = () => ({
+  siteName: "Opperd",
+  contactEmail: null,
+  contactPhone: null,
+  commissionPercent: envVars.PLATFORM_COMMISSION_PERCENT,
+  deliveryCharge: 0,
+  festivalTheme: FestivalTheme.NORMAL,
+  bannerText: null
+});
+var serializeSiteSettings = (setting) => {
+  if (!setting)
+    return defaultSiteSettings();
+  return {
+    siteName: setting.siteName || "Opperd",
+    contactEmail: setting.contactEmail,
+    contactPhone: setting.contactPhone,
+    commissionPercent: setting.commissionPercent !== null ? Number(setting.commissionPercent) : envVars.PLATFORM_COMMISSION_PERCENT,
+    deliveryCharge: Number(setting.deliveryCharge),
+    festivalTheme: setting.festivalTheme,
+    bannerText: setting.bannerText
+  };
+};
+var getSiteSettings = async () => {
+  try {
+    const setting = await prisma.siteSetting.findUnique({
+      where: { id: "site" }
+    });
+    return serializeSiteSettings(setting);
+  } catch (error) {
+    console.warn("[site-settings] Falling back to defaults:", error);
+    return defaultSiteSettings();
+  }
+};
+var updateSiteSettings = async (payload) => {
+  const data = {};
+  if (payload.siteName !== undefined)
+    data.siteName = payload.siteName.trim();
+  if (payload.contactEmail !== undefined)
+    data.contactEmail = payload.contactEmail?.trim() || null;
+  if (payload.contactPhone !== undefined)
+    data.contactPhone = payload.contactPhone?.trim() || null;
+  if (payload.commissionPercent !== undefined)
+    data.commissionPercent = payload.commissionPercent;
+  if (payload.deliveryCharge !== undefined)
+    data.deliveryCharge = payload.deliveryCharge;
+  if (payload.festivalTheme !== undefined)
+    data.festivalTheme = payload.festivalTheme;
+  if (payload.bannerText !== undefined)
+    data.bannerText = payload.bannerText?.trim() || null;
+  const setting = await prisma.siteSetting.upsert({
+    where: { id: "site" },
+    create: {
+      id: "site",
+      siteName: payload.siteName?.trim() || "Opperd",
+      contactEmail: payload.contactEmail?.trim() || null,
+      contactPhone: payload.contactPhone?.trim() || null,
+      commissionPercent: payload.commissionPercent ?? null,
+      deliveryCharge: payload.deliveryCharge ?? 0,
+      festivalTheme: payload.festivalTheme ?? FestivalTheme.NORMAL,
+      bannerText: payload.bannerText?.trim() || null
+    },
+    update: data
+  });
+  return serializeSiteSettings(setting);
+};
+var getOrderPricing = async (client = prisma) => {
+  try {
+    const setting = await client.siteSetting.findUnique({
+      where: { id: "site" },
+      select: { commissionPercent: true, deliveryCharge: true }
+    });
+    return {
+      commissionPercent: setting?.commissionPercent !== null && setting?.commissionPercent !== undefined ? Number(setting.commissionPercent) : envVars.PLATFORM_COMMISSION_PERCENT,
+      deliveryCharge: new Prisma3.Decimal(setting?.deliveryCharge ?? 0).toDecimalPlaces(2)
+    };
+  } catch (error) {
+    console.warn("[site-settings] Order pricing fallback to env:", error);
+    return {
+      commissionPercent: envVars.PLATFORM_COMMISSION_PERCENT,
+      deliveryCharge: new Prisma3.Decimal(0)
+    };
+  }
+};
+var siteSettingService = {
+  getTheme,
+  updateTheme,
+  getSiteSettings,
+  updateSiteSettings,
+  getOrderPricing
+};
+
 // src/modules/order/order.service.ts
 var isAdmin2 = (role) => role === Role8.SUPER_ADMIN || role === Role8.CX_ADMIN;
 var orderInclude = {
@@ -2302,18 +2474,19 @@ var serializeOrder = (order) => ({
   paymentStatus: order.status === OrderStatus.CANCELLED ? "CANCELLED" : order.paidAt || order.payments.some((p) => p.status === PaymentStatus.COMPLETED) ? "PAID" : "PENDING"
 });
 var calculateCommission = (grossAmount, commissionPercent = envVars.PLATFORM_COMMISSION_PERCENT) => {
-  const gross = new Prisma3.Decimal(grossAmount);
-  const commissionAmount = gross.mul(commissionPercent).div(100).toDecimalPlaces(2, Prisma3.Decimal.ROUND_HALF_UP);
+  const gross = new Prisma4.Decimal(grossAmount);
+  const commissionAmount = gross.mul(commissionPercent).div(100).toDecimalPlaces(2, Prisma4.Decimal.ROUND_HALF_UP);
   const sellerAmount = gross.minus(commissionAmount).toDecimalPlaces(2);
   return {
     grossAmount: gross.toDecimalPlaces(2),
-    commissionPercent: new Prisma3.Decimal(commissionPercent),
+    commissionPercent: new Prisma4.Decimal(commissionPercent),
     commissionAmount,
     sellerAmount
   };
 };
 var createOrder = async (buyerId, payload) => {
   const productIds = payload.items.map((item) => item.productId);
+  const pricing = await getOrderPricing();
   const order = await prisma.$transaction(async (tx) => {
     const products = await tx.product.findMany({
       where: { id: { in: productIds }, isDeleted: false }
@@ -2336,7 +2509,7 @@ var createOrder = async (buyerId, payload) => {
     const currency = products[0].currency;
     const items = payload.items.map((item) => {
       const product = products.find((p) => p.id === item.productId);
-      const unitPrice = new Prisma3.Decimal(product.price);
+      const unitPrice = new Prisma4.Decimal(product.price);
       return {
         productId: product.id,
         sellerId: product.sellerId,
@@ -2346,10 +2519,10 @@ var createOrder = async (buyerId, payload) => {
         totalPrice: unitPrice.mul(item.quantity).toDecimalPlaces(2)
       };
     });
-    const subtotal = items.reduce((sum, item) => sum.plus(item.totalPrice), new Prisma3.Decimal(0)).toDecimalPlaces(2);
-    const shippingFee = new Prisma3.Decimal(0);
+    const subtotal = items.reduce((sum, item) => sum.plus(item.totalPrice), new Prisma4.Decimal(0)).toDecimalPlaces(2);
+    const shippingFee = pricing.deliveryCharge;
     let couponCode = null;
-    let discountAmount = new Prisma3.Decimal(0);
+    let discountAmount = new Prisma4.Decimal(0);
     if (payload.couponCode) {
       const applied = await applyCouponInTransaction(tx, payload.couponCode, subtotal);
       couponCode = applied.code;
@@ -2447,6 +2620,7 @@ var getOrderById = async (id, user) => {
   return serializeOrder(order);
 };
 var markOrderPaid = async (orderId, paymentInfo = {}) => {
+  const pricing = await getOrderPricing();
   const result = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({
       where: { id: orderId },
@@ -2518,7 +2692,7 @@ var markOrderPaid = async (orderId, paymentInfo = {}) => {
       });
       if (existing)
         continue;
-      const commission = calculateCommission(item.totalPrice);
+      const commission = calculateCommission(item.totalPrice, pricing.commissionPercent);
       await tx.sellerEarning.create({
         data: {
           sellerId: item.sellerId,
@@ -4028,7 +4202,7 @@ import { Role as Role13 } from "@prisma/client";
 
 // src/zod/coupon.validation.ts
 import { z as z6 } from "zod";
-import { CouponType as CouponType2, FestivalTheme } from "@prisma/client";
+import { CouponType as CouponType2, FestivalTheme as FestivalTheme2 } from "@prisma/client";
 var couponFields = {
   code: z6.string().trim().min(3, "Coupon code must be at least 3 characters").max(40).regex(/^[A-Za-z0-9_-]+$/, "Code can only contain letters, numbers, - and _"),
   type: z6.nativeEnum(CouponType2),
@@ -4064,7 +4238,7 @@ var validateCouponSchema = z6.object({
 });
 var updateThemeSchema = z6.object({
   body: z6.object({
-    festivalTheme: z6.nativeEnum(FestivalTheme),
+    festivalTheme: z6.nativeEnum(FestivalTheme2),
     bannerText: z6.string().trim().max(200).nullable().optional()
   })
 });
@@ -4145,41 +4319,26 @@ var couponRoutes = router8;
 import { Router as Router9 } from "express";
 import { Role as Role14 } from "@prisma/client";
 
+// src/zod/site-setting.validation.ts
+import { z as z7 } from "zod";
+import { FestivalTheme as FestivalTheme3 } from "@prisma/client";
+var updateSiteSettingsSchema = z7.object({
+  body: z7.object({
+    siteName: z7.string().trim().min(1, "Site name cannot be empty").max(100, "Site name must be at most 100 characters").optional(),
+    contactEmail: z7.string().trim().email("Enter a valid contact email").max(254).nullable().optional(),
+    contactPhone: z7.string().trim().regex(/^[+()\-.\s\d]{6,20}$/, "Enter a valid contact phone number").nullable().optional(),
+    commissionPercent: z7.number().min(0, "Commission percent cannot be negative").max(100, "Commission percent cannot exceed 100").nullable().optional(),
+    deliveryCharge: z7.number().min(0, "Delivery charge cannot be negative").max(1e6, "Delivery charge is too large").optional(),
+    festivalTheme: z7.nativeEnum(FestivalTheme3).optional(),
+    bannerText: z7.string().trim().max(200).nullable().optional()
+  })
+});
+var siteSettingValidation = {
+  updateSiteSettingsSchema
+};
+
 // src/modules/site-setting/site-setting.controller.ts
 import status21 from "http-status";
-
-// src/modules/site-setting/site-setting.service.ts
-import { FestivalTheme as FestivalTheme2 } from "@prisma/client";
-var getTheme = async () => {
-  const setting = await prisma.siteSetting.findUnique({
-    where: { id: "site" }
-  });
-  return {
-    festivalTheme: setting?.festivalTheme ?? FestivalTheme2.NORMAL,
-    bannerText: setting?.bannerText ?? null
-  };
-};
-var updateTheme = async (payload) => {
-  const setting = await prisma.siteSetting.upsert({
-    where: { id: "site" },
-    create: {
-      id: "site",
-      festivalTheme: payload.festivalTheme,
-      bannerText: payload.bannerText ?? null
-    },
-    update: {
-      festivalTheme: payload.festivalTheme,
-      ...payload.bannerText !== undefined ? { bannerText: payload.bannerText } : {}
-    }
-  });
-  return {
-    festivalTheme: setting.festivalTheme,
-    bannerText: setting.bannerText
-  };
-};
-var siteSettingService = { getTheme, updateTheme };
-
-// src/modules/site-setting/site-setting.controller.ts
 var getTheme2 = catchAsync(async (_req, res) => {
   const data = await siteSettingService.getTheme();
   sendResponse(res, {
@@ -4198,35 +4357,527 @@ var updateTheme2 = catchAsync(async (req, res) => {
     data
   });
 });
-var siteSettingController = { getTheme: getTheme2, updateTheme: updateTheme2 };
+var getSiteSettings2 = catchAsync(async (_req, res) => {
+  const data = await siteSettingService.getSiteSettings();
+  sendResponse(res, {
+    status: status21.OK,
+    success: true,
+    message: "Site settings fetched successfully",
+    data
+  });
+});
+var updateSiteSettings2 = catchAsync(async (req, res) => {
+  const data = await siteSettingService.updateSiteSettings(req.body);
+  sendResponse(res, {
+    status: status21.OK,
+    success: true,
+    message: "Site settings updated successfully",
+    data
+  });
+});
+var siteSettingController = {
+  getTheme: getTheme2,
+  updateTheme: updateTheme2,
+  getSiteSettings: getSiteSettings2,
+  updateSiteSettings: updateSiteSettings2
+};
 
 // src/modules/site-setting/site-setting.route.ts
 var router9 = Router9();
 var adminRoles5 = [Role14.SUPER_ADMIN, Role14.CX_ADMIN];
+router9.get("/", siteSettingController.getSiteSettings);
+router9.put("/", checkAuth(...adminRoles5), validateRequest(siteSettingValidation.updateSiteSettingsSchema), siteSettingController.updateSiteSettings);
 router9.get("/theme", siteSettingController.getTheme);
 router9.put("/theme", checkAuth(...adminRoles5), validateRequest(couponValidation.updateThemeSchema), siteSettingController.updateTheme);
 var siteSettingRoutes = router9;
 
-// src/routes/index.ts
+// src/modules/account/account.route.ts
+import { Router as Router10 } from "express";
+import { Role as Role16 } from "@prisma/client";
+
+// src/zod/account.validation.ts
+import { z as z8 } from "zod";
+import { Appearance, ProfileVisibility } from "@prisma/client";
+var usernameField = z8.string().trim().min(3, "Username must be at least 3 characters").max(30, "Username must be at most 30 characters").regex(/^[A-Za-z0-9._]+$/, "Username can only contain letters, numbers, dots and underscores");
+var phoneField = z8.string().trim().regex(/^[+()\-.\s\d]{6,20}$/, "Enter a valid phone number");
+var clearableText = (max) => z8.string().trim().max(max).nullable().optional();
+var updateProfileSchema = z8.object({
+  body: z8.object({
+    name: z8.string().trim().min(1, "Name cannot be empty").max(100, "Name must be at most 100 characters").optional(),
+    username: usernameField.nullable().optional(),
+    bio: z8.string().trim().max(160, "Bio must be at most 160 characters").nullable().optional(),
+    image: clearableText(2048),
+    phone: phoneField.nullable().optional(),
+    countryName: clearableText(100),
+    state: clearableText(100),
+    city: clearableText(100),
+    address: clearableText(300),
+    postalCode: clearableText(20)
+  })
+});
+var updatePreferencesSchema = z8.object({
+  body: z8.object({
+    notifyEmail: z8.boolean().optional(),
+    notifyOrderUpdates: z8.boolean().optional(),
+    notifyPromotions: z8.boolean().optional(),
+    notifyMessages: z8.boolean().optional(),
+    profileVisibility: z8.nativeEnum(ProfileVisibility).optional(),
+    showEmail: z8.boolean().optional(),
+    showPhone: z8.boolean().optional(),
+    appearance: z8.nativeEnum(Appearance).optional(),
+    language: z8.string().trim().min(2, "Language code is too short").max(10, "Language code is too long").regex(/^[A-Za-z-]+$/, "Enter a valid language code").optional()
+  })
+});
+var changePasswordSchema = z8.object({
+  body: z8.object({
+    currentPassword: z8.string().min(1, "Current password is required"),
+    newPassword: z8.string().min(8, "New password must be at least 8 characters").max(128, "New password must be at most 128 characters")
+  })
+});
+var deactivateSchema = z8.object({
+  body: z8.object({
+    password: z8.string().min(1).optional()
+  }).optional().default({})
+});
+var deleteAccountSchema = z8.object({
+  body: z8.object({
+    password: z8.string().min(1).optional(),
+    confirm: z8.literal("DELETE", {
+      message: "Type DELETE to confirm account deletion"
+    })
+  })
+});
+var publicProfileSchema = z8.object({
+  params: z8.object({
+    username: usernameField
+  })
+});
+var accountValidation = {
+  updateProfileSchema,
+  updatePreferencesSchema,
+  changePasswordSchema,
+  deactivateSchema,
+  deleteAccountSchema,
+  publicProfileSchema
+};
+
+// src/modules/account/account.controller.ts
+import status23 from "http-status";
+
+// src/modules/account/account.service.ts
+import status22 from "http-status";
+import {
+  Prisma as Prisma6,
+  ProductStatus as ProductStatus6,
+  ProfileVisibility as ProfileVisibility2,
+  Role as Role15,
+  UserStatus as UserStatus4
+} from "@prisma/client";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
+var serializeSettings = (user) => ({
+  id: user.id,
+  name: user.name,
+  username: user.username,
+  bio: user.bio,
+  image: user.image,
+  email: user.email,
+  emailVerified: user.emailVerified,
+  phone: user.phone,
+  countryName: user.countryName,
+  state: user.state,
+  city: user.city,
+  address: user.address,
+  postalCode: user.postalCode,
+  role: user.role,
+  authProvider: user.authProvider,
+  createdAt: user.createdAt,
+  notifyEmail: user.notifyEmail,
+  notifyOrderUpdates: user.notifyOrderUpdates,
+  notifyPromotions: user.notifyPromotions,
+  notifyMessages: user.notifyMessages,
+  profileVisibility: user.profileVisibility,
+  showEmail: user.showEmail,
+  showPhone: user.showPhone,
+  appearance: user.appearance,
+  language: user.language,
+  deactivatedAt: user.deactivatedAt
+});
+var getActiveUser = async (userId) => {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || user.isDeleted || user.status === UserStatus4.DELETED) {
+    throw new AppError(status22.NOT_FOUND, "User not found");
+  }
+  if (user.status === UserStatus4.BLOCKED) {
+    throw new AppError(status22.FORBIDDEN, "User is blocked");
+  }
+  if (user.deactivatedAt) {
+    throw new AppError(status22.FORBIDDEN, "Account is deactivated. Log in again to reactivate it.");
+  }
+  return user;
+};
+var getSettings = async (userId) => serializeSettings(await getActiveUser(userId));
+var clearable = (value) => value === undefined ? undefined : value?.trim() ? value.trim() : null;
+var updateProfile3 = async (userId, payload) => {
+  const user = await getActiveUser(userId);
+  const data = {};
+  if (payload.name !== undefined)
+    data.name = payload.name.trim();
+  if (payload.bio !== undefined)
+    data.bio = clearable(payload.bio);
+  if (payload.image !== undefined)
+    data.image = clearable(payload.image);
+  if (payload.phone !== undefined)
+    data.phone = clearable(payload.phone);
+  if (payload.countryName !== undefined)
+    data.countryName = clearable(payload.countryName);
+  if (payload.state !== undefined)
+    data.state = clearable(payload.state);
+  if (payload.city !== undefined)
+    data.city = clearable(payload.city);
+  if (payload.address !== undefined)
+    data.address = clearable(payload.address);
+  if (payload.postalCode !== undefined)
+    data.postalCode = clearable(payload.postalCode);
+  if (payload.username !== undefined) {
+    if (payload.username === null || !payload.username.trim()) {
+      data.username = null;
+    } else {
+      const username = payload.username.trim().toLowerCase();
+      if (username !== user.username) {
+        const taken = await prisma.user.findUnique({
+          where: { username },
+          select: { id: true }
+        });
+        if (taken && taken.id !== userId) {
+          throw new AppError(status22.CONFLICT, "This username is already taken. Please choose another one.");
+        }
+      }
+      data.username = username;
+    }
+  }
+  try {
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data
+    });
+    return serializeSettings(updated);
+  } catch (error) {
+    if (error instanceof Prisma6.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new AppError(status22.CONFLICT, "This username is already taken. Please choose another one.");
+    }
+    throw error;
+  }
+};
+var updatePreferences = async (userId, payload) => {
+  await getActiveUser(userId);
+  const data = {};
+  if (payload.notifyEmail !== undefined)
+    data.notifyEmail = payload.notifyEmail;
+  if (payload.notifyOrderUpdates !== undefined)
+    data.notifyOrderUpdates = payload.notifyOrderUpdates;
+  if (payload.notifyPromotions !== undefined)
+    data.notifyPromotions = payload.notifyPromotions;
+  if (payload.notifyMessages !== undefined)
+    data.notifyMessages = payload.notifyMessages;
+  if (payload.profileVisibility !== undefined)
+    data.profileVisibility = payload.profileVisibility;
+  if (payload.showEmail !== undefined)
+    data.showEmail = payload.showEmail;
+  if (payload.showPhone !== undefined)
+    data.showPhone = payload.showPhone;
+  if (payload.appearance !== undefined)
+    data.appearance = payload.appearance;
+  if (payload.language !== undefined)
+    data.language = payload.language.trim().toLowerCase();
+  const updated = await prisma.user.update({ where: { id: userId }, data });
+  return serializeSettings(updated);
+};
+var getCredentialAccount = (userId) => prisma.account.findFirst({
+  where: { userId, providerId: "credential", password: { not: null } }
+});
+var verifyCurrentPassword = async (userId, password, action) => {
+  const account = await getCredentialAccount(userId);
+  if (!account?.password)
+    return null;
+  if (!password) {
+    throw new AppError(status22.BAD_REQUEST, `Password is required to ${action}`);
+  }
+  let matches = false;
+  try {
+    matches = await verifyPassword({ hash: account.password, password });
+  } catch {
+    matches = false;
+  }
+  if (!matches) {
+    throw new AppError(status22.UNAUTHORIZED, "Current password is incorrect");
+  }
+  return account;
+};
+var changePassword3 = async (userId, payload, currentSessionToken) => {
+  await getActiveUser(userId);
+  const account = await getCredentialAccount(userId);
+  if (!account?.password) {
+    throw new AppError(status22.BAD_REQUEST, "This account uses Google sign-in and has no password to change.");
+  }
+  if (payload.newPassword === payload.currentPassword) {
+    throw new AppError(status22.BAD_REQUEST, "New password must be different from the current password");
+  }
+  await verifyCurrentPassword(userId, payload.currentPassword, "change your password");
+  const hashed = await hashPassword(payload.newPassword);
+  const [, updatedUser] = await prisma.$transaction([
+    prisma.account.update({
+      where: { id: account.id },
+      data: { password: hashed }
+    }),
+    prisma.user.update({
+      where: { id: userId },
+      data: {
+        needPasswordChange: false,
+        tokenVersion: { increment: 1 }
+      }
+    }),
+    prisma.session.deleteMany({
+      where: {
+        userId,
+        ...currentSessionToken ? { token: { not: currentSessionToken } } : {}
+      }
+    })
+  ]);
+  return { user: updatedUser };
+};
+var logoutAll = async (userId) => {
+  await getActiveUser(userId);
+  await prisma.$transaction([
+    prisma.session.deleteMany({ where: { userId } }),
+    prisma.user.update({
+      where: { id: userId },
+      data: { tokenVersion: { increment: 1 } }
+    })
+  ]);
+  return { loggedOutAll: true };
+};
+var deactivateAccount = async (userId, payload) => {
+  const user = await getActiveUser(userId);
+  if (user.role === Role15.SUPER_ADMIN) {
+    throw new AppError(status22.BAD_REQUEST, "Super admin account cannot be deactivated");
+  }
+  await verifyCurrentPassword(userId, payload.password, "deactivate your account");
+  const deactivatedAt = new Date;
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { deactivatedAt, tokenVersion: { increment: 1 } }
+    }),
+    prisma.session.deleteMany({ where: { userId } })
+  ]);
+  return { deactivated: true, deactivatedAt };
+};
+var deleteAccount = async (userId, payload) => {
+  const user = await getActiveUser(userId);
+  if (user.role === Role15.SUPER_ADMIN) {
+    throw new AppError(status22.BAD_REQUEST, "Super admin account cannot be deleted");
+  }
+  await verifyCurrentPassword(userId, payload.password, "delete your account");
+  const deletedAt = new Date;
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: {
+        isDeleted: true,
+        status: UserStatus4.DELETED,
+        deletedAt,
+        tokenVersion: { increment: 1 }
+      }
+    }),
+    prisma.product.updateMany({
+      where: { sellerId: userId, status: ProductStatus6.ACTIVE },
+      data: { status: ProductStatus6.DRAFT }
+    }),
+    prisma.session.deleteMany({ where: { userId } })
+  ]);
+  return { deleted: true, deletedAt };
+};
+var getPublicProfile = async (rawUsername) => {
+  const username = rawUsername.trim().toLowerCase();
+  const user = await prisma.user.findUnique({ where: { username } });
+  if (!user || user.isDeleted || user.status === UserStatus4.DELETED || user.deactivatedAt) {
+    throw new AppError(status22.NOT_FOUND, "Profile not found");
+  }
+  if (user.profileVisibility === ProfileVisibility2.PRIVATE) {
+    return {
+      username: user.username,
+      name: user.name,
+      image: user.image,
+      isPrivate: true
+    };
+  }
+  const activeProductCount = await prisma.product.count({
+    where: {
+      sellerId: user.id,
+      status: ProductStatus6.ACTIVE,
+      isDeleted: false
+    }
+  });
+  return {
+    username: user.username,
+    name: user.name,
+    image: user.image,
+    bio: user.bio,
+    isPrivate: false,
+    memberSince: user.createdAt,
+    createdAt: user.createdAt,
+    activeProductCount,
+    ...user.showEmail ? { email: user.email } : {},
+    ...user.showPhone && user.phone ? { phone: user.phone } : {}
+  };
+};
+var accountService = {
+  getSettings,
+  updateProfile: updateProfile3,
+  updatePreferences,
+  changePassword: changePassword3,
+  logoutAll,
+  deactivateAccount,
+  deleteAccount,
+  getPublicProfile
+};
+
+// src/modules/account/account.controller.ts
+var clearAuthCookies = (res) => {
+  const options = {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    path: "/"
+  };
+  cookieUtils.clearCookie(res, "accessToken", options);
+  cookieUtils.clearCookie(res, "refreshToken", options);
+  cookieUtils.clearCookie(res, "better-auth.session_token", options);
+};
+var getSettings2 = catchAsync(async (req, res) => {
+  const data = await accountService.getSettings(req.user.id);
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Account settings fetched successfully",
+    data
+  });
+});
+var updateProfile4 = catchAsync(async (req, res) => {
+  const data = await accountService.updateProfile(req.user.id, req.body);
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Profile updated successfully",
+    data
+  });
+});
+var updatePreferences2 = catchAsync(async (req, res) => {
+  const data = await accountService.updatePreferences(req.user.id, req.body);
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Preferences updated successfully",
+    data
+  });
+});
+var changePassword4 = catchAsync(async (req, res) => {
+  const currentSessionToken = req.cookies?.["better-auth.session_token"];
+  const { user } = await accountService.changePassword(req.user.id, req.body, currentSessionToken);
+  const payload = buildTokenPayload(user);
+  tokenUtils.setAccessTokenCookie(res, tokenUtils.getAccessToken(payload));
+  tokenUtils.setRefreshTokenCookie(res, tokenUtils.getRefreshToken(payload));
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Password changed successfully. Other sessions have been logged out.",
+    data: { passwordChanged: true }
+  });
+});
+var logoutAll2 = catchAsync(async (req, res) => {
+  const data = await accountService.logoutAll(req.user.id);
+  clearAuthCookies(res);
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Logged out from all devices successfully",
+    data
+  });
+});
+var deactivateAccount2 = catchAsync(async (req, res) => {
+  const data = await accountService.deactivateAccount(req.user.id, req.body ?? {});
+  clearAuthCookies(res);
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Account deactivated successfully. Log in again to reactivate it.",
+    data
+  });
+});
+var deleteAccount2 = catchAsync(async (req, res) => {
+  const data = await accountService.deleteAccount(req.user.id, req.body);
+  clearAuthCookies(res);
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Account deleted successfully",
+    data
+  });
+});
+var getPublicProfile2 = catchAsync(async (req, res) => {
+  const data = await accountService.getPublicProfile(String(req.params.username));
+  sendResponse(res, {
+    status: status23.OK,
+    success: true,
+    message: "Profile fetched successfully",
+    data
+  });
+});
+var accountController = {
+  getSettings: getSettings2,
+  updateProfile: updateProfile4,
+  updatePreferences: updatePreferences2,
+  changePassword: changePassword4,
+  logoutAll: logoutAll2,
+  deactivateAccount: deactivateAccount2,
+  deleteAccount: deleteAccount2,
+  getPublicProfile: getPublicProfile2
+};
+
+// src/modules/account/account.route.ts
 var router10 = Router10();
-router10.use("/auth", authRoutes);
-router10.use("/products", productRoutes);
-router10.use("/categories", categoryRoutes);
-router10.use("/payments", paymentRoutes);
-router10.use("/media", mediaRoutes);
-router10.use("/orders", orderRoutes);
-router10.use("/dashboard", dashboardRoutes);
-router10.use("/coupons", couponRoutes);
-router10.use("/site-settings", siteSettingRoutes);
-var apiRoutes = router10;
+var allRoles5 = [Role16.SUPER_ADMIN, Role16.CX_ADMIN, Role16.CUSTOMER];
+router10.get("/public/:username", validateRequest(accountValidation.publicProfileSchema), accountController.getPublicProfile);
+router10.get("/settings", checkAuth(...allRoles5), accountController.getSettings);
+router10.patch("/profile", checkAuth(...allRoles5), validateRequest(accountValidation.updateProfileSchema), accountController.updateProfile);
+router10.patch("/preferences", checkAuth(...allRoles5), validateRequest(accountValidation.updatePreferencesSchema), accountController.updatePreferences);
+router10.post("/change-password", authLimiter, checkAuth(...allRoles5), validateRequest(accountValidation.changePasswordSchema), accountController.changePassword);
+router10.post("/logout-all", authLimiter, checkAuth(...allRoles5), accountController.logoutAll);
+router10.post("/deactivate", authLimiter, checkAuth(...allRoles5), validateRequest(accountValidation.deactivateSchema), accountController.deactivateAccount);
+router10.delete("/", authLimiter, checkAuth(...allRoles5), validateRequest(accountValidation.deleteAccountSchema), accountController.deleteAccount);
+var accountRoutes = router10;
+
+// src/routes/index.ts
+var router11 = Router11();
+router11.use("/auth", authRoutes);
+router11.use("/products", productRoutes);
+router11.use("/categories", categoryRoutes);
+router11.use("/payments", paymentRoutes);
+router11.use("/media", mediaRoutes);
+router11.use("/orders", orderRoutes);
+router11.use("/dashboard", dashboardRoutes);
+router11.use("/coupons", couponRoutes);
+router11.use("/site-settings", siteSettingRoutes);
+router11.use("/account", accountRoutes);
+var apiRoutes = router11;
 
 // src/app.ts
 import path4 from "path";
 
 // src/shared/middlewares/notFound.ts
-import status22 from "http-status";
+import status24 from "http-status";
 function notFound(req, res) {
-  res.status(status22.NOT_FOUND).json({
+  res.status(status24.NOT_FOUND).json({
     message: `Can't find ${req.originalUrl} on this server!`,
     path: req.originalUrl,
     date: Date()
@@ -4234,12 +4885,12 @@ function notFound(req, res) {
 }
 
 // src/shared/middlewares/errorHandler.ts
-import status23 from "http-status";
-import { Prisma as Prisma5 } from "@prisma/client";
+import status25 from "http-status";
+import { Prisma as Prisma7 } from "@prisma/client";
 import { ZodError } from "zod";
 var errorHandler = (err, req, res, _next) => {
   const isDevelopment = envVars.NODE_ENV === "development";
-  let statusCode = status23.INTERNAL_SERVER_ERROR;
+  let statusCode = status25.INTERNAL_SERVER_ERROR;
   let message = "Internal Server Error";
   let errors;
   let stack;
@@ -4248,33 +4899,33 @@ var errorHandler = (err, req, res, _next) => {
     message = err.message;
     stack = err.stack;
   } else if (err instanceof ZodError) {
-    statusCode = status23.BAD_REQUEST;
+    statusCode = status25.BAD_REQUEST;
     message = "Validation failed";
     errors = err.issues.map((issue) => ({
       path: issue.path.join("."),
       message: issue.message
     }));
     stack = err.stack;
-  } else if (err instanceof Prisma5.PrismaClientKnownRequestError) {
+  } else if (err instanceof Prisma7.PrismaClientKnownRequestError) {
     stack = err.stack;
     if (err.code === "P2025") {
-      statusCode = status23.NOT_FOUND;
+      statusCode = status25.NOT_FOUND;
       message = "Record not found";
     } else if (err.code === "P2002") {
-      statusCode = status23.CONFLICT;
+      statusCode = status25.CONFLICT;
       message = "Duplicate value: a record with this value already exists";
     } else if (err.code === "P2003") {
-      statusCode = status23.BAD_REQUEST;
+      statusCode = status25.BAD_REQUEST;
       message = "Related record not found";
     } else {
       message = isDevelopment ? err.message : "Database error";
     }
   } else if (err instanceof Error && err.name === "MulterError") {
-    statusCode = status23.BAD_REQUEST;
+    statusCode = status25.BAD_REQUEST;
     message = err.code === "LIMIT_FILE_SIZE" ? `File too large. Max ${envVars.MEDIA_MAX_FILE_SIZE_MB}MB per image.` : `Upload failed: ${err.message}`;
     stack = err.stack;
   } else if (err instanceof SyntaxError && "body" in err) {
-    statusCode = status23.BAD_REQUEST;
+    statusCode = status25.BAD_REQUEST;
     message = "Invalid JSON in request body";
     stack = err.stack;
   } else if (err instanceof Error) {

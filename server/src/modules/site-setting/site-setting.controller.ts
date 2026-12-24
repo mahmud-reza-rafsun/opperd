@@ -24,4 +24,29 @@ const updateTheme = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
-export const siteSettingController = { getTheme, updateTheme };
+const getSiteSettings = catchAsync(async (_req: Request, res: Response) => {
+  const data = await siteSettingService.getSiteSettings();
+  sendResponse(res, {
+    status: status.OK,
+    success: true,
+    message: "Site settings fetched successfully",
+    data,
+  });
+});
+
+const updateSiteSettings = catchAsync(async (req: Request, res: Response) => {
+  const data = await siteSettingService.updateSiteSettings(req.body);
+  sendResponse(res, {
+    status: status.OK,
+    success: true,
+    message: "Site settings updated successfully",
+    data,
+  });
+});
+
+export const siteSettingController = {
+  getTheme,
+  updateTheme,
+  getSiteSettings,
+  updateSiteSettings,
+};

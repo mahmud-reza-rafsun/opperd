@@ -60,6 +60,13 @@ export const checkAuth = (...authRoles: Role[]) =>
             );
           }
 
+          if (user.deactivatedAt) {
+            throw new AppError(
+              status.UNAUTHORIZED,
+              "Unauthorized access! Account is deactivated. Log in again to reactivate it.",
+            );
+          }
+
           if (authRoles.length > 0 && !authRoles.includes(user.role)) {
 
 
@@ -109,25 +116,76 @@ export const checkAuth = (...authRoles: Role[]) =>
         throw new AppError(status.UNAUTHORIZED, message);
       }
 
-      if (
-        authRoles.length > 0 &&
-        !authRoles.includes(verifiedToken.data!.role)
-      ) {
-        throw new AppError(
-          status.FORBIDDEN,
-          "Forbidden access! You do not have permission to access this resource.",
-        );
-      }
-
       if (!req.user) {
+        // Session cookie diye verified na hole JWT user-ke DB-te
+        // miliye dekha hoy: blocked/deleted/deactivated user ba
+        // logout-all/deactivate/delete/change-password-er porer
+        // purono token (tokenVersion mile na) cholbe na.
         const tokenData = verifiedToken.data!;
+        const userId = String(tokenData.userId || tokenData.id || "");
+        if (!userId) {
+          throw new AppError(
+            status.UNAUTHORIZED,
+            "Unauthorized access! User information is missing in the token.",
+          );
+        }
+
+        const dbUser = await prisma.user.findUnique({
+          where: { id: userId },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            image: true,
+            status: true,
+            isDeleted: true,
+            deactivatedAt: true,
+            tokenVersion: true,
+          },
+        });
+
+        if (
+          !dbUser ||
+          dbUser.isDeleted ||
+          dbUser.status === UserStatus.DELETED
+        ) {
+          throw new AppError(
+            status.UNAUTHORIZED,
+            "Unauthorized access! User is deleted.",
+          );
+        }
+        if (dbUser.status === UserStatus.BLOCKED) {
+          throw new AppError(
+            status.UNAUTHORIZED,
+            "Unauthorized access! User is not active.",
+          );
+        }
+        if (dbUser.deactivatedAt) {
+          throw new AppError(
+            status.UNAUTHORIZED,
+            "Unauthorized access! Account is deactivated. Log in again to reactivate it.",
+          );
+        }
+        if ((tokenData.tokenVersion ?? 0) !== dbUser.tokenVersion) {
+          throw new AppError(
+            status.UNAUTHORIZED,
+            "Unauthorized access! Session has been revoked. Please log in again.",
+          );
+        }
+        if (authRoles.length > 0 && !authRoles.includes(dbUser.role)) {
+          throw new AppError(
+            status.FORBIDDEN,
+            "Forbidden access! You do not have permission to access this resource.",
+          );
+        }
 
         req.user = {
-          id: String(tokenData.userId || tokenData.id || ""),
-          name: String(tokenData.name || ""),
-          email: String(tokenData.email || ""),
-          role: (tokenData.role as Role) || Role.CUSTOMER,
-          image: String(tokenData.image || "")
+          id: dbUser.id,
+          name: dbUser.name,
+          email: dbUser.email,
+          role: dbUser.role,
+          image: dbUser.image ?? "",
         };
       }
 

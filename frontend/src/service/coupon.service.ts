@@ -69,7 +69,29 @@ export const couponService = {
         apiFetch(`/coupons/${encodeURIComponent(id)}`, { method: "DELETE" }),
 };
 
+export interface SiteSettings {
+    siteName: string;
+    contactEmail: string | null;
+    contactPhone: string | null;
+    commissionPercent: string | number;
+    deliveryCharge: string | number;
+    festivalTheme: FestivalTheme;
+    bannerText: string | null;
+}
+
+export interface UpdateSiteSettingsPayload {
+    siteName?: string;
+    contactEmail?: string;
+    contactPhone?: string;
+    commissionPercent?: number;
+    deliveryCharge?: number;
+}
+
 export const siteSettingService = {
+    getSettings: () => apiFetch<SiteSettings>("/site-settings"),
+    // Admin
+    updateSettings: (payload: UpdateSiteSettingsPayload) =>
+        apiFetch<SiteSettings>("/site-settings", { method: "PUT", body: payload }),
     getTheme: () =>
         apiFetch<{ festivalTheme: FestivalTheme; bannerText: string | null }>(
             "/site-settings/theme",

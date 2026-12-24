@@ -18,6 +18,7 @@ import {
 import { bumpCacheVersion } from "../../config/cache";
 import { PRODUCT_CACHE_NAMESPACE } from "../product/product.service";
 import { applyCouponInTransaction } from "../coupon/coupon.service";
+import { getOrderPricing } from "../site-setting/site-setting.service";
 import {
   ICreateOrder,
   IOrderPaymentInfo,
@@ -67,6 +68,7 @@ const serializeOrder = (order: OrderWithRelations) => ({
 
 /**
  * Commission hishab: gross theke platform percent kata hoy.
+ * Percent SiteSetting theke ashe (admin set korle), na hole
  * PLATFORM_COMMISSION_PERCENT env, default 10.
  */
 export const calculateCommission = (
@@ -89,6 +91,10 @@ export const calculateCommission = (
 
 const createOrder = async (buyerId: string, payload: ICreateOrder) => {
   const productIds = payload.items.map((item) => item.productId);
+
+  // Pricing transaction-er baire pora hoy: vitore query fail korle
+  // puro transaction abort hoye jeto, fallback kaj korto na.
+  const pricing = await getOrderPricing();
 
   const order = await prisma.$transaction(async (tx) => {
     const products = await tx.product.findMany({
@@ -140,7 +146,9 @@ const createOrder = async (buyerId: string, payload: ICreateOrder) => {
     const subtotal = items
       .reduce((sum, item) => sum.plus(item.totalPrice), new Prisma.Decimal(0))
       .toDecimalPlaces(2);
-    const shippingFee = new Prisma.Decimal(0);
+    // Delivery charge admin site settings theke (default 0).
+    // Settings na thakle/fail korle ager motoi 0.
+    const shippingFee = pricing.deliveryCharge;
 
     // Coupon thakle server-side validate + discount, usedCount-o bare
     let couponCode: string | null = null;
@@ -154,6 +162,8 @@ const createOrder = async (buyerId: string, payload: ICreateOrder) => {
       couponCode = applied.code;
       discountAmount = applied.discountAmount;
     }
+    // Total = subtotal + delivery charge - coupon discount
+    // (discount subtotal-er beshi hoy na, tai total negative hobe na)
     const totalAmount = subtotal
       .plus(shippingFee)
       .minus(discountAmount)
@@ -287,6 +297,10 @@ export const markOrderPaid = async (
   orderId: string,
   paymentInfo: IOrderPaymentInfo = {},
 ) => {
+  // Commission percent site settings theke (na thakle env);
+  // transaction-er baire pora hoy jate fallback nirapod thake.
+  const pricing = await getOrderPricing();
+
   const result = await prisma.$transaction(async (tx) => {
     const order = await tx.order.findUnique({
       where: { id: orderId },
@@ -380,7 +394,10 @@ export const markOrderPaid = async (
       });
       if (existing) continue;
 
-      const commission = calculateCommission(item.totalPrice);
+      const commission = calculateCommission(
+        item.totalPrice,
+        pricing.commissionPercent,
+      );
       await tx.sellerEarning.create({
         data: {
           sellerId: item.sellerId,
