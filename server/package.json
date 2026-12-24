@@ -16,7 +16,8 @@
     "migrate": "prisma migrate dev",
     "studio": "prisma studio",
     "seed:category": "bun prisma/seeds/category.seed.ts",
-    "seed:products": "bun run prisma/seeds/products.seed.ts"
+    "seed:products": "bun run prisma/seeds/products.seed.ts",
+    "build:vercel": "bun build src/vercel.ts --target=node --format=esm --packages=external --outfile=api/index.js"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.8.0",

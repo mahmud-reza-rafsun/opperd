@@ -123,7 +123,13 @@ const loadEnvVars = (): EnvConfig => {
     DATABASE_URL: process.env.DATABASE_URL || "",
     FRONTEND_URL: frontendUrl,
     BETTER_AUTH_URL: process.env.BETTER_AUTH_URL || backendUrl,
-    BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET || "",
+    // Missing hole placeholder: better-auth production-e empty/default
+    // secret-e throw kore puro function crash kore. Asol secret na thakle
+    // app.ts /api/v1-te 503 diye block kore, tai placeholder kokhono
+    // real auth-e use hobe na.
+    BETTER_AUTH_SECRET: isPlaceholder(process.env.BETTER_AUTH_SECRET)
+      ? "opperd-missing-env-placeholder-secret-not-for-production"
+      : (process.env.BETTER_AUTH_SECRET as string),
     BETTER_AUTH_SESSION_TOKEN_EXPIRES_IN:
       process.env.BETTER_AUTH_SESSION_TOKEN_EXPIRES_IN || "1d",
     BETTER_AUTH_SESSION_TOKEN_UPDATE_AGE:
