@@ -38,11 +38,83 @@ function flag(countryCode: string) {
         .replace(/./g, (char) => String.fromCodePoint(127397 + char.charCodeAt(0)));
 }
 
+// Location list — mobile menu ar desktop location icon, duijayga thekei
+// eki list, eki select/save.
+function LocationList({ indent = true }: { indent?: boolean }) {
+    const { selected, setSelected } = useSelectedLocation();
+    const itemClass = indent ? "cursor-pointer pl-7" : "cursor-pointer";
+
+    return (
+        <div className="max-h-64 overflow-y-auto">
+            {LOCATIONS.map((loc) => {
+                const isCurrent =
+                    selected?.city === loc.city &&
+                    selected?.countryCode === loc.countryCode;
+                return (
+                    <DropdownMenuItem
+                        key={`${loc.countryCode}-${loc.city}`}
+                        className={itemClass}
+                        onSelect={() => setSelected(loc)}
+                    >
+                        <span className="text-base leading-none">{flag(loc.countryCode)}</span>
+                        <span className="flex-1 truncate">
+                            {loc.city}, {loc.country}
+                        </span>
+                        {isCurrent && <Check size={16} className="text-primary" />}
+                    </DropdownMenuItem>
+                );
+            })}
+            {selected && (
+                <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                        className={itemClass}
+                        onSelect={() => setSelected(null)}
+                    >
+                        Use detected location
+                    </DropdownMenuItem>
+                </>
+            )}
+        </div>
+    );
+}
+
+// Desktop location icon — click korle location list khule.
+// Desktop-e two-line menu nai, theme toggle alada icon-ei ache.
+export function DesktopLocationMenu() {
+    const { location: detected } = useLocation();
+    const { selected } = useSelectedLocation();
+
+    const currentCity = selected?.city ?? detected?.city;
+    const currentCountry = selected?.country ?? detected?.country;
+    const currentCode = selected?.countryCode ?? detected?.countryCode;
+
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger
+                aria-label="Select location"
+                title={currentCity ? `${currentCity}, ${currentCountry}` : "Select location"}
+                className="hidden h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 sm:flex dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+            >
+                {currentCode ? (
+                    <span className="text-lg leading-none">{flag(currentCode)}</span>
+                ) : (
+                    <MapPin size={20} strokeWidth={1.75} />
+                )}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" collisionPadding={8} className="w-60 max-w-[calc(100vw-1rem)]">
+                <DropdownMenuLabel>Location</DropdownMenuLabel>
+                <LocationList indent={false} />
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
+
 export default function TopBarMenu() {
     const [locationOpen, setLocationOpen] = useState(false);
     const { theme, setTheme } = useTheme();
     const { location: detected } = useLocation();
-    const { selected, setSelected } = useSelectedLocation();
+    const { selected } = useSelectedLocation();
 
     const currentCity = selected?.city ?? detected?.city;
     const currentCountry = selected?.country ?? detected?.country;
@@ -93,39 +165,7 @@ export default function TopBarMenu() {
                         className={`transition-transform ${locationOpen ? "rotate-180" : ""}`}
                     />
                 </DropdownMenuItem>
-                {locationOpen && (
-                    <div className="max-h-64 overflow-y-auto">
-                        {LOCATIONS.map((loc) => {
-                            const isCurrent =
-                                selected?.city === loc.city &&
-                                selected?.countryCode === loc.countryCode;
-                            return (
-                                <DropdownMenuItem
-                                    key={`${loc.countryCode}-${loc.city}`}
-                                    className="cursor-pointer pl-7"
-                                    onSelect={() => setSelected(loc)}
-                                >
-                                    <span className="text-base leading-none">{flag(loc.countryCode)}</span>
-                                    <span className="flex-1 truncate">
-                                        {loc.city}, {loc.country}
-                                    </span>
-                                    {isCurrent && <Check size={16} className="text-primary" />}
-                                </DropdownMenuItem>
-                            );
-                        })}
-                        {selected && (
-                            <>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                    className="cursor-pointer pl-7"
-                                    onSelect={() => setSelected(null)}
-                                >
-                                    Use detected location
-                                </DropdownMenuItem>
-                            </>
-                        )}
-                    </div>
-                )}
+                {locationOpen && <LocationList />}
 
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel>Appearance</DropdownMenuLabel>

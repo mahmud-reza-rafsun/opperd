@@ -5,16 +5,14 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import NotificationDropdown from "./Notification";
 import Theme from "@/components/provider/Theme";
-import { useLocation } from "@/hooks/useLocation";
 import SellProduct from "./SellProduct";
 import { useUser } from "@/hooks/useUser";
 import UserMenu from "@/components/modules/user/User";
 import SearchBar from "../SearchBar/SearchBar";
 import { CartDrawer } from "./AddToCard";
-import TopBarMenu from "./TopBarMenu";
+import { DesktopLocationMenu } from "./TopBarMenu";
 
 export default function Navbar() {
-    const { location } = useLocation();
     const { user, loading } = useUser();
     // Mobile-e top navbar nai — bottom nav-i main navigation,
     // duita navbar eksathe biroktikor. Desktop-e (md+) ager motoi.
@@ -43,25 +41,8 @@ export default function Navbar() {
                             <SearchBar withDialog={false} />
                         </div>
                         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-                            {/* Location */}
-                            {location?.country && (
-                                <div
-                                    title={location.country}
-                                    className="hidden h-10 w-10 shrink-0 cursor-default items-center justify-center rounded-lg text-base sm:flex"
-                                >
-                                    {location.countryCode ? (
-                                        <span className="text-lg leading-none">
-                                            {location.countryCode
-                                                .toUpperCase()
-                                                .replace(/./g, (char) =>
-                                                    String.fromCodePoint(127397 + char.charCodeAt(0))
-                                                )}
-                                        </span>
-                                    ) : (
-                                        <span>🌍</span>
-                                    )}
-                                </div>
-                            )}
+                            {/* Location icon — click korle location list */}
+                            <DesktopLocationMenu />
                             <CartDrawer />
                             {user && <NotificationDropdown />}
                             <span className="hidden shrink-0 sm:flex"><Theme /></span>
@@ -88,8 +69,6 @@ export default function Navbar() {
                                 </Link>
                             </Button>
                         )}
-                        {/* Three-dot menu — location + theme */}
-                        <TopBarMenu />
                     </div>
                 </div>
             </div>
