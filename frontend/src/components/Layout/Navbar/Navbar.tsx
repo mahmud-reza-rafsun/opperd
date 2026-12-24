@@ -15,8 +15,10 @@ import { CartDrawer } from "./AddToCard";
 export default function Navbar() {
     const { location } = useLocation();
     const { user, loading } = useUser();
+    // Mobile-e top navbar nai — bottom nav-i main navigation,
+    // duita navbar eksathe biroktikor. Desktop-e (md+) ager motoi.
     return (
-        <header className="sticky top-0 z-50 w-full border-b border-zinc-200 bg-white transition-colors dark:border-zinc-800 dark:bg-gray-900">
+        <header className="sticky top-0 z-50 hidden w-full border-b border-zinc-100 bg-white/95 shadow-[0_1px_8px_rgba(0,0,0,0.03)] backdrop-blur transition-colors md:block dark:border-zinc-800/70 dark:bg-gray-900/95">
 
             <div className="container mx-auto px-2.5 sm:px-4">
 
@@ -36,14 +38,15 @@ export default function Navbar() {
                     {/* Desktop Actions */}
                     <div className="z-10 flex min-w-0 shrink-0 items-center justify-end gap-0.5 sm:gap-1">
                         <div className="flex shrink-0 items-center lg:hidden">
-                            <SearchBar />
+                            {/* Shudhu trigger — popup uporer SearchBar-e ekta-i */}
+                            <SearchBar withDialog={false} />
                         </div>
                         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
                             {/* Location */}
                             {location?.country && (
                                 <div
                                     title={location.country}
-                                    className="hidden h-10 w-10 shrink-0 cursor-default items-center justify-center rounded-lg border border-zinc-200 text-base dark:border-zinc-700 sm:flex"
+                                    className="hidden h-10 w-10 shrink-0 cursor-default items-center justify-center rounded-lg border border-zinc-100 text-base dark:border-zinc-800 sm:flex"
                                 >
                                     {location.countryCode ? (
                                         <span className="text-lg leading-none">
@@ -89,7 +92,7 @@ export default function Navbar() {
             </div>
 
             {/* Quick links row */}
-            <nav aria-label="Marketplace" className="border-t border-zinc-100 dark:border-zinc-800">
+            <nav aria-label="Marketplace" className="border-t border-zinc-100/80 dark:border-zinc-800/70">
                 <div className="container mx-auto flex items-center gap-1 overflow-x-auto px-2.5 sm:px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     <Link href="/products" className="flex h-10 shrink-0 items-center rounded-md px-2.5 text-sm font-medium text-zinc-700 transition-colors hover:text-blue-600 dark:text-zinc-200 dark:hover:text-blue-400">
                         All products

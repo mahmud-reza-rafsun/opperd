@@ -44,7 +44,7 @@ function ProductsSkeleton() {
             <div className='mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6'>
                 {[...Array(3)].map((_, index) => (
                     <div key={index} className='flex flex-col space-y-3 p-4 border border-border/60 rounded-xl'>
-                        <Skeleton className='aspect-[4/5] w-full rounded-xl' />
+                        <Skeleton className='aspect-[4/3] w-full rounded-xl' />
                         <div className='space-y-2 pt-2'>
                             <Skeleton className='h-4 w-full' />
                             <Skeleton className='h-4 w-3/4' />

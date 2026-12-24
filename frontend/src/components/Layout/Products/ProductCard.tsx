@@ -1,6 +1,6 @@
 'use client';
 
-// Feed-style product card: upore seller row, boro chobi (4/5),
+// Feed-style product card: upore seller row, compact chobi (4/3),
 // like/save action row. Like/save shudhu localStorage-e thake
 // (useProductReactions) — backend API ekhono nai.
 import Image from 'next/image';
@@ -96,13 +96,13 @@ export default function ProductCard({ product }: { product: ProductItem }) {
     return (
         <Card
             data-product-card
-            className="flex w-full min-w-0 flex-col justify-between overflow-hidden border border-border/60 pt-0 pb-3 shadow-sm transition-shadow hover:shadow-md sm:pb-4"
+            className="flex w-full min-w-0 flex-col justify-between overflow-hidden border border-border/40 pt-0 pb-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.04)] transition-shadow hover:shadow-[0_4px_16px_rgba(0,0,0,0.06)] sm:pb-3"
         >
             <div>
                 {/* Seller row — post header-er vibe, Opperd blue ring */}
-                <div className="flex items-center gap-2.5 px-3 py-2.5 sm:px-4">
+                <div className="flex items-center gap-2 px-2.5 py-2 sm:px-3">
                     <span className="shrink-0 rounded-full bg-gradient-to-tr from-blue-700 via-blue-500 to-sky-300 p-[2px]">
-                        <Avatar className="h-8 w-8 ring-2 ring-background">
+                        <Avatar className="h-7 w-7 ring-2 ring-background">
                             {sellerImage ? <AvatarImage src={sellerImage} alt={sellerName} /> : null}
                             <AvatarFallback className="bg-blue-50 text-xs font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                                 {sellerName.charAt(0).toUpperCase()}
@@ -128,7 +128,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                         type="button"
                         onClick={handleImageTap}
                         aria-label={`View details: ${product.productTitle}. Double tap to like.`}
-                        className="relative block aspect-[4/5] w-full cursor-pointer overflow-hidden bg-muted select-none"
+                        className="relative block aspect-[4/3] w-full cursor-pointer overflow-hidden bg-muted select-none"
                     >
                         <Image
                             src={image}
@@ -144,25 +144,25 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                                 aria-hidden="true"
                                 className="heart-burst pointer-events-none absolute inset-0 flex items-center justify-center"
                             >
-                                <Heart className="h-20 w-20 fill-white text-white drop-shadow-[0_4px_16px_rgba(37,99,235,0.55)]" />
+                                <Heart className="h-14 w-14 fill-white text-white drop-shadow-[0_4px_16px_rgba(37,99,235,0.55)]" />
                             </span>
                         )}
                     </button>
                 </CardContent>
 
                 {/* Like / save action row */}
-                <div className="flex items-center justify-between px-2 pt-1.5 sm:px-3">
+                <div className="flex items-center justify-between px-1.5 pt-0.5 sm:px-2">
                     <button
                         type="button"
                         onClick={() => toggleLike(product.id)}
                         aria-pressed={liked}
                         aria-label={liked ? `Unlike ${product.productTitle}` : `Like ${product.productTitle}`}
-                        className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
+                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
                     >
                         <Heart
                             key={liked ? 'liked' : 'unliked'}
                             className={cn(
-                                'h-6 w-6 transition-colors',
+                                'h-5 w-5 transition-colors',
                                 liked
                                     ? 'heart-pop fill-blue-600 text-blue-600 dark:fill-blue-400 dark:text-blue-400'
                                     : 'text-foreground',
@@ -174,12 +174,12 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                         onClick={() => toggleSave(product.id)}
                         aria-pressed={saved}
                         aria-label={saved ? `Remove ${product.productTitle} from saved` : `Save ${product.productTitle}`}
-                        className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
+                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
                     >
                         <Bookmark
                             key={saved ? 'saved' : 'unsaved'}
                             className={cn(
-                                'h-6 w-6 transition-colors',
+                                'h-5 w-5 transition-colors',
                                 saved
                                     ? 'heart-pop fill-blue-600 text-blue-600 dark:fill-blue-400 dark:text-blue-400'
                                     : 'text-foreground',
@@ -188,21 +188,21 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                     </button>
                 </div>
 
-                <div className="px-3 sm:px-4">
-                    <h3 className="line-clamp-2 text-sm font-semibold break-words sm:text-base">
+                <div className="px-2.5 sm:px-3">
+                    <h3 className="line-clamp-1 text-[13px] font-semibold break-words sm:text-sm">
                         <Link href={href} className="hover:underline">
                             {product.productTitle}
                         </Link>
                     </h3>
-                    <p className="mt-1 line-clamp-2 text-xs break-words text-muted-foreground">
+                    <p className="mt-0.5 hidden line-clamp-1 text-xs break-words text-muted-foreground sm:block">
                         {product.description || 'Second-hand product in good condition.'}
                     </p>
-                    <div className="mt-2.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <span className="text-lg font-bold break-all text-foreground sm:text-xl">
+                    <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <span className="text-base font-bold break-all text-foreground sm:text-lg">
                             {formatPrice(product.price, product.currency)}
                         </span>
                     </div>
-                    <p className="mt-1 flex items-center gap-1 truncate text-xs font-medium text-muted-foreground">
+                    <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] font-medium text-muted-foreground sm:text-xs">
                         {product.location ? (
                             <>
                                 <MapPin className="h-3 w-3 shrink-0" />
@@ -215,23 +215,23 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                 </div>
             </div>
 
-            <CardFooter className="flex-col items-stretch gap-2 px-3 pt-3 sm:px-4">
+            <CardFooter className="flex-col items-stretch gap-1.5 px-2.5 pt-2 sm:px-3">
                 <Button
                     type="button"
                     aria-label={`Buy now: ${product.productTitle}`}
                     onClick={() => {
                         if (addToCart()) router.push('/checkout');
                     }}
-                    className="h-11 w-full bg-blue-600 px-2 text-sm font-semibold text-white hover:bg-blue-700"
+                    className="h-9 w-full bg-blue-600 px-2 text-[13px] font-semibold text-white hover:bg-blue-700 sm:text-sm"
                 >
                     <Zap className="h-4 w-4 shrink-0" />
                     Buy Now
                 </Button>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-1.5">
                     <Button
                         asChild
                         variant="outline"
-                        className="h-11 min-w-0 border-blue-600 px-1 text-xs font-semibold text-blue-600 hover:bg-blue-50 sm:px-2 sm:text-sm dark:hover:bg-blue-950"
+                        className="h-9 min-w-0 border-blue-600 px-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 sm:px-2 sm:text-[13px] dark:hover:bg-blue-950"
                     >
                         <Link href={href} aria-label={`View details: ${product.productTitle}`} className="truncate">View Details</Link>
                     </Button>
@@ -249,7 +249,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                                 },
                             });
                         }}
-                        className="h-11 min-w-0 border-blue-600 px-1 text-xs font-semibold text-blue-600 hover:bg-blue-50 sm:px-2 sm:text-sm dark:hover:bg-blue-950"
+                        className="h-9 min-w-0 border-blue-600 px-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 sm:px-2 sm:text-[13px] dark:hover:bg-blue-950"
                     >
                         {added ? (
                             <>

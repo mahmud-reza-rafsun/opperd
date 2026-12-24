@@ -8,12 +8,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CircleUserRound, Home, Plus, Search, ShoppingBag } from "lucide-react";
 import { useCart } from "@/hooks/useCart";
+import { useNavPanels } from "@/hooks/useNavPanels";
 import { useUser } from "@/hooks/useUser";
 import { cn } from "@/lib/utils";
 
 export default function MobileBottomNav() {
     const pathname = usePathname() ?? "/";
     const { user, loading } = useUser();
+    // Search/Cart route-e jabe na — top navbar-er moto popup/drawer khulbe
+    const searchOpen = useNavPanels((state) => state.searchOpen);
+    const setSearchOpen = useNavPanels((state) => state.setSearchOpen);
+    const cartOpen = useNavPanels((state) => state.cartOpen);
+    const setCartOpen = useNavPanels((state) => state.setCartOpen);
     const items = useCart((state) => state.items);
     // persist kora cart SSR-e thake na — mount-er por badge dekhale
     // hydration mismatch hobe na
@@ -30,38 +36,12 @@ export default function MobileBottomNav() {
     const sellHref = !loading && !user ? "/login?redirect=/sell" : "/sell";
     const profileHref = !loading && !user ? "/login?redirect=/dashboard" : "/dashboard";
 
-    const links = [
-        {
-            label: "Home",
-            href: "/",
-            icon: Home,
-            active: pathname === "/",
-        },
-        {
-            label: "Search",
-            href: "/products",
-            icon: Search,
-            active:
-                pathname.startsWith("/products") ||
-                pathname.startsWith("/product-category"),
-        },
-    ];
-    const trailingLinks = [
-        {
-            label: "Cart",
-            href: "/cart",
-            icon: ShoppingBag,
-            active: pathname.startsWith("/cart") || pathname.startsWith("/checkout"),
-            badge: cartCount,
-        },
-        {
-            label: "Profile",
-            href: profileHref,
-            icon: CircleUserRound,
-            active: pathname.startsWith("/dashboard"),
-            badge: 0,
-        },
-    ];
+    const searchActive =
+        searchOpen ||
+        pathname.startsWith("/products") ||
+        pathname.startsWith("/product-category");
+    const cartActive =
+        cartOpen || pathname.startsWith("/cart") || pathname.startsWith("/checkout");
 
     const linkClass = (active: boolean) =>
         cn(
@@ -75,20 +55,27 @@ export default function MobileBottomNav() {
         <nav
             aria-label="Mobile"
             data-mobile-bottom-nav
-            className="fixed inset-x-0 bottom-0 z-50 border-t border-zinc-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden dark:border-zinc-800 dark:bg-gray-900/95"
+            className="fixed inset-x-0 bottom-0 z-50 border-t border-zinc-100 bg-white/95 shadow-[0_-1px_12px_rgba(0,0,0,0.04)] pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden dark:border-zinc-800/70 dark:bg-gray-900/95"
         >
             <div className="mx-auto flex max-w-md items-stretch px-1">
-                {links.map(({ label, href, icon: Icon, active }) => (
-                    <Link
-                        key={label}
-                        href={href}
-                        aria-current={active ? "page" : undefined}
-                        className={linkClass(active)}
-                    >
-                        <Icon className="h-6 w-6" strokeWidth={active ? 2.4 : 2} aria-hidden="true" />
-                        {label}
-                    </Link>
-                ))}
+                <Link
+                    href="/"
+                    aria-current={pathname === "/" ? "page" : undefined}
+                    className={linkClass(pathname === "/")}
+                >
+                    <Home className="h-6 w-6" strokeWidth={pathname === "/" ? 2.1 : 1.6} aria-hidden="true" />
+                    Home
+                </Link>
+                <button
+                    type="button"
+                    onClick={() => setSearchOpen(true)}
+                    aria-haspopup="dialog"
+                    aria-expanded={searchOpen}
+                    className={cn(linkClass(searchActive), "cursor-pointer")}
+                >
+                    <Search className="h-6 w-6" strokeWidth={searchActive ? 2.1 : 1.6} aria-hidden="true" />
+                    Search
+                </button>
 
                 {/* Majhkhane Sell — blue circle, ektu prominent */}
                 <Link
@@ -99,35 +86,46 @@ export default function MobileBottomNav() {
                 >
                     <span
                         className={cn(
-                            "-mt-5 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-tr from-blue-700 via-blue-500 to-sky-400 text-white shadow-lg shadow-blue-600/30 ring-4 ring-white transition-transform active:scale-95 dark:ring-gray-900",
+                            "-mt-5 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-tr from-blue-700 via-blue-500 to-sky-400 text-white shadow-md shadow-blue-600/20 ring-4 ring-white transition-transform active:scale-95 dark:ring-gray-900",
                             pathname.startsWith("/sell") && "ring-blue-100 dark:ring-blue-950",
                         )}
                     >
-                        <Plus className="h-6 w-6" strokeWidth={2.6} aria-hidden="true" />
+                        <Plus className="h-6 w-6" strokeWidth={2.2} aria-hidden="true" />
                     </span>
                     <span className={cn(pathname.startsWith("/sell") && "text-blue-600 dark:text-blue-400")}>
                         Sell
                     </span>
                 </Link>
 
-                {trailingLinks.map(({ label, href, icon: Icon, active, badge }) => (
-                    <Link
-                        key={label}
-                        href={href}
-                        aria-current={active ? "page" : undefined}
-                        className={linkClass(active)}
-                    >
-                        <span className="relative">
-                            <Icon className="h-6 w-6" strokeWidth={active ? 2.4 : 2} aria-hidden="true" />
-                            {badge > 0 && (
-                                <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-bold text-white">
-                                    {badge > 99 ? "99+" : badge}
-                                </span>
-                            )}
-                        </span>
-                        {label}
-                    </Link>
-                ))}
+                <button
+                    type="button"
+                    onClick={() => setCartOpen(true)}
+                    aria-haspopup="dialog"
+                    aria-expanded={cartOpen}
+                    className={cn(linkClass(cartActive), "cursor-pointer")}
+                >
+                    <span className="relative">
+                        <ShoppingBag className="h-6 w-6" strokeWidth={cartActive ? 2.1 : 1.6} aria-hidden="true" />
+                        {cartCount > 0 && (
+                            <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-1 text-[10px] font-bold text-white">
+                                {cartCount > 99 ? "99+" : cartCount}
+                            </span>
+                        )}
+                    </span>
+                    Cart
+                </button>
+                <Link
+                    href={profileHref}
+                    aria-current={pathname.startsWith("/dashboard") ? "page" : undefined}
+                    className={linkClass(pathname.startsWith("/dashboard"))}
+                >
+                    <CircleUserRound
+                        className="h-6 w-6"
+                        strokeWidth={pathname.startsWith("/dashboard") ? 2.1 : 1.6}
+                        aria-hidden="true"
+                    />
+                    Profile
+                </Link>
             </div>
         </nav>
     );

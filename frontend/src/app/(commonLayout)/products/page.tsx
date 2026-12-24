@@ -127,7 +127,7 @@ function ProductListSkeleton() {
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6">
                 {Array.from({ length: 8 }).map((_, index) => (
                     <div key={index} className="flex flex-col gap-3">
-                        <Skeleton className="aspect-[4/5] w-full rounded-xl" />
+                        <Skeleton className="aspect-[4/3] w-full rounded-xl" />
                         <Skeleton className="h-4 w-3/4" />
                         <Skeleton className="h-4 w-1/2" />
                         <Skeleton className="h-11 w-full" />

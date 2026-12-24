@@ -15,6 +15,7 @@ import { useLocation } from "@/hooks/useLocation";
 import { Drawer, DrawerClose, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import Link from "next/link";
 import { useCart } from "@/hooks/useCart";
+import { useNavPanels } from "@/hooks/useNavPanels";
 
 
 export function CartDrawer() {
@@ -23,6 +24,9 @@ export function CartDrawer() {
     const updateQty = useCart((state) => state.changeQty);
     const clearCartItems = useCart((state) => state.clearCart);
     const [deleteId, setDeleteId] = useState<string | null>(null);
+    // Open state shared — bottom nav-er Cart-o eki drawer khole, route noy
+    const cartOpen = useNavPanels((state) => state.cartOpen);
+    const setCartOpen = useNavPanels((state) => state.setCartOpen);
 
     const totalQty = cart.reduce((s, i) => s + i.qty, 0);
     const subtotal = cart.reduce((s, i) => s + i.price * i.qty, 0);
@@ -62,7 +66,7 @@ export function CartDrawer() {
 
     return (
         <>
-            <Drawer direction="right">
+            <Drawer direction="right" open={cartOpen} onOpenChange={setCartOpen}>
                 <DrawerTrigger asChild>
                     <Button
                         type="button"
@@ -80,7 +84,7 @@ export function CartDrawer() {
                     </Button>
                 </DrawerTrigger>
 
-                <DrawerContent className="h-dvh data-[vaul-drawer-direction=left]:w-[min(90vw,400px)] data-[vaul-drawer-direction=left]:max-w-100 p-0 dark:border-zinc-800 dark:bg-gray-900 flex flex-col justify-between">
+                <DrawerContent className="h-dvh data-[vaul-drawer-direction=right]:w-[min(90vw,400px)] data-[vaul-drawer-direction=right]:max-w-100 p-0 dark:border-zinc-800 dark:bg-gray-900 flex flex-col justify-between">
                     {/* Header */}
                     <DrawerHeader className="flex h-16 shrink-0 flex-row items-center justify-between border-b border-zinc-200 px-4 py-0 dark:border-zinc-800">
                         <div className="flex items-center gap-2">
@@ -184,7 +188,7 @@ export function CartDrawer() {
                                 >
                                     Clear Cart
                                 </Button>
-                                <Link href="/checkout" className="w-full">
+                                <Link href="/checkout" className="w-full" onClick={() => setCartOpen(false)}>
                                     <Button className="w-full text-xs h-10 bg-blue-600 hover:bg-blue-700 text-white cursor-pointer flex items-center gap-1.5 font-semibold">
                                         Checkout <ArrowRight size={14} />
                                     </Button>

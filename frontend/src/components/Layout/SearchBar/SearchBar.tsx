@@ -25,6 +25,7 @@ import { searchDemoProducts } from "@/data/demo-products";
 import { formatPrice, parseProductImages } from "@/lib/product-images";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { useNavPanels } from "@/hooks/useNavPanels";
 
 type Product = {
     id: string;
@@ -33,25 +34,30 @@ type Product = {
     productTitle: string;
 };
 
-export default function SearchBar() {
+// withDialog=false hole shudhu trigger button — popup ekta-i thakbe,
+// na hole navbar-er duita SearchBar duita dialog khule felto.
+// Open state shared: bottom nav-er Search-o eki popup khole.
+export default function SearchBar({ withDialog = true }: { withDialog?: boolean }) {
     const router = useRouter();
-    const [open, setOpen] = React.useState(false);
+    const open = useNavPanels((state) => state.searchOpen);
+    const setOpen = useNavPanels((state) => state.setSearchOpen);
     const [searchTerm, setSearchTerm] = React.useState("");
     const [products, setProducts] = React.useState<Product[]>([]);
     const [loading, setLoading] = React.useState(false);
 
     React.useEffect(() => {
+        if (!withDialog) return;
         const down = (event: KeyboardEvent) => {
             if (event.key === "j" && (event.metaKey || event.ctrlKey)) {
                 event.preventDefault();
-                setOpen((open) => !open);
+                setOpen(!useNavPanels.getState().searchOpen);
             }
         };
 
         document.addEventListener("keydown", down);
 
         return () => document.removeEventListener("keydown", down);
-    }, []);
+    }, [withDialog, setOpen]);
 
     React.useEffect(() => {
         if (!open || !searchTerm.trim()) {
@@ -128,6 +134,7 @@ export default function SearchBar() {
                 </Kbd>
             </Button>
 
+            {withDialog && (
             <CommandDialog
                 open={open}
                 onOpenChange={setOpen}
@@ -232,6 +239,7 @@ export default function SearchBar() {
                     </div>
                 </Command>
             </CommandDialog>
+            )}
         </>
     );
 }
