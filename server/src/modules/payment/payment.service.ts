@@ -36,6 +36,7 @@ interface OrderLike {
   shippingPhone?: string;
   shippingAddress?: string;
   shippingCity?: string;
+  shippingPostalCode?: string;
 }
 
 interface PaymentLike {
@@ -427,12 +428,32 @@ const handleStripeEvent = async (event: Stripe.Event): Promise<void> => {
 // SSLCommerz (bKash / Nagad / card — gateway page e user choose kore)
 // ---------------------------------------------------------------------------
 
+export type SslCommerzPreferredMethod = "BKASH" | "NAGAD";
+
 const initSslCommerz = async (
   orderId: string,
   buyer: BuyerInfo,
+  preferredMethod?: SslCommerzPreferredMethod,
 ): Promise<{ gatewayUrl: string; paymentId: string }> => {
   const config = getSslCommerzConfig(); // env na thakle 503
   const { order, total } = await getPayableOrder(orderId, buyer.id);
+
+  // SSLCommerz ekhane BDT (bKash/Nagad) — EUR/USD order er total ke BDT
+  // dhore charge kora jabe na, ogulo Stripe diye jabe.
+  const currency = (order.currency || "BDT").toUpperCase();
+  if (currency !== "BDT") {
+    throw new AppError(
+      status.BAD_REQUEST,
+      "SSLCommerz (bKash/Nagad) only supports BDT orders, please pay with Stripe",
+    );
+  }
+  // SSLCommerz er amount range 10.00–500000.00 BDT.
+  if (total < 10 || total > 500000) {
+    throw new AppError(
+      status.BAD_REQUEST,
+      "SSLCommerz payment amount must be between 10 and 500000 BDT",
+    );
+  }
 
   const tranId = `OPP${Date.now()}${randomBytes(4).toString("hex").toUpperCase()}`;
 
@@ -442,7 +463,7 @@ const initSslCommerz = async (
     buyerId: buyer.id,
     amount: total,
     currency: "BDT",
-    method: "SSLCOMMERZ",
+    method: preferredMethod ?? "SSLCOMMERZ",
     transactionId: tranId,
   });
 
@@ -461,6 +482,7 @@ const initSslCommerz = async (
     cus_email: buyer.email || "customer@opperd.com",
     cus_add1: order.shippingAddress || "Bangladesh",
     cus_city: order.shippingCity || "Dhaka",
+    cus_postcode: order.shippingPostalCode || "1000",
     cus_country: "Bangladesh",
     cus_phone: order.shippingPhone || "01700000000",
     shipping_method: "NO",
@@ -469,6 +491,11 @@ const initSslCommerz = async (
     product_profile: "general",
     value_a: orderId,
     value_b: payment.id,
+    // Checkout e bKash/Nagad choose korle gateway page e shudhu oitai
+    // dekhabe; choice na thakle SSLCommerz er sob method (card shoho).
+    ...(preferredMethod
+      ? { multi_card_name: preferredMethod.toLowerCase() }
+      : {}),
   });
 
   try {
@@ -566,9 +593,11 @@ const validateSslCommerzPayment = async (
     currency?: string;
     card_type?: string;
     bank_tran_id?: string;
+    store_id?: string;
   } | null;
 
   if (!response.ok || !data) return false;
+  if (data.store_id && data.store_id !== config.storeId) return false;
   if (data.status !== "VALID" && data.status !== "VALIDATED") return false;
   if (data.tran_id !== payment.transactionId) return false;
   if ((data.currency || "BDT").toUpperCase() !== "BDT") return false;

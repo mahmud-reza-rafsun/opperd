@@ -29,10 +29,17 @@ const PAYMENT_OPTIONS: {
     icon: React.ReactNode;
 }[] = [
     {
-        value: 'SSLCOMMERZ',
-        title: 'bKash / Nagad / Card — Bangladesh',
-        description: 'Pay with bKash, Nagad, Rocket or a Bangladeshi bank card via SSLCommerz.',
-        badges: ['bKash', 'Nagad', 'Rocket', 'BD cards'],
+        value: 'BKASH',
+        title: 'bKash — Bangladesh',
+        description: 'Pay with your bKash account via SSLCommerz. For BDT priced products.',
+        badges: ['bKash', 'BDT'],
+        icon: <Smartphone className="h-6 w-6" />,
+    },
+    {
+        value: 'NAGAD',
+        title: 'Nagad — Bangladesh',
+        description: 'Pay with your Nagad account via SSLCommerz. For BDT priced products.',
+        badges: ['Nagad', 'BDT'],
         icon: <Smartphone className="h-6 w-6" />,
     },
     {
@@ -47,7 +54,7 @@ const PAYMENT_OPTIONS: {
 
 export default function CheckoutView() {
     const { items, clearCart } = useCart();
-    const [paymentMethod, setPaymentMethod] = useState<PaymentMethodChoice>('SSLCOMMERZ');
+    const [paymentMethod, setPaymentMethod] = useState<PaymentMethodChoice>('BKASH');
     const [isPlacing, setIsPlacing] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
@@ -78,7 +85,7 @@ export default function CheckoutView() {
         const allBdt = items.every(
             (item) => (item.currency || 'EUR').toUpperCase() === 'BDT',
         );
-        setPaymentMethod(allBdt ? 'SSLCOMMERZ' : 'STRIPE');
+        setPaymentMethod(allBdt ? 'BKASH' : 'STRIPE');
     }, [items]);
 
     // Demo/mixed-currency hoye gele applied coupon ar valid na — clear.
@@ -433,8 +440,10 @@ export default function CheckoutView() {
                                     <span aria-hidden="true" className="skeleton-shimmer h-3 w-16 rounded-full" />
                                     Placing order…
                                 </span>
-                            ) : paymentMethod === 'SSLCOMMERZ' ? (
-                                'Place order & pay with bKash / Nagad'
+                            ) : paymentMethod === 'BKASH' ? (
+                                'Place order & pay with bKash'
+                            ) : paymentMethod === 'NAGAD' ? (
+                                'Place order & pay with Nagad'
                             ) : (
                                 'Place order & pay with Stripe'
                             )}

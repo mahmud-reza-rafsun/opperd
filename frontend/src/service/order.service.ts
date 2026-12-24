@@ -33,7 +33,11 @@ export const orderService = {
     createStripeCheckout: (orderId: string) =>
         apiFetch("/payments/stripe/checkout", { method: "POST", body: { orderId } }),
 
-    // SSLCommerz gateway (bKash / Nagad / card) -> { gatewayUrl }
-    initSslCommerz: (orderId: string) =>
-        apiFetch("/payments/sslcommerz/init", { method: "POST", body: { orderId } }),
+    // SSLCommerz gateway -> { gatewayUrl }; method dile gateway page e
+    // shudhu bKash ba Nagad dekhabe, na dile sob method (card shoho).
+    initSslCommerz: (orderId: string, method?: "BKASH" | "NAGAD") =>
+        apiFetch("/payments/sslcommerz/init", {
+            method: "POST",
+            body: { orderId, ...(method ? { method } : {}) },
+        }),
 };

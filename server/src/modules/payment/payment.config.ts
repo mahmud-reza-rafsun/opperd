@@ -6,6 +6,16 @@ import { AppError } from "../../shared/errors/appError";
 // endpoint clear 503 dibe. Tai envVars (required-check) na use kore
 // process.env theke lazily pora hoy. Secret kokhono log kora hoy na.
 
+// .env.example er placeholder (your_...) bosiye dileo configured dhora hobe
+// na — clear 503 ashbe, gateway te giye vul credential e fail korbe na.
+const envValue = (name: string): string | undefined => {
+  const value = process.env[name]?.trim();
+  if (!value || /^your[_-]/i.test(value) || /placeholder/i.test(value)) {
+    return undefined;
+  }
+  return value;
+};
+
 const notConfigured = (missing: string[]) =>
   new AppError(
     status.SERVICE_UNAVAILABLE,
@@ -24,14 +34,14 @@ export const backendUrl = (): string =>
 let stripeClient: Stripe | null = null;
 
 export const getStripe = (): Stripe => {
-  const secretKey = process.env.STRIPE_SECRET_KEY;
+  const secretKey = envValue("STRIPE_SECRET_KEY");
   if (!secretKey) throw notConfigured(["STRIPE_SECRET_KEY"]);
   if (!stripeClient) stripeClient = new Stripe(secretKey);
   return stripeClient;
 };
 
 export const getStripeWebhookSecret = (): string => {
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  const secret = envValue("STRIPE_WEBHOOK_SECRET");
   if (!secret) throw notConfigured(["STRIPE_WEBHOOK_SECRET"]);
   return secret;
 };
@@ -45,14 +55,17 @@ export interface SslCommerzConfig {
 }
 
 export const getSslCommerzConfig = (): SslCommerzConfig => {
-  const storeId = process.env.SSLCOMMERZ_STORE_ID;
-  const storePassword = process.env.SSLCOMMERZ_STORE_PASSWORD;
+  const storeId = envValue("SSLCOMMERZ_STORE_ID");
+  const storePassword = envValue("SSLCOMMERZ_STORE_PASSWORD");
   const missing: string[] = [];
   if (!storeId) missing.push("SSLCOMMERZ_STORE_ID");
   if (!storePassword) missing.push("SSLCOMMERZ_STORE_PASSWORD");
   if (missing.length > 0) throw notConfigured(missing);
 
-  const isLive = process.env.SSLCOMMERZ_IS_LIVE === "true";
+  // Sandbox default (safe): live store er jonno explicit true/1/yes lagbe.
+  const isLive = ["true", "1", "yes"].includes(
+    (process.env.SSLCOMMERZ_IS_LIVE || "").trim().toLowerCase(),
+  );
   const base = isLive
     ? "https://securepay.sslcommerz.com"
     : "https://sandbox.sslcommerz.com";

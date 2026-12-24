@@ -2092,12 +2092,19 @@ import status13 from "http-status";
 // src/modules/payment/payment.config.ts
 import status9 from "http-status";
 import Stripe from "stripe";
+var envValue = (name) => {
+  const value = process.env[name]?.trim();
+  if (!value || /^your[_-]/i.test(value) || /placeholder/i.test(value)) {
+    return;
+  }
+  return value;
+};
 var notConfigured = (missing) => new AppError(status9.SERVICE_UNAVAILABLE, `payment not configured (missing: ${missing.join(", ")})`);
 var frontendUrl = () => (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/$/, "");
 var backendUrl = () => (process.env.BACKEND_URL || process.env.APP_URL || "http://localhost:5000").replace(/\/$/, "");
 var stripeClient = null;
 var getStripe = () => {
-  const secretKey = process.env.STRIPE_SECRET_KEY;
+  const secretKey = envValue("STRIPE_SECRET_KEY");
   if (!secretKey)
     throw notConfigured(["STRIPE_SECRET_KEY"]);
   if (!stripeClient)
@@ -2105,14 +2112,14 @@ var getStripe = () => {
   return stripeClient;
 };
 var getStripeWebhookSecret = () => {
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  const secret = envValue("STRIPE_WEBHOOK_SECRET");
   if (!secret)
     throw notConfigured(["STRIPE_WEBHOOK_SECRET"]);
   return secret;
 };
 var getSslCommerzConfig = () => {
-  const storeId = process.env.SSLCOMMERZ_STORE_ID;
-  const storePassword = process.env.SSLCOMMERZ_STORE_PASSWORD;
+  const storeId = envValue("SSLCOMMERZ_STORE_ID");
+  const storePassword = envValue("SSLCOMMERZ_STORE_PASSWORD");
   const missing = [];
   if (!storeId)
     missing.push("SSLCOMMERZ_STORE_ID");
@@ -2120,7 +2127,7 @@ var getSslCommerzConfig = () => {
     missing.push("SSLCOMMERZ_STORE_PASSWORD");
   if (missing.length > 0)
     throw notConfigured(missing);
-  const isLive = process.env.SSLCOMMERZ_IS_LIVE === "true";
+  const isLive = ["true", "1", "yes"].includes((process.env.SSLCOMMERZ_IS_LIVE || "").trim().toLowerCase());
   const base = isLive ? "https://securepay.sslcommerz.com" : "https://sandbox.sslcommerz.com";
   return {
     storeId,
@@ -2843,16 +2850,23 @@ var handleStripeEvent = async (event) => {
   }
   logPaymentInfo("stripe webhook event ignored", { eventType: event.type });
 };
-var initSslCommerz = async (orderId, buyer) => {
+var initSslCommerz = async (orderId, buyer, preferredMethod) => {
   const config = getSslCommerzConfig();
   const { order, total } = await getPayableOrder(orderId, buyer.id);
+  const currency = (order.currency || "BDT").toUpperCase();
+  if (currency !== "BDT") {
+    throw new AppError(status12.BAD_REQUEST, "SSLCommerz (bKash/Nagad) only supports BDT orders, please pay with Stripe");
+  }
+  if (total < 10 || total > 500000) {
+    throw new AppError(status12.BAD_REQUEST, "SSLCommerz payment amount must be between 10 and 500000 BDT");
+  }
   const tranId = `OPP${Date.now()}${randomBytes(4).toString("hex").toUpperCase()}`;
   const payment = await createPendingPayment({
     orderId,
     buyerId: buyer.id,
     amount: total,
     currency: "BDT",
-    method: "SSLCOMMERZ",
+    method: preferredMethod ?? "SSLCOMMERZ",
     transactionId: tranId
   });
   const callbackBase = `${backendUrl()}/api/v1/payments/sslcommerz`;
@@ -2870,6 +2884,7 @@ var initSslCommerz = async (orderId, buyer) => {
     cus_email: buyer.email || "customer@opperd.com",
     cus_add1: order.shippingAddress || "Bangladesh",
     cus_city: order.shippingCity || "Dhaka",
+    cus_postcode: order.shippingPostalCode || "1000",
     cus_country: "Bangladesh",
     cus_phone: order.shippingPhone || "01700000000",
     shipping_method: "NO",
@@ -2877,7 +2892,8 @@ var initSslCommerz = async (orderId, buyer) => {
     product_category: "marketplace",
     product_profile: "general",
     value_a: orderId,
-    value_b: payment.id
+    value_b: payment.id,
+    ...preferredMethod ? { multi_card_name: preferredMethod.toLowerCase() } : {}
   });
   try {
     const response = await fetch(config.sessionUrl, {
@@ -2938,6 +2954,8 @@ var validateSslCommerzPayment = async (payload, payment) => {
   const response = await fetch(url);
   const data = await response.json().catch(() => null);
   if (!response.ok || !data)
+    return false;
+  if (data.store_id && data.store_id !== config.storeId)
     return false;
   if (data.status !== "VALID" && data.status !== "VALIDATED")
     return false;
@@ -3048,7 +3066,12 @@ var stripeWebhook = catchAsync(async (req, res) => {
 var initSslCommerz2 = catchAsync(async (req, res) => {
   getSslCommerzConfig();
   const orderId = requireOrderId(req);
-  const { gatewayUrl, paymentId } = await paymentService.initSslCommerz(orderId, buyerOf(req));
+  const rawMethod = req.body?.method;
+  const method = typeof rawMethod === "string" ? rawMethod.trim().toUpperCase() : undefined;
+  if (method !== undefined && method !== "" && method !== "BKASH" && method !== "NAGAD") {
+    throw new AppError(status13.BAD_REQUEST, "method must be BKASH or NAGAD");
+  }
+  const { gatewayUrl, paymentId } = await paymentService.initSslCommerz(orderId, buyerOf(req), method === "BKASH" || method === "NAGAD" ? method : undefined);
   res.status(status13.OK).json({
     success: true,
     message: "SSLCommerz payment session created",

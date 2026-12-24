@@ -34,13 +34,24 @@ export function RetryPayment({ orderId }: { orderId: string }) {
             <Button
                 className="h-11 flex-1 sm:h-10"
                 disabled={payingWith !== null}
-                onClick={() => pay("SSLCOMMERZ")}>
-                {payingWith === "SSLCOMMERZ" ? (
+                onClick={() => pay("BKASH")}>
+                {payingWith === "BKASH" ? (
                     <Skeleton className="h-4 w-10" />
                 ) : (
                     <Smartphone className="h-4 w-4" />
                 )}
-                Pay with bKash / Nagad
+                Pay with bKash
+            </Button>
+            <Button
+                className="h-11 flex-1 sm:h-10"
+                disabled={payingWith !== null}
+                onClick={() => pay("NAGAD")}>
+                {payingWith === "NAGAD" ? (
+                    <Skeleton className="h-4 w-10" />
+                ) : (
+                    <Smartphone className="h-4 w-4" />
+                )}
+                Pay with Nagad
             </Button>
             <Button
                 variant="outline"

@@ -76,9 +76,17 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response) => {
 const initSslCommerz = catchAsync(async (req: Request, res: Response) => {
   getSslCommerzConfig(); // env na thakle agei clear 503
   const orderId = requireOrderId(req);
+  // Checkout er bKash/Nagad choice (optional) — onno value ele 400.
+  const rawMethod = (req.body as { method?: unknown } | undefined)?.method;
+  const method =
+    typeof rawMethod === "string" ? rawMethod.trim().toUpperCase() : undefined;
+  if (method !== undefined && method !== "" && method !== "BKASH" && method !== "NAGAD") {
+    throw new AppError(status.BAD_REQUEST, "method must be BKASH or NAGAD");
+  }
   const { gatewayUrl, paymentId } = await paymentService.initSslCommerz(
     orderId,
     buyerOf(req),
+    method === "BKASH" || method === "NAGAD" ? method : undefined,
   );
   res.status(status.OK).json({
     success: true,

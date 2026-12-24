@@ -19,10 +19,15 @@ async function startPayment(
     const res =
         paymentMethod === "STRIPE"
             ? await orderService.createStripeCheckout(orderId)
-            : await orderService.initSslCommerz(orderId);
+            : await orderService.initSslCommerz(
+                  orderId,
+                  paymentMethod === "BKASH" || paymentMethod === "NAGAD"
+                      ? paymentMethod
+                      : undefined,
+              );
 
     if (res.error || !res.data) {
-        const gateway = paymentMethod === "STRIPE" ? "Stripe" : "bKash / Nagad (SSLCommerz)";
+        const gateway = paymentMethod === "STRIPE" ? "Stripe" : paymentMethod === "BKASH" ? "bKash (SSLCommerz)" : paymentMethod === "NAGAD" ? "Nagad (SSLCommerz)" : "bKash / Nagad (SSLCommerz)";
         const raw = res.error || "";
         // Env/config na thakle backend raw 500 dey — user-ke clear kore boli
         // payment ekhono configure hoy nai, fake success na.
@@ -54,7 +59,7 @@ export async function placeOrder(payload: CreateOrderPayload): Promise<PlaceOrde
     if (!payload.items?.length) {
         return { success: false, error: "Your cart is empty." };
     }
-    if (payload.paymentMethod !== "STRIPE" && payload.paymentMethod !== "SSLCOMMERZ") {
+    if (!["STRIPE", "SSLCOMMERZ", "BKASH", "NAGAD"].includes(payload.paymentMethod)) {
         return { success: false, error: "Please choose a payment method." };
     }
     // Demo/show product DB-te nai — backend-e pathiye bhul error na diye
