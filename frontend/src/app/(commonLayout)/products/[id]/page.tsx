@@ -6,9 +6,16 @@ import { productService } from '@/service/product.service';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import ProductDetails from '@/components/Layout/Products/ProductDetails';
+import { getDemoProduct, isDemoProduct } from '@/data/demo-products';
 
 async function ProductDetailsFetcher({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
+    // Demo/show product-er nijer details page — DB seed na howa porjonto ekhan thekei ashe
+    if (isDemoProduct(id)) {
+        const demo = getDemoProduct(id);
+        if (!demo) notFound();
+        return <ProductDetails productDetails={{ data: demo }} />;
+    }
     const response = await productService.getSingleProducts({ id });
 
     if (response.error) {

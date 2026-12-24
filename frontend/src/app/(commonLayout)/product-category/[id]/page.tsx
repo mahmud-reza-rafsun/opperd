@@ -3,17 +3,30 @@ import type { Metadata } from 'next';
 import Products from '@/components/Layout/Products/Products';
 import { productService } from '@/service/product.service';
 import { Skeleton } from '@/components/ui/skeleton';
+import { demoCategories, getDemoProductsByCategory } from '@/data/demo-products';
 
 async function ProductContent({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
-    const response = await productService.getAllProducts();
+    // Ek-i product API theke category filter — homepage/all products/category sob jaygay same data
+    const response = await productService.getAllProducts({ categoryId: id, limit: 100 });
     const allProducts = response.data?.data || response.data || [];
-    // category onujayi filter — backend e category filter API ele seta use hobe
-    const products = Array.isArray(allProducts)
+    const realProducts = Array.isArray(allProducts)
         ? allProducts.filter((product: any) => product.categoryId === id || product.category?.id === id)
         : [];
+    // DB seed na howa porjonto demo product category onujayi show kore
+    const products = [...realProducts, ...getDemoProductsByCategory(id)];
+    const category = demoCategories.find((item) => item.id === id);
 
-    return <Products products={products} />;
+    return (
+        <>
+            {category && (
+                <p className="container mx-auto px-4 pt-2 text-sm text-muted-foreground sm:px-6 lg:px-8">
+                    {category.name} — {products.length} product{products.length === 1 ? '' : 's'}
+                </p>
+            )}
+            <Products products={products} />
+        </>
+    );
 }
 
 function ProductsSkeleton() {

@@ -144,3 +144,29 @@ export const demoProducts: ProductItem[] = [
 export function isDemoProduct(id: string) {
     return id.startsWith("demo-");
 }
+
+export const demoCategories = [
+    { id: "demo-cat-electronics", name: "Electronics", slug: "electronics", image: img("photo-1498049794561-7780e7231661") },
+    { id: "demo-cat-furniture", name: "Furniture", slug: "furniture", image: img("photo-1555041469-a586c61ea9bc") },
+    { id: "demo-cat-vehicles", name: "Vehicles", slug: "vehicles", image: img("photo-1503376780353-7e6692767b70") },
+    { id: "demo-cat-fashion", name: "Fashion", slug: "fashion", image: img("photo-1445205170230-053b83016050") },
+    { id: "demo-cat-home", name: "Home", slug: "home", image: img("photo-1484154218962-a197022b5858") },
+    { id: "demo-cat-sports", name: "Sports", slug: "sports", image: img("photo-1461896836934-ffe607ba8211") },
+    { id: "demo-cat-baby", name: "Baby & Kids", slug: "baby-kids", image: img("photo-1519689680058-324335c77eba") },
+    { id: "demo-cat-music", name: "Music", slug: "music", image: img("photo-1511379938547-c1f69419868d") },
+];
+
+export function getDemoProduct(id: string): ProductItem | null {
+    const product = demoProducts.find((item) => item.id === id);
+    if (!product) return null;
+    return {
+        ...product,
+        deliveryDays: 3,
+        status: "ACTIVE",
+        seller: { id: "demo-seller-opperd", name: "Opperd Seller" },
+    };
+}
+
+export function getDemoProductsByCategory(categoryId: string): ProductItem[] {
+    return demoProducts.filter((item) => item.category?.id === categoryId);
+}

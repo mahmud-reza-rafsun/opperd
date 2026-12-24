@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardDescription, CardTitle, CardFooter } from '@/components/ui/card';
 import { conditionLabel, formatPrice, parseProductImages } from '@/lib/product-images';
 import type { ProductItem } from '@/types/products.type';
-import { demoProducts, isDemoProduct } from '@/data/demo-products';
+import { demoProducts } from '@/data/demo-products';
 
 type ProductsProps = {
     products: ProductItem[] | any;
@@ -35,7 +35,7 @@ export default function Products({ products, withDemo = false }: ProductsProps) 
     return (
         <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8"><div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6">
             {productList.map((product) => {
-                const href = isDemoProduct(product.id) ? '/products' : `/products/${product.id}`;
+                const href = `/products/${product.id}`;
                 const image =
                     parseProductImages(product.images, product.thumbnail)[0] || '/logo.png';
                 return (

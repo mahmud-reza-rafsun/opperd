@@ -3,9 +3,12 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useCategories } from '@/hooks/useCategories';
+import { demoCategories } from '@/data/demo-products';
 
 export default function Category() {
-    const { categories, loading, error } = useCategories();
+    const { categories: apiCategories, loading } = useCategories();
+    // API/DB theke category na ele demo category show kore (seed hole API category asbe)
+    const categories = apiCategories.length > 0 ? apiCategories : demoCategories;
 
     return (
         <div className='container mx-auto min-w-0 py-6 sm:py-8'>
@@ -18,11 +21,10 @@ export default function Category() {
             <h2 className='px-4 text-xl font-bold break-words text-gray-800 sm:px-5 lg:px-0 lg:text-2xl dark:text-gray-100'>Today's Deals</h2>
 
             {/* Loading & Error States */}
-            {loading && <p className="px-5 lg:px-0 mt-4 text-gray-500">Loading categories...</p>}
-            {error && <p className="px-5 lg:px-0 mt-4 text-red-500">Failed to load categories.</p>}
+            {loading && apiCategories.length === 0 && <p className="px-5 lg:px-0 mt-4 text-gray-500">Loading categories...</p>}
 
             {/* Categories Grid */}
-            {!loading && !error && (
+            {(!loading || categories.length > 0) && (
                 <div className='mt-4 grid grid-cols-2 gap-3 px-4 min-[480px]:grid-cols-3 sm:gap-4 sm:px-5 md:grid-cols-4 lg:grid-cols-6 lg:gap-6 lg:px-0'>
                     {Array.isArray(categories) && categories.map((category) => (
                         <Link
