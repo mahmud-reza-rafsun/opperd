@@ -31,17 +31,17 @@ export interface PolicyData {
 export const COMPANY_DATA: Record<string, PolicyData> = {
     about: {
         title: "About Opperd",
-        lastUpdated: "November 2026",
+        lastUpdated: "December 2026",
         description:
-            "Opperd is an online marketplace in the European Union and the United Kingdom where people buy and sell pre-owned products directly with each other.",
+            "Opperd is a second-hand marketplace. People post their used products, Opperd sells them and handles payment and delivery, and the seller gets paid after the sale.",
         sections: [
             {
                 id: "A",
                 icon: Building2,
                 title: "Who We Are & Our Mission",
                 items: [
-                    "Opperd makes it easy for people in the EU and UK to buy and sell pre-owned products.",
-                    "We are a platform only. Opperd does not own, sell, or inspect the products listed on it.",
+                    "Opperd makes buying and selling second-hand products simple and safe.",
+                    "Sellers post their own products. Opperd runs the marketplace, secure payment (Stripe and SSLCommerz bKash/Nagad) and delivery through our partners.",
                     "Our goal is to give quality used products a second life and help people save money.",
                 ],
             },
@@ -50,9 +50,9 @@ export const COMPANY_DATA: Record<string, PolicyData> = {
                 icon: Target,
                 title: "How the Marketplace Works",
                 items: [
-                    "Sellers create a listing with photos, a description, price, and condition.",
-                    "Buyers contact sellers through the platform and arrange the purchase directly.",
-                    "Sellers and buyers are responsible for the accuracy of their own listings and the terms they agree on.",
+                    "Sellers create a free account and post a product with photos, condition and price.",
+                    "Buyers order and pay securely at checkout. Opperd coordinates delivery to the buyer.",
+                    "After delivery, the seller receives the sale price minus Opperd commission.",
                 ],
             },
             {
@@ -62,7 +62,7 @@ export const COMPANY_DATA: Record<string, PolicyData> = {
                 items: [
                     "Users can report suspicious listings, fake profiles, or unsafe behaviour.",
                     "We remove listings that break our rules and may suspend accounts that repeatedly violate them.",
-                    "We recommend meeting in public places and checking items before paying.",
+                    "Payments stay inside Opperd checkout, so buyers and sellers are protected.",
                 ],
             },
             {
@@ -79,7 +79,7 @@ export const COMPANY_DATA: Record<string, PolicyData> = {
     },
     career: {
         title: "Careers at Opperd",
-        lastUpdated: "November 2026",
+        lastUpdated: "December 2026",
         description:
             "Join our team building a safe and simple marketplace for people across the EU and UK.",
         sections: [
@@ -117,7 +117,7 @@ export const COMPANY_DATA: Record<string, PolicyData> = {
     },
     "case-studies": {
         title: "How Buyers & Sellers Use Opperd",
-        lastUpdated: "November 2026",
+        lastUpdated: "December 2026",
         description:
             "Examples of how people use Opperd to sell and buy pre-owned products.",
         sections: [
@@ -126,9 +126,9 @@ export const COMPANY_DATA: Record<string, PolicyData> = {
                 icon: Handshake,
                 title: "Selling Used Electronics",
                 items: [
-                    "Situation: A seller wants to sell an old laptop to a local buyer.",
-                    "How it works: The seller lists the laptop with photos and condition details, then agrees on a meeting point with the buyer.",
-                    "Outcome: The sale is completed directly between the two people.",
+                    "Situation: A seller wants to sell an old laptop.",
+                    "How it works: The seller posts the laptop with photos and condition. A buyer orders and pays at checkout, and Opperd arranges delivery.",
+                    "Outcome: The buyer receives the laptop, and the seller is paid the price minus commission.",
                 ],
             },
             {
@@ -137,7 +137,7 @@ export const COMPANY_DATA: Record<string, PolicyData> = {
                 title: "Buying Used Furniture",
                 items: [
                     "Situation: A buyer is furnishing a new flat on a budget.",
-                    "How it works: The buyer browses listings, messages the seller, and arranges collection.",
+                    "How it works: The buyer browses listings, orders the sofa and pays securely. Delivery is arranged through Opperd partners.",
                     "Outcome: The buyer saves money compared with buying new.",
                 ],
             },
@@ -145,7 +145,7 @@ export const COMPANY_DATA: Record<string, PolicyData> = {
     },
     contact: {
         title: "Contact Opperd",
-        lastUpdated: "November 2026",
+        lastUpdated: "December 2026",
         description:
             "Have a question about the platform, your account, or a listing? Get in touch with our team.",
         sections: [
@@ -155,7 +155,7 @@ export const COMPANY_DATA: Record<string, PolicyData> = {
                 title: "Direct Contact Information",
                 items: [
                     "Email: contact.opperd@gmail.com",
-                    "Serving users in the European Union and the United Kingdom",
+                    "Serving buyers and sellers with secure payment and delivery",
                 ],
             },
             {
@@ -181,7 +181,7 @@ export const COMPANY_DATA: Record<string, PolicyData> = {
                 icon: Globe,
                 title: "Availability",
                 items: [
-                    "Opperd is available only to users in the EU and UK.",
+                    "International payment by Stripe; bKash/Nagad payment in Bangladesh via SSLCommerz.",
                 ],
             },
         ],

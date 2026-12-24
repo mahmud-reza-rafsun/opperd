@@ -60,7 +60,7 @@ const FloatingLabelInput: React.FC<{
                 onChange={onChange}
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setIsFocused(false)}
-                className="flex h-11 w-full rounded-md border border-neutral-200 bg-white text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white pl-10 pr-11 py-2 text-base sm:text-sm ring-offset-white dark:ring-offset-neutral-950 file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all duration-200 peer placeholder-transparent"
+                className="flex h-11 w-full rounded-md border border-neutral-100 bg-white text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white pl-10 pr-11 py-2 text-base sm:text-sm ring-offset-white dark:ring-offset-neutral-950 file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all duration-200 peer placeholder-transparent"
                 placeholder={placeholder}
             />
             <label
@@ -147,7 +147,7 @@ const LoginForm: React.FC = () => {
                 <div className="w-full max-w-sm relative m-auto">
                     <div
                         ref={cardRef}
-                        className="relative bg-white dark:bg-neutral-950 border border-neutral-200/80 dark:border-white/10 rounded-lg p-5 transition-all sm:p-6 duration-200"
+                        className="relative bg-white dark:bg-neutral-950 border border-neutral-100 dark:border-white/10 rounded-lg p-5 transition-all sm:p-6 duration-200"
                     >
                         <div className="flex flex-col space-y-2 text-center mb-6">
                             <h1 className="text-2xl font-semibold tracking-tight text-neutral-950 dark:text-white">
@@ -170,7 +170,7 @@ const LoginForm: React.FC = () => {
 
                         <div className="relative my-6">
                             <div className="absolute inset-0 flex items-center">
-                                <span className="w-full border-t border-neutral-200 dark:border-white/10" />
+                                <span className="w-full border-t border-neutral-100 dark:border-white/10" />
                             </div>
                             <div className="relative flex justify-center text-xs uppercase">
                                 <span className="bg-white dark:bg-neutral-950 px-2 text-neutral-500 dark:text-neutral-400">

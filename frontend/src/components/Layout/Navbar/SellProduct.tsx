@@ -162,7 +162,7 @@ export default function SellProduct() {
                         <span className="hidden md:inline">Sell a product</span><span className="sr-only md:hidden">Sell a product</span>
                     </Button>
                 </DialogTrigger>
-                <DialogContent className="bg-gradient-to-b from-blue-50/90 via-white to-white dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950 max-w-2xl sm:max-w-2xl w-[96vw] p-7 rounded-2xl border dark:border-zinc-800 shadow-2xl max-h-[92vh] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] [&>button]:cursor-pointer [&>button]:bg-zinc-100 dark:[&>button]:bg-zinc-800 [&>button]:p-2 [&>button]:rounded-full [&>button]:hover:bg-zinc-200">
+                <DialogContent className="bg-gradient-to-b from-blue-50/90 via-white to-white dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950 max-w-2xl sm:max-w-2xl w-[96vw] p-7 rounded-2xl border dark:border-zinc-800/60 shadow-2xl max-h-[92vh] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] [&>button]:cursor-pointer [&>button]:bg-zinc-100 dark:[&>button]:bg-zinc-800 [&>button]:p-2 [&>button]:rounded-full [&>button]:hover:bg-zinc-200">
                     <DialogHeader className="text-center sm:text-center">
                         <DialogTitle className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
                             Upload Your Product
@@ -334,7 +334,7 @@ export default function SellProduct() {
                                 {images.length < 1 && (
                                     <label
                                         htmlFor="image-upload"
-                                        className="flex flex-1 min-w-[160px] items-center justify-center gap-2.5 h-12 px-5 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50 text-sm text-zinc-600 dark:text-zinc-400 cursor-pointer hover:border-blue-500 transition-colors font-medium"
+                                        className="flex flex-1 min-w-[160px] items-center justify-center gap-2.5 h-12 px-5 rounded-xl border border-dashed border-zinc-100 dark:border-zinc-800/60 bg-zinc-50 dark:bg-zinc-800/50 text-sm text-zinc-600 dark:text-zinc-400 cursor-pointer hover:border-blue-500 transition-colors font-medium"
                                     >
                                         <ImageIcon size={18} />
                                         <span>Choose image file</span>
@@ -350,7 +350,7 @@ export default function SellProduct() {
 
                                 <div className="flex items-center gap-2.5">
                                     {images.map((src, index) => (
-                                        <div key={index} className="relative size-12 rounded-lg overflow-hidden border border-zinc-200 dark:border-zinc-800 shrink-0 shadow-sm">
+                                        <div key={index} className="relative size-12 rounded-lg overflow-hidden border border-zinc-100 dark:border-zinc-800/60 shrink-0 shadow-sm">
                                             <img src={src} alt="Preview" className="h-full w-full object-cover" />
                                             <button
                                                 type="button"

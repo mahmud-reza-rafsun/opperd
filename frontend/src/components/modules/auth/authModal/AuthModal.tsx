@@ -28,7 +28,7 @@ export default function AuthModal() {
                     <span>Joit</span>
                 </Button>
             </DialogTrigger>
-            <DialogContent className="bg-gradient-to-b from-blue-50/90 via-white to-white dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950 max-w-2xl sm:max-w-2xl w-[96vw] p-7 rounded-2xl border dark:border-zinc-800 shadow-2xl max-h-[92vh] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] [&>button]:cursor-pointer [&>button]:bg-zinc-100 dark:[&>button]:bg-zinc-800 [&>button]:p-2 [&>button]:rounded-full [&>button]:hover:bg-zinc-200">
+            <DialogContent className="bg-gradient-to-b from-blue-50/90 via-white to-white dark:from-zinc-900 dark:via-zinc-900 dark:to-zinc-950 max-w-2xl sm:max-w-2xl w-[96vw] p-7 rounded-2xl border dark:border-zinc-800/60 shadow-2xl max-h-[92vh] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] [&>button]:cursor-pointer [&>button]:bg-zinc-100 dark:[&>button]:bg-zinc-800 [&>button]:p-2 [&>button]:rounded-full [&>button]:hover:bg-zinc-200">
                 <DialogHeader className="text-center sm:text-center">
                     <DialogTitle className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
                         Upload Your Product

@@ -18,7 +18,7 @@ export default function Navbar() {
     // Mobile-e top navbar nai — bottom nav-i main navigation,
     // duita navbar eksathe biroktikor. Desktop-e (md+) ager motoi.
     return (
-        <header className="sticky top-0 z-50 hidden w-full border-b border-zinc-100 bg-white/95 shadow-[0_1px_8px_rgba(0,0,0,0.03)] backdrop-blur transition-colors md:block dark:border-zinc-800/70 dark:bg-gray-900/95">
+        <header className="sticky top-0 z-50 hidden w-full bg-[linear-gradient(90deg,rgba(239,246,255,0.92)_0%,rgba(219,234,254,0.92)_45%,rgba(224,231,255,0.92)_75%,rgba(237,233,254,0.92)_100%)] shadow-[0_1px_12px_rgba(37,99,235,0.08)] backdrop-blur-xl transition-colors md:block dark:bg-[linear-gradient(90deg,rgba(11,18,38,0.92)_0%,rgba(23,37,84,0.92)_50%,rgba(30,27,75,0.92)_100%)] dark:shadow-[0_1px_12px_rgba(0,0,0,0.25)]">
 
             <div className="container mx-auto px-2.5 sm:px-4">
 
@@ -46,7 +46,7 @@ export default function Navbar() {
                             {location?.country && (
                                 <div
                                     title={location.country}
-                                    className="hidden h-10 w-10 shrink-0 cursor-default items-center justify-center rounded-lg border border-zinc-100 text-base dark:border-zinc-800 sm:flex"
+                                    className="hidden h-10 w-10 shrink-0 cursor-default items-center justify-center rounded-lg text-base sm:flex"
                                 >
                                     {location.countryCode ? (
                                         <span className="text-lg leading-none">
@@ -65,7 +65,7 @@ export default function Navbar() {
                             {user && <NotificationDropdown />}
                             <span className="hidden shrink-0 sm:flex"><Theme /></span>
                         </div>
-                        <div className="mx-1 hidden h-6 w-px bg-zinc-200 dark:bg-zinc-800 sm:block" />
+                        <div className="mx-1 hidden h-6 w-px bg-zinc-100 dark:bg-zinc-800/60 sm:block" />
 
                         {/* Sell Product */}
                         <SellProduct />
@@ -90,32 +90,6 @@ export default function Navbar() {
                     </div>
                 </div>
             </div>
-
-            {/* Quick links row */}
-            <nav aria-label="Marketplace" className="border-t border-zinc-100/80 dark:border-zinc-800/70">
-                <div className="container mx-auto flex items-center gap-1 overflow-x-auto px-2.5 sm:px-4 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    <Link href="/products" className="flex h-10 shrink-0 items-center rounded-md px-2.5 text-sm font-medium text-zinc-700 transition-colors hover:text-blue-600 dark:text-zinc-200 dark:hover:text-blue-400">
-                        All products
-                    </Link>
-                    <Link href="/sell" className="flex h-10 shrink-0 items-center rounded-md px-2.5 text-sm font-medium text-zinc-700 transition-colors hover:text-blue-600 dark:text-zinc-200 dark:hover:text-blue-400">
-                        Sell a product
-                    </Link>
-                    {user ? (
-                        <>
-                            <Link href="/orders" className="flex h-10 shrink-0 items-center rounded-md px-2.5 text-sm font-medium text-zinc-700 transition-colors hover:text-blue-600 dark:text-zinc-200 dark:hover:text-blue-400">
-                                My orders
-                            </Link>
-                            <Link href="/dashboard" className="flex h-10 shrink-0 items-center rounded-md px-2.5 text-sm font-medium text-zinc-700 transition-colors hover:text-blue-600 dark:text-zinc-200 dark:hover:text-blue-400">
-                                Dashboard
-                            </Link>
-                        </>
-                    ) : (
-                        <Link href="/login" className="flex h-10 shrink-0 items-center rounded-md px-2.5 text-sm font-medium text-zinc-700 transition-colors hover:text-blue-600 dark:text-zinc-200 dark:hover:text-blue-400">
-                            Log in
-                        </Link>
-                    )}
-                </div>
-            </nav>
         </header>
     );
 }

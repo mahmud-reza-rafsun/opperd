@@ -55,7 +55,7 @@ export default function MobileBottomNav() {
         <nav
             aria-label="Mobile"
             data-mobile-bottom-nav
-            className="fixed inset-x-0 bottom-0 z-50 border-t border-zinc-100 bg-white/95 shadow-[0_-1px_12px_rgba(0,0,0,0.04)] pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden dark:border-zinc-800/70 dark:bg-gray-900/95"
+            className="fixed inset-x-0 bottom-0 z-50 bg-[linear-gradient(90deg,rgba(239,246,255,0.94)_0%,rgba(219,234,254,0.94)_50%,rgba(237,233,254,0.94)_100%)] shadow-[0_-1px_16px_rgba(37,99,235,0.08)] pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden dark:bg-[linear-gradient(90deg,rgba(11,18,38,0.94)_0%,rgba(23,37,84,0.94)_55%,rgba(46,16,101,0.94)_100%)] dark:shadow-[0_-1px_16px_rgba(0,0,0,0.3)]"
         >
             <div className="mx-auto flex max-w-md items-stretch px-1">
                 <Link

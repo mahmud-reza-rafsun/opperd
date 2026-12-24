@@ -49,7 +49,7 @@ const primaryButtonClass =
     "inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-white dark:ring-offset-neutral-950 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/40 dark:focus-visible:ring-white/60 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-blue-600 text-white hover:bg-blue-700 active:scale-95 dark:ring-1 dark:ring-white/15 h-11 px-4 py-2 w-full sm:h-10";
 
 const otpBoxClass =
-    "h-12 w-full min-w-0 rounded-md border border-neutral-200 bg-white text-center text-lg font-medium text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white ring-offset-white dark:ring-offset-neutral-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 transition-all duration-200";
+    "h-12 w-full min-w-0 rounded-md border border-neutral-100 bg-white text-center text-lg font-medium text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white ring-offset-white dark:ring-offset-neutral-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 transition-all duration-200";
 
 const linkButtonClass =
     "text-neutral-900 dark:text-white underline underline-offset-4 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors disabled:cursor-not-allowed disabled:no-underline disabled:text-neutral-500 dark:disabled:text-neutral-400";
@@ -104,7 +104,7 @@ const FloatingLabelInput: React.FC<{
                 onChange={onChange}
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setIsFocused(false)}
-                className="flex h-11 w-full rounded-md border border-neutral-200 bg-white text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white pl-10 pr-11 py-2 text-base sm:text-sm ring-offset-white dark:ring-offset-neutral-950 file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all duration-200 peer placeholder-transparent"
+                className="flex h-11 w-full rounded-md border border-neutral-100 bg-white text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white pl-10 pr-11 py-2 text-base sm:text-sm ring-offset-white dark:ring-offset-neutral-950 file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all duration-200 peer placeholder-transparent"
                 placeholder={placeholder}
             />
             <label
@@ -297,7 +297,7 @@ const ForgotPasswordForm: React.FC = () => {
                     {/* Main Card with shadcn/ui styling */}
                     <div
                         ref={cardRef}
-                        className="relative bg-white dark:bg-neutral-950 border border-neutral-200/80 dark:border-white/10 rounded-lg p-5 transition-all sm:p-6 duration-200"
+                        className="relative bg-white dark:bg-neutral-950 border border-neutral-100 dark:border-white/10 rounded-lg p-5 transition-all sm:p-6 duration-200"
                     >
                         {/* Animated height wrapper (padding keeps focus rings from being clipped) */}
                         <motion.div
@@ -320,7 +320,7 @@ const ForgotPasswordForm: React.FC = () => {
                                         {/* Header */}
                                         <div className="flex flex-col space-y-2 text-center mb-6">
                                             {step === 'done' && (
-                                                <div className="mx-auto inline-flex p-2 bg-neutral-100 dark:bg-white/5 rounded-md border border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white">
+                                                <div className="mx-auto inline-flex p-2 bg-neutral-100 dark:bg-white/5 rounded-md border border-neutral-100 dark:border-white/10 text-neutral-900 dark:text-white">
                                                     <CheckIcon />
                                                 </div>
                                             )}

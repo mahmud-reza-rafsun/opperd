@@ -84,9 +84,9 @@ export function CartDrawer() {
                     </Button>
                 </DrawerTrigger>
 
-                <DrawerContent className="h-dvh data-[vaul-drawer-direction=right]:w-[min(90vw,400px)] data-[vaul-drawer-direction=right]:max-w-100 p-0 dark:border-zinc-800 dark:bg-gray-900 flex flex-col justify-between">
+                <DrawerContent className="h-dvh data-[vaul-drawer-direction=right]:w-[min(90vw,400px)] data-[vaul-drawer-direction=right]:max-w-100 p-0 dark:border-zinc-800/60 dark:bg-gray-900 flex flex-col justify-between">
                     {/* Header */}
-                    <DrawerHeader className="flex h-16 shrink-0 flex-row items-center justify-between border-b border-zinc-200 px-4 py-0 dark:border-zinc-800">
+                    <DrawerHeader className="flex h-16 shrink-0 flex-row items-center justify-between border-b border-zinc-100 px-4 py-0 dark:border-zinc-800/60">
                         <div className="flex items-center gap-2">
                             <ShoppingBag className="h-5 w-5 text-blue-600" />
                             <DrawerTitle className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
@@ -120,9 +120,9 @@ export function CartDrawer() {
                             cart.map((item) => (
                                 <div
                                     key={item.id}
-                                    className="flex items-center gap-3 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/50"
+                                    className="flex items-center gap-3 p-3 rounded-xl border border-zinc-100 dark:border-zinc-800/60 bg-zinc-50/50 dark:bg-zinc-800/50"
                                 >
-                                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-zinc-900 text-2xl shadow-sm border border-zinc-100 dark:border-zinc-800">
+                                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-white dark:bg-zinc-900 text-2xl shadow-sm border border-zinc-100 dark:border-zinc-800/60">
                                         <ShoppingBag size={22} className="text-blue-600" />
                                     </div>
                                     <div className="flex-1 min-w-0">
@@ -133,7 +133,7 @@ export function CartDrawer() {
                                                 {fmt(item.price)}
                                             </span>
                                             {/* Quantity Controls */}
-                                            <div className="flex items-center gap-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 rounded-md px-1 py-0.5">
+                                            <div className="flex items-center gap-1.5 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800/60 rounded-md px-1 py-0.5">
                                                 <button
                                                     onClick={() => changeQty(item.id, -1)}
                                                     className="h-5 w-5 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded transition-colors cursor-pointer"
@@ -165,7 +165,7 @@ export function CartDrawer() {
 
                     {/* Footer / Summary & Checkout */}
                     {cart.length > 0 && (
-                        <div className="shrink-0 border-t border-zinc-200 bg-zinc-50/80 p-4 dark:border-zinc-800 dark:bg-zinc-900/80 space-y-3">
+                        <div className="shrink-0 border-t border-zinc-100 bg-zinc-50/80 p-4 dark:border-zinc-800/60 dark:bg-zinc-900/80 space-y-3">
                             <div className="space-y-1.5 text-xs text-zinc-600 dark:text-zinc-400">
                                 <div className="flex justify-between">
                                     <span>Subtotal</span>
@@ -175,7 +175,7 @@ export function CartDrawer() {
                                     <span>Shipping</span>
                                     <span className="font-medium text-zinc-900 dark:text-zinc-100">{fmt(shipping)}</span>
                                 </div>
-                                <div className="flex justify-between pt-2 border-t border-zinc-200 dark:border-zinc-800 text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                                <div className="flex justify-between pt-2 border-t border-zinc-100 dark:border-zinc-800/60 text-sm font-bold text-zinc-900 dark:text-zinc-100">
                                     <span>Total</span>
                                     <span className="text-blue-600 dark:text-blue-400">{fmt(subtotal + shipping)}</span>
                                 </div>
@@ -184,7 +184,7 @@ export function CartDrawer() {
                                 <Button
                                     variant="outline"
                                     onClick={clearCart}
-                                    className="w-full text-xs h-10 cursor-pointer border-zinc-200 dark:border-zinc-700"
+                                    className="w-full text-xs h-10 cursor-pointer border-zinc-100 dark:border-zinc-800/60"
                                 >
                                     Clear Cart
                                 </Button>
@@ -201,7 +201,7 @@ export function CartDrawer() {
 
             {/* Delete Alert Dialog */}
             <AlertDialog open={deleteId !== null} onOpenChange={(open) => !open && setDeleteId(null)}>
-                <AlertDialogContent className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-2xl fixed left-[50%] top-[25%] -translate-x-1/2 translate-y-0 w-full max-w-lg">
+                <AlertDialogContent className="bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800/60 text-zinc-900 dark:text-zinc-100 shadow-2xl fixed left-[50%] top-[25%] -translate-x-1/2 translate-y-0 w-full max-w-lg">
                     <AlertDialogHeader className="place-items-center items-center">
                         <div className="bg-red-100 dark:bg-red-950/50 mx-auto mb-2 flex size-12 items-center justify-center rounded-full">
                             <TriangleAlertIcon className="text-red-600 dark:text-red-400 size-6" />

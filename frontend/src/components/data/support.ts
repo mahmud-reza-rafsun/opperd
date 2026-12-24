@@ -1,156 +1,94 @@
 import {
-    HelpCircle,
-    BookOpen,
-    LifeBuoy,
-    Terminal,
-    ShieldAlert,
-    Wrench,
-    Package,
-    Camera,
-    Tag,
-    LucideIcon,
+    HelpCircle, BookOpen, LifeBuoy, Terminal, ShieldAlert, Wrench,
+    Package, Camera, Tag, LucideIcon, CreditCard, Truck, Wallet, RotateCcw,
 } from "lucide-react";
 
-export interface PolicySection {
-    id: string;
-    icon: LucideIcon;
-    title: string;
-    items: string[];
-}
-
-export interface PolicyData {
-    title: string;
-    lastUpdated: string;
-    description: string;
-    sections: PolicySection[];
-}
+export interface PolicySection { id: string; icon: LucideIcon; title: string; items: string[]; }
+export interface PolicyData { title: string; lastUpdated: string; description: string; sections: PolicySection[]; }
 
 export const SUPPORT_DATA: Record<string, PolicyData> = {
     faq: {
         title: "Frequently Asked Questions",
-        lastUpdated: "November 2026",
-        description:
-            "Answers to common questions about buying and selling on Opperd in the EU and UK.",
+        lastUpdated: "December 2026",
+        description: "Clear answers about buying, selling, payment, delivery and refunds on Opperd.",
         sections: [
-            {
-                id: "A",
-                icon: HelpCircle,
-                title: "General",
-                items: [
-                    "Q: Where is Opperd available? - A: Opperd is available only to users in the European Union and the United Kingdom.",
-                    "Q: Does Opperd sell products? - A: No. Opperd is a platform. Products are sold directly between users.",
-                    "Q: Is there a fee to use Opperd? - A: Fee information, if any, is shown clearly in the listing or account settings before you publish.",
-                ],
-            },
-            {
-                id: "B",
-                icon: Tag,
-                title: "Buying & Selling",
-                items: [
-                    "Q: How do I sell a product? - A: Create an account, upload photos, add a description and price, then publish your listing.",
-                    "Q: How do I buy a product? - A: Find a listing, message the seller, and arrange payment and collection with them.",
-                    "Q: Can I return a product? - A: Opperd does not handle returns. Returns, if any, are agreed between buyer and seller.",
-                ],
-            },
-            {
-                id: "C",
-                icon: Package,
-                title: "Account & Listings",
-                items: [
-                    "Q: Can I edit or remove my listing? - A: Yes, you can edit or delete your listing at any time from your dashboard.",
-                    "Q: Why was my listing removed? - A: Listings are removed if they break our Terms & Conditions. You can contact us for details.",
-                ],
-            },
+            { id: "A", icon: HelpCircle, title: "General", items: [
+                "Q: What is Opperd? — A: A second-hand marketplace. People post their used products, Opperd sells them, and the seller gets paid after the sale.",
+                "Q: Do I need an account to sell? — A: Yes. Create a free account first, then you can post products.",
+                "Q: Is listing free? — A: Yes. Opperd takes a commission only when your product sells.",
+            ]},
+            { id: "B", icon: Tag, title: "Selling", items: [
+                "Q: How do I sell? — A: Log in, tap Sell, add up to 6 photos, title, category, condition, price and description, then publish.",
+                "Q: When do I get my money? — A: After the order is delivered and completed. Your earning (price minus commission) shows in Sales & Earnings.",
+                "Q: Can I edit or delete my product? — A: Yes, anytime from your dashboard, until it sells.",
+            ]},
+            { id: "C", icon: CreditCard, title: "Buying & Payment", items: [
+                "Q: How do I pay? — A: At checkout choose Stripe for international card payment, or bKash/Nagad (via SSLCommerz) in Bangladesh.",
+                "Q: Is payment safe? — A: Yes. Stripe and SSLCommerz process payment securely. Opperd never sees your card number or PIN.",
+                "Q: Payment failed, was money taken? — A: No. Retry payment anytime from My Orders.",
+            ]},
+            { id: "D", icon: Truck, title: "Delivery & Refunds", items: [
+                "Q: How is the product delivered? — A: Through our delivery partners. Track your order in My Orders.",
+                "Q: Can I return a product? — A: Within 3 days of delivery if it is not delivered, seriously damaged, or clearly different from the listing. Change of mind is not covered.",
+                "Q: How do refunds come back? — A: To your original payment method — card, or bKash/Nagad.",
+            ]},
         ],
     },
     guide: {
         title: "Buying & Selling Guide",
-        lastUpdated: "November 2026",
-        description:
-            "Step-by-step instructions for buyers and sellers using the Opperd platform.",
+        lastUpdated: "December 2026",
+        description: "Step by step: how to buy and sell second-hand products on Opperd.",
         sections: [
-            {
-                id: "A",
-                icon: BookOpen,
-                title: "For Buyers",
-                items: [
-                    "Browse or search listings and check the description, photos, and condition.",
-                    "Message the seller with any questions before agreeing to buy.",
-                    "Agree on payment and collection, meet in a safe place, and check the item before paying.",
-                ],
-            },
-            {
-                id: "B",
-                icon: Package,
-                title: "For Sellers",
-                items: [
-                    "Create an account and complete your profile.",
-                    "Upload clear photos and describe any defects honestly.",
-                    "Respond to buyer messages promptly and arrange a safe handover.",
-                ],
-            },
-            {
-                id: "C",
-                icon: Camera,
-                title: "Photo Tips",
-                items: [
-                    "Use natural daylight and a plain background.",
-                    "Show the product from front, back, sides, and any damaged areas.",
-                ],
-            },
+            { id: "A", icon: BookOpen, title: "For Buyers", items: [
+                "Browse or search products. Check photos, condition and description carefully.",
+                "Tap Buy Now, or Add to Cart and check out when ready.",
+                "Pay with Stripe (international) or bKash/Nagad (Bangladesh).",
+                "Track delivery in My Orders. Report any problem within 3 days of delivery.",
+            ]},
+            { id: "B", icon: Package, title: "For Sellers", items: [
+                "Create an account — selling is not possible without one.",
+                "Tap Sell, upload clear photos, set category, condition and a fair price.",
+                "When your product sells, pack it safely and hand it over for delivery.",
+                "After delivery completes, your earning (price minus commission) is released. See it in Sales & Earnings.",
+            ]},
+            { id: "C", icon: Camera, title: "Photo Tips", items: [
+                "Use natural daylight and a plain background.",
+                "Show front, back, sides and any damaged area honestly — honest photos sell faster and avoid refunds.",
+            ]},
         ],
     },
     tech_help: {
         title: "Website & Account Help",
-        lastUpdated: "November 2026",
-        description:
-            "Help with account access, website issues, and technical problems on the Opperd platform.",
+        lastUpdated: "December 2026",
+        description: "Help with your account, login and common website problems.",
         sections: [
-            {
-                id: "A",
-                icon: Terminal,
-                title: "Account & Login",
-                items: [
-                    "Forgot password: Use the reset link on the login page to receive a reset email.",
-                    "Update profile: Go to account settings to change your details.",
-                ],
-            },
-            {
-                id: "B",
-                icon: Wrench,
-                title: "Common Issues",
-                items: [
-                    "Page not loading: Clear your browser cache or try a different browser.",
-                    "Photos not uploading: Check the file size and format, then try again.",
-                ],
-            },
+            { id: "A", icon: Terminal, title: "Account & Login", items: [
+                "Forgot password: use the reset option on the login page and follow the email code.",
+                "Change password, profile, privacy and notifications: go to Settings.",
+                "Deactivate or delete your account: Settings, danger zone at the bottom.",
+            ]},
+            { id: "B", icon: Wrench, title: "Common Issues", items: [
+                "Page not loading: refresh, or clear browser cache and try again.",
+                "Photos not uploading: use JPG/PNG/WebP images, maximum 6 photos per product.",
+                "Payment page not opening: check your internet, then retry from My Orders.",
+            ]},
         ],
     },
     support: {
         title: "Customer Support",
-        lastUpdated: "November 2026",
-        description:
-            "How to contact the Opperd team for account, listing, or platform help.",
+        lastUpdated: "December 2026",
+        description: "How to reach the Opperd team for orders, refunds, listings or account help.",
         sections: [
-            {
-                id: "A",
-                icon: LifeBuoy,
-                title: "Support Channel",
-                items: [
-                    "Email: contact.opperd@gmail.com",
-                    "Please include your account email and a clear description of the issue.",
-                ],
-            },
-            {
-                id: "B",
-                icon: ShieldAlert,
-                title: "Reports & Safety",
-                items: [
-                    "Report a listing or user using the report button on the listing page.",
-                    "For urgent safety concerns, contact the police or local emergency services first.",
-                    "Suspected fraud should also be reported to your bank and, where relevant, to Action Fraud (UK) or your national consumer authority (EU).",
-                ],
-            },
+            { id: "A", icon: LifeBuoy, title: "Contact Support", items: [
+                "Email: contact.opperd@gmail.com",
+                "Include your account email and order number (for order/refund issues) so we can help fast.",
+                "We aim to reply within 2 business days. Refund and safety reports are handled first.",
+            ]},
+            { id: "B", icon: ShieldAlert, title: "Reports & Safety", items: [
+                "Report fake listings, fraud or unsafe behaviour by email with the product link or screenshot.",
+                "Never pay outside Opperd checkout and never share your PIN, OTP or password.",
+                "For urgent safety concerns, contact your local emergency services first.",
+            ]},
         ],
     },
 };

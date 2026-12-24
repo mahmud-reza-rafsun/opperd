@@ -96,7 +96,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
     return (
         <Card
             data-product-card
-            className="flex w-full min-w-0 flex-col justify-between overflow-hidden border border-border/40 pt-0 pb-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.04)] transition-shadow hover:shadow-[0_4px_16px_rgba(0,0,0,0.06)] sm:pb-3"
+            className="flex w-full min-w-0 flex-col justify-between overflow-hidden border border-transparent pt-0 pb-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.04)] transition-shadow hover:shadow-[0_4px_16px_rgba(0,0,0,0.06)] sm:pb-3"
         >
             <div>
                 {/* Seller row — post header-er vibe, Opperd blue ring */}

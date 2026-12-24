@@ -190,7 +190,7 @@ export default function Footer() {
                     data={activePolicy}
                 />
             </footer>
-            <div className="border-t border-zinc-300 px-4 py-2.5 text-center text-sm break-words text-muted-foreground dark:border-zinc-800">
+            <div className="border-t border-zinc-100 px-4 py-2.5 text-center text-sm break-words text-muted-foreground dark:border-zinc-800/60">
                 <p>© 2026 Opperd. All rights reserved.</p>
             </div>
         </div>
