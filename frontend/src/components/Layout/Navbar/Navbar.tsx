@@ -59,7 +59,7 @@ export default function Navbar() {
                                 </div>
                             )}
                             <CartDrawer />
-                            <NotificationDropdown />
+                            {user && <NotificationDropdown />}
                             <span className="hidden shrink-0 sm:flex"><Theme /></span>
                         </div>
                         <div className="mx-1 hidden h-6 w-px bg-zinc-200 dark:bg-zinc-800 sm:block" />

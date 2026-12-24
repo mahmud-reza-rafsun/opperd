@@ -8,17 +8,21 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardDescription, CardTitle, CardFooter } from '@/components/ui/card';
 import { conditionLabel, formatPrice, parseProductImages } from '@/lib/product-images';
 import type { ProductItem } from '@/types/products.type';
+import { demoProducts, isDemoProduct } from '@/data/demo-products';
 
 type ProductsProps = {
     products: ProductItem[] | any;
+    // true hole real product-er pore demo/show card boshe (site bhora dekhanor jonno)
+    withDemo?: boolean;
 };
 
-export default function Products({ products }: ProductsProps) {
-    const productList: ProductItem[] = Array.isArray(products)
+export default function Products({ products, withDemo = false }: ProductsProps) {
+    const realList: ProductItem[] = Array.isArray(products)
         ? products
         : products?.data && Array.isArray(products.data)
           ? products.data
           : [];
+    const productList = withDemo ? [...realList, ...demoProducts] : realList;
 
     if (productList.length === 0) {
         return (
@@ -31,6 +35,7 @@ export default function Products({ products }: ProductsProps) {
     return (
         <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8"><div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6">
             {productList.map((product) => {
+                const href = isDemoProduct(product.id) ? '/products' : `/products/${product.id}`;
                 const image =
                     parseProductImages(product.images, product.thumbnail)[0] || '/logo.png';
                 return (
@@ -41,7 +46,7 @@ export default function Products({ products }: ProductsProps) {
                         <div>
                             <CardContent className="px-0 pt-0">
                                 <Link
-                                    href={`/products/${product.id}`}
+                                    href={href}
                                     className="relative block aspect-[4/3] w-full overflow-hidden bg-muted"
                                 >
                                     <Image
@@ -63,7 +68,7 @@ export default function Products({ products }: ProductsProps) {
                             </CardContent>
                             <CardHeader className="pb-3">
                                 <CardTitle className="line-clamp-2 text-sm font-semibold break-words sm:text-base">
-                                    <Link href={`/products/${product.id}`} className="hover:underline">
+                                    <Link href={href} className="hover:underline">
                                         {product.productTitle}
                                     </Link>
                                 </CardTitle>
@@ -89,7 +94,7 @@ export default function Products({ products }: ProductsProps) {
                         </div>
                         <CardFooter className="gap-2 pt-0">
                             <Button asChild className="h-11 w-full bg-blue-600 px-2 text-sm text-white hover:bg-blue-700">
-                                <Link href={`/products/${product.id}`}>View Details</Link>
+                                <Link href={href}>View Details</Link>
                             </Button>
                         </CardFooter>
                     </Card>

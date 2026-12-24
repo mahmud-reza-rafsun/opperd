@@ -56,7 +56,7 @@ export default function ProductListClient({
 
     return (
         <div>
-            <Products products={items} />
+            <Products products={items} withDemo />
             {loading && (
                 <div className="container mx-auto mt-4 grid grid-cols-2 px-4 sm:px-6 lg:px-8 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6" aria-hidden="true">
                     {Array.from({ length: 4 }).map((_, index) => (

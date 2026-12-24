@@ -21,7 +21,7 @@ async function LatestProducts() {
     const response = await productService.getAllProducts();
     const products = response.data || [];
 
-    return <Products products={products} />;
+    return <Products products={products} withDemo />;
 }
 
 function ProductsSkeleton() {
