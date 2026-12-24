@@ -1,1 +1,18 @@
-{"$schema":"https://openapi.vercel.sh/vercel.json","buildCommand":"prisma generate","functions":{"api/index.ts":{"includeFiles":"src/templates/**","maxDuration":60}},"installCommand":"bun install","rewrites":[{"destination":"/api/index","source":"/(.*)"}]}
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "src/templates/**",
+      "maxDuration": 60
+    }
+  },
+  "installCommand": "bun install && bun run generate",
+  "rewrites": [
+    {
+      "destination": "/api/index",
+      "source": "/(.*)"
+    }
+  ],
+  "framework": null,
+  "outputDirectory": "public"
+}

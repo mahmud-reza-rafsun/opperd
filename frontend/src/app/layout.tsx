@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Google_Sans } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import GoogleProvider from "@/components/provider/GoogleProvider";
@@ -8,7 +8,7 @@ import { ThemeProvider } from "@/components/provider/ThemeProvider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import AuthModal from "@/components/modules/auth/authModal/AuthModal";
 
-const googleSans = Google_Sans({
+const googleSans = Inter({
   variable: "--font-google-sans",
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
