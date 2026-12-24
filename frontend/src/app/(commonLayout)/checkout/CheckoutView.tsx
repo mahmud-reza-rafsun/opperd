@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { AlertCircle, CreditCard, ShieldCheck, ShoppingCart, Smartphone } from 'lucide-react';
+import { AlertCircle, CreditCard, ShieldCheck, ShoppingCart } from 'lucide-react';
+import { BkashIcon, NagadIcon } from '@/components/payment/payment-icons';
 import { toast } from 'sonner';
 import { placeOrder } from '@/components/actions/order.action';
 import CouponApply from '@/components/coupon/CouponApply';
@@ -23,32 +24,32 @@ import { cn } from '@/lib/utils';
 const PAYMENT_OPTIONS: {
     value: PaymentMethodChoice;
     title: string;
-    description: string;
+    description?: string;
     note?: string;
-    badges: string[];
+    badges?: string[];
     icon: React.ReactNode;
 }[] = [
     {
         value: 'BKASH',
-        title: 'bKash — Bangladesh',
-        description: 'Pay with your bKash account via SSLCommerz. For BDT priced products.',
-        badges: ['bKash', 'BDT'],
-        icon: <Smartphone className="h-6 w-6" />,
+        title: 'bKash',
+        icon: <BkashIcon />,
     },
     {
         value: 'NAGAD',
-        title: 'Nagad — Bangladesh',
-        description: 'Pay with your Nagad account via SSLCommerz. For BDT priced products.',
-        badges: ['Nagad', 'BDT'],
-        icon: <Smartphone className="h-6 w-6" />,
+        title: 'Nagad',
+        icon: <NagadIcon />,
     },
     {
         value: 'STRIPE',
         title: 'International card — Stripe',
         description: 'Pay with Visa, Mastercard or Amex from anywhere in the world via Stripe.',
-        note: 'Only for international (USD / non-BDT) priced products. Stripe cannot charge BDT orders — for BDT products please pay with bKash / Nagad via SSLCommerz above.',
+        note: 'Only for international (USD / non-BDT) priced products. Stripe cannot charge BDT orders — for BDT products please pay with bKash / Nagad above.',
         badges: ['Visa', 'Mastercard', 'Amex'],
-        icon: <CreditCard className="h-6 w-6" />,
+        icon: (
+            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                <CreditCard className="h-6 w-6" />
+            </span>
+        ),
     },
 ];
 
@@ -330,40 +331,45 @@ export default function CheckoutView() {
                                             setPaymentMethod(option.value);
                                         }}
                                         className={cn(
-                                            'flex min-h-12 w-full items-start gap-3 rounded-lg border px-4 py-3 text-left transition-colors',
+                                            'flex min-h-12 w-full items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors',
                                             selected
                                                 ? 'border-primary bg-primary/5 ring-1 ring-primary'
                                                 : 'border-border hover:bg-muted/50',
                                         )}>
-                                        <span
-                                            className={cn(
-                                                'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg',
-                                                selected ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
-                                            )}>
+                                        <span className="flex shrink-0 items-center justify-center">
                                             {option.icon}
                                         </span>
                                         <span className="min-w-0 flex-1">
                                             <span className="block text-sm font-semibold">{option.title}</span>
-                                            <span className="mt-0.5 block text-sm text-muted-foreground">{option.description}</span>
+                                            {option.description ? (
+                                                <span className="mt-0.5 block text-sm text-muted-foreground">{option.description}</span>
+                                            ) : null}
                                             {option.note ? (
                                                 <span className="mt-1 block text-xs font-medium text-amber-600 dark:text-amber-500">{option.note}</span>
                                             ) : null}
-                                            <span className="mt-2 flex flex-wrap gap-1.5">
-                                                {option.badges.map((badge) => (
-                                                    <span
-                                                        key={badge}
-                                                        className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                                                        {badge}
-                                                    </span>
-                                                ))}
-                                            </span>
+                                            {option.badges ? (
+                                                <span className="mt-2 flex flex-wrap gap-1.5">
+                                                    {option.badges.map((badge) => (
+                                                        <span
+                                                            key={badge}
+                                                            className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                                                            {badge}
+                                                        </span>
+                                                    ))}
+                                                </span>
+                                            ) : null}
                                         </span>
                                         <span
+                                            aria-hidden="true"
                                             className={cn(
-                                                'mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
-                                                selected ? 'border-primary' : 'border-muted-foreground',
+                                                'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
+                                                selected ? 'border-primary bg-primary' : 'border-muted-foreground/50',
                                             )}>
-                                            {selected && <span className="h-2 w-2 rounded-full bg-primary" />}
+                                            {selected && (
+                                                <svg viewBox="0 0 12 12" className="h-3 w-3 text-primary-foreground" fill="none">
+                                                    <path d="M2.5 6.5 5 9l4.5-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                                </svg>
+                                            )}
                                         </span>
                                     </button>
                                 );

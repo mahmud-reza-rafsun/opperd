@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CreditCard, Smartphone } from "lucide-react";
+import { CreditCard } from "lucide-react";
+import { BkashIcon, NagadIcon } from "@/components/payment/payment-icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { retryPayment } from "@/components/actions/order.action";
@@ -38,7 +39,7 @@ export function RetryPayment({ orderId }: { orderId: string }) {
                 {payingWith === "BKASH" ? (
                     <Skeleton className="h-4 w-10" />
                 ) : (
-                    <Smartphone className="h-4 w-4" />
+                    <BkashIcon className="h-5 w-5" />
                 )}
                 Pay with bKash
             </Button>
@@ -49,7 +50,7 @@ export function RetryPayment({ orderId }: { orderId: string }) {
                 {payingWith === "NAGAD" ? (
                     <Skeleton className="h-4 w-10" />
                 ) : (
-                    <Smartphone className="h-4 w-4" />
+                    <NagadIcon className="h-5 w-5" />
                 )}
                 Pay with Nagad
             </Button>
