@@ -6,6 +6,7 @@ import GoogleProvider from "@/components/provider/GoogleProvider";
 import AppToaster from "@/components/provider/app-toaster";
 import { ThemeProvider } from "@/components/provider/ThemeProvider";
 import FestivalThemeProvider from "@/components/festival-theme/FestivalThemeProvider";
+import SplashScreen from "@/components/provider/SplashScreen";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
 const googleSans = Inter({
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           enableSystem
           disableTransitionOnChange>
           <GoogleProvider>
+            <SplashScreen />
             <TooltipProvider>
               {/* Festival theme site-wide: banner, popup ar color accent */}
               <FestivalThemeProvider>{children}</FestivalThemeProvider>

@@ -1,0 +1,125 @@
+"use client";
+
+// Three-dot (⋮) menu — location select ar dark/light theme option ekhane.
+import { Check, MapPin, Monitor, Moon, MoreVertical, Sun } from "lucide-react";
+import { useTheme } from "next-themes";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuSub,
+    DropdownMenuSubContent,
+    DropdownMenuSubTrigger,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useLocation } from "@/hooks/useLocation";
+import { useSelectedLocation, type SelectedLocation } from "@/hooks/useSelectedLocation";
+
+const LOCATIONS: SelectedLocation[] = [
+    { country: "Bangladesh", countryCode: "BD", city: "Dhaka" },
+    { country: "Bangladesh", countryCode: "BD", city: "Chattogram" },
+    { country: "Bangladesh", countryCode: "BD", city: "Khulna" },
+    { country: "Bangladesh", countryCode: "BD", city: "Rajshahi" },
+    { country: "Bangladesh", countryCode: "BD", city: "Sylhet" },
+    { country: "Germany", countryCode: "DE", city: "Berlin" },
+    { country: "Germany", countryCode: "DE", city: "Munich" },
+    { country: "Germany", countryCode: "DE", city: "Hamburg" },
+    { country: "United Kingdom", countryCode: "GB", city: "London" },
+    { country: "United States", countryCode: "US", city: "New York" },
+    { country: "Canada", countryCode: "CA", city: "Toronto" },
+    { country: "Australia", countryCode: "AU", city: "Sydney" },
+    { country: "United Arab Emirates", countryCode: "AE", city: "Dubai" },
+    { country: "India", countryCode: "IN", city: "Kolkata" },
+];
+
+function flag(countryCode: string) {
+    return countryCode
+        .toUpperCase()
+        .replace(/./g, (char) => String.fromCodePoint(127397 + char.charCodeAt(0)));
+}
+
+export default function TopBarMenu() {
+    const { theme, setTheme } = useTheme();
+    const { location: detected } = useLocation();
+    const { selected, setSelected } = useSelectedLocation();
+
+    const currentCity = selected?.city ?? detected?.city;
+    const currentCountry = selected?.country ?? detected?.country;
+
+    const themeOptions = [
+        { value: "light", label: "Light theme", icon: Sun },
+        { value: "dark", label: "Dark theme", icon: Moon },
+        { value: "system", label: "System theme", icon: Monitor },
+    ];
+
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger
+                aria-label="More options"
+                className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+            >
+                <MoreVertical size={20} />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuLabel>Location</DropdownMenuLabel>
+                <DropdownMenuSub>
+                    <DropdownMenuSubTrigger className="cursor-pointer">
+                        <MapPin size={16} />
+                        <span className="truncate">
+                            {currentCity
+                                ? `${currentCity}, ${currentCountry}`
+                                : "Select location"}
+                        </span>
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent className="max-h-72 w-56 overflow-y-auto">
+                        {LOCATIONS.map((loc) => {
+                            const isCurrent =
+                                selected?.city === loc.city &&
+                                selected?.countryCode === loc.countryCode;
+                            return (
+                                <DropdownMenuItem
+                                    key={`${loc.countryCode}-${loc.city}`}
+                                    className="cursor-pointer"
+                                    onSelect={() => setSelected(loc)}
+                                >
+                                    <span className="text-base leading-none">{flag(loc.countryCode)}</span>
+                                    <span className="flex-1 truncate">
+                                        {loc.city}, {loc.country}
+                                    </span>
+                                    {isCurrent && <Check size={16} className="text-primary" />}
+                                </DropdownMenuItem>
+                            );
+                        })}
+                        {selected && (
+                            <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem
+                                    className="cursor-pointer"
+                                    onSelect={() => setSelected(null)}
+                                >
+                                    Use detected location
+                                </DropdownMenuItem>
+                            </>
+                        )}
+                    </DropdownMenuSubContent>
+                </DropdownMenuSub>
+
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Appearance</DropdownMenuLabel>
+                {themeOptions.map(({ value, label, icon: Icon }) => (
+                    <DropdownMenuItem
+                        key={value}
+                        className="cursor-pointer"
+                        onSelect={() => setTheme(value)}
+                    >
+                        <Icon size={16} />
+                        <span className="flex-1">{label}</span>
+                        {theme === value && <Check size={16} className="text-primary" />}
+                    </DropdownMenuItem>
+                ))}
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}

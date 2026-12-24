@@ -11,6 +11,7 @@ import { useUser } from "@/hooks/useUser";
 import UserMenu from "@/components/modules/user/User";
 import SearchBar from "../SearchBar/SearchBar";
 import { CartDrawer } from "./AddToCard";
+import TopBarMenu from "./TopBarMenu";
 
 export default function Navbar() {
     const { location } = useLocation();
@@ -87,6 +88,8 @@ export default function Navbar() {
                                 </Link>
                             </Button>
                         )}
+                        {/* Three-dot menu — location + theme */}
+                        <TopBarMenu />
                     </div>
                 </div>
             </div>
