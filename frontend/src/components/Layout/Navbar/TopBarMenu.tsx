@@ -1,7 +1,7 @@
 "use client";
 
-// Three-dot (⋮) menu — location select ar dark/light theme option ekhane.
-import { Check, MapPin, Monitor, Moon, MoreVertical, Sun } from "lucide-react";
+// Two-line menu — location select ar dark/light theme option ekhane.
+import { Check, MapPin, Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import {
     DropdownMenu,
@@ -60,7 +60,19 @@ export default function TopBarMenu() {
                 aria-label="More options"
                 className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
             >
-                <MoreVertical size={20} />
+                <svg
+                    width={20}
+                    height={20}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.75}
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                >
+                    <line x1="4" y1="9" x2="20" y2="9" />
+                    <line x1="4" y1="15" x2="20" y2="15" />
+                </svg>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
                 <DropdownMenuLabel>Location</DropdownMenuLabel>
