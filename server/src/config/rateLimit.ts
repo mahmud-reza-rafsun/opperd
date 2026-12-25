@@ -17,6 +17,7 @@ const globalLimiter = rateLimit({
   // alada tight limiter achei.
   skip: (req) =>
     req.path === "/api/v1/analytics/visit" ||
+    req.path === "/api/v1/translate" ||
     (req.method === "GET" && req.path === "/api/v1/notifications"),
   standardHeaders: true,
   legacyHeaders: false,
@@ -80,3 +81,18 @@ const visitLimiter = rateLimit({
 });
 
 export { visitLimiter };
+
+// Translation batch call page-e onek hoy, kintu DB cache-e beshir bhag
+// hit kore. Abuse cap rekhe limit ta ektu beshi.
+const translateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: envVars.NODE_ENV === "production" ? 600 : 3000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many translation requests, please try again later.",
+  },
+});
+
+export { translateLimiter };

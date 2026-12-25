@@ -143,7 +143,7 @@ var logger = {
 };
 
 // src/routes/index.ts
-import { Router as Router14 } from "express";
+import { Router as Router15 } from "express";
 
 // src/modules/auth/auth.route.ts
 import { Role as Role5 } from "@prisma/client";
@@ -2166,7 +2166,7 @@ var maxRequests = parseInt(envVars.RATE_LIMIT_MAX_REQUESTS || (envVars.NODE_ENV 
 var globalLimiter = rateLimit({
   windowMs,
   max: maxRequests,
-  skip: (req) => req.path === "/api/v1/analytics/visit" || req.method === "GET" && req.path === "/api/v1/notifications",
+  skip: (req) => req.path === "/api/v1/analytics/visit" || req.path === "/api/v1/translate" || req.method === "GET" && req.path === "/api/v1/notifications",
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -2212,6 +2212,16 @@ var visitLimiter = rateLimit({
   message: {
     success: false,
     message: "Too many requests, please try again later."
+  }
+});
+var translateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: envVars.NODE_ENV === "production" ? 600 : 3000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many translation requests, please try again later."
   }
 });
 
@@ -6327,30 +6337,205 @@ router13.patch("/admin/:id/status", checkAuth(Role20.SUPER_ADMIN, Role20.CX_ADMI
 router13.patch("/admin/:id/kyc", checkAuth(Role20.SUPER_ADMIN, Role20.CX_ADMIN), sellerController.updateSellerKyc);
 var sellerRoutes = router13;
 
-// src/routes/index.ts
+// src/modules/translate/translate.route.ts
+import { Router as Router14 } from "express";
+import { status as status28 } from "http-status";
+
+// src/modules/translate/translate.service.ts
+import { createHash } from "crypto";
+var ALLOWED = new Set([
+  "en",
+  "bn",
+  "de",
+  "fr",
+  "es",
+  "pt",
+  "it",
+  "nl",
+  "da",
+  "no",
+  "sv",
+  "fi",
+  "is",
+  "ga",
+  "cy",
+  "pl",
+  "cs",
+  "sk",
+  "hu",
+  "ro",
+  "bg",
+  "el",
+  "hr",
+  "sr",
+  "bs",
+  "sl",
+  "sq",
+  "mk",
+  "lt",
+  "lv",
+  "et",
+  "uk",
+  "be",
+  "ru",
+  "tr",
+  "ca",
+  "eu",
+  "gl",
+  "mt",
+  "lb",
+  "zh",
+  "ja",
+  "ko",
+  "ar"
+]);
+var GOOGLE_CODE = {
+  zh: "zh-CN",
+  no: "no",
+  lb: "lb",
+  eu: "eu",
+  gl: "gl",
+  mt: "mt",
+  ga: "ga",
+  cy: "cy"
+};
+var hashOf = (text) => createHash("sha256").update(text).digest("hex");
+async function googleTranslate(text, target) {
+  try {
+    const body = new URLSearchParams({
+      client: "gtx",
+      sl: "auto",
+      tl: GOOGLE_CODE[target] ?? target,
+      dt: "t",
+      q: text
+    });
+    const res = await fetch("https://translate.googleapis.com/translate_a/single", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded"
+      },
+      body,
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!res.ok)
+      return null;
+    const data = await res.json();
+    if (!Array.isArray(data) || !Array.isArray(data[0]))
+      return null;
+    const detected = typeof data[2] === "string" ? data[2] : "";
+    if (detected === target)
+      return text;
+    const joined = data[0].map((seg) => Array.isArray(seg) && typeof seg[0] === "string" ? seg[0] : "").join("");
+    return joined.trim() ? joined : null;
+  } catch {
+    return null;
+  }
+}
+async function myMemoryTranslate(text, target) {
+  try {
+    const url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text.slice(0, 500)) + "&langpair=en|" + encodeURIComponent(target);
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok)
+      return null;
+    const data = await res.json();
+    const out = data.responseData?.translatedText ?? "";
+    if (!out.trim() || out.includes("MYMEMORY WARNING"))
+      return null;
+    return out;
+  } catch {
+    return null;
+  }
+}
+async function translateOne(text, target) {
+  return await googleTranslate(text, target) ?? await myMemoryTranslate(text, target);
+}
+var translateBatch = async (texts, target) => {
+  if (!ALLOWED.has(target)) {
+    throw new Error("Unsupported language");
+  }
+  const clean = texts.map((t) => t.slice(0, 5000));
+  const hashes = clean.map(hashOf);
+  const cached = await prisma.translationCache.findMany({
+    where: { lang: target, hash: { in: [...new Set(hashes)] } },
+    select: { hash: true, translated: true }
+  }).catch(() => []);
+  const cacheMap = new Map(cached.map((row) => [row.hash, row.translated]));
+  const results = clean.map((_, i) => cacheMap.get(hashes[i]) ?? null);
+  const missing = [...new Set(clean.filter((_, i) => results[i] === null))];
+  let cursor = 0;
+  const fresh = new Map;
+  const worker = async () => {
+    while (cursor < missing.length) {
+      const text = missing[cursor++];
+      const translated = await translateOne(text, target);
+      if (translated !== null)
+        fresh.set(text, translated);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, missing.length) }, worker));
+  if (fresh.size) {
+    await prisma.translationCache.createMany({
+      data: [...fresh.entries()].map(([text, translated]) => ({
+        hash: hashOf(text),
+        lang: target,
+        translated
+      })),
+      skipDuplicates: true
+    }).catch(() => {
+      return;
+    });
+  }
+  return clean.map((text, i) => results[i] ?? fresh.get(text) ?? text);
+};
+var translateService = { translateBatch };
+
+// src/modules/translate/translate.route.ts
 var router14 = Router14();
-router14.use("/auth", authRoutes);
-router14.use("/products", productRoutes);
-router14.use("/categories", categoryRoutes);
-router14.use("/payments", paymentRoutes);
-router14.use("/media", mediaRoutes);
-router14.use("/orders", orderRoutes);
-router14.use("/dashboard", dashboardRoutes);
-router14.use("/coupons", couponRoutes);
-router14.use("/site-settings", siteSettingRoutes);
-router14.use("/account", accountRoutes);
-router14.use("/analytics", analyticsRoutes);
-router14.use("/notifications", notificationRoutes);
-router14.use("/seller", sellerRoutes);
-var apiRoutes = router14;
+router14.post("/", translateLimiter, catchAsync(async (req, res) => {
+  const { texts, target } = req.body ?? {};
+  if (!Array.isArray(texts) || texts.length === 0 || texts.length > 60 || typeof target !== "string" || texts.some((t) => typeof t !== "string" || t.length > 5000) || texts.reduce((sum, t) => sum + t.length, 0) > 30000) {
+    return sendResponse(res, {
+      status: status28.BAD_REQUEST,
+      success: false,
+      message: "texts (max 60) and target language are required",
+      data: null
+    });
+  }
+  const translations = await translateService.translateBatch(texts, target);
+  sendResponse(res, {
+    status: status28.OK,
+    success: true,
+    message: "Translated",
+    data: { translations }
+  });
+}));
+var translateRoutes = router14;
+
+// src/routes/index.ts
+var router15 = Router15();
+router15.use("/auth", authRoutes);
+router15.use("/products", productRoutes);
+router15.use("/categories", categoryRoutes);
+router15.use("/payments", paymentRoutes);
+router15.use("/media", mediaRoutes);
+router15.use("/orders", orderRoutes);
+router15.use("/dashboard", dashboardRoutes);
+router15.use("/coupons", couponRoutes);
+router15.use("/site-settings", siteSettingRoutes);
+router15.use("/account", accountRoutes);
+router15.use("/analytics", analyticsRoutes);
+router15.use("/notifications", notificationRoutes);
+router15.use("/seller", sellerRoutes);
+router15.use("/translate", translateRoutes);
+var apiRoutes = router15;
 
 // src/app.ts
 import path4 from "path";
 
 // src/shared/middlewares/notFound.ts
-import status28 from "http-status";
+import status29 from "http-status";
 function notFound(req, res) {
-  res.status(status28.NOT_FOUND).json({
+  res.status(status29.NOT_FOUND).json({
     message: `Can't find ${req.originalUrl} on this server!`,
     path: req.originalUrl,
     date: Date()
@@ -6358,12 +6543,12 @@ function notFound(req, res) {
 }
 
 // src/shared/middlewares/errorHandler.ts
-import status29 from "http-status";
+import status30 from "http-status";
 import { Prisma as Prisma8 } from "@prisma/client";
 import { ZodError } from "zod";
 var errorHandler = (err, req, res, _next) => {
   const isDevelopment = envVars.NODE_ENV === "development";
-  let statusCode = status29.INTERNAL_SERVER_ERROR;
+  let statusCode = status30.INTERNAL_SERVER_ERROR;
   let message = "Internal Server Error";
   let errors;
   let stack;
@@ -6372,7 +6557,7 @@ var errorHandler = (err, req, res, _next) => {
     message = err.message;
     stack = err.stack;
   } else if (err instanceof ZodError) {
-    statusCode = status29.BAD_REQUEST;
+    statusCode = status30.BAD_REQUEST;
     message = "Validation failed";
     errors = err.issues.map((issue) => ({
       path: issue.path.join("."),
@@ -6382,23 +6567,23 @@ var errorHandler = (err, req, res, _next) => {
   } else if (err instanceof Prisma8.PrismaClientKnownRequestError) {
     stack = err.stack;
     if (err.code === "P2025") {
-      statusCode = status29.NOT_FOUND;
+      statusCode = status30.NOT_FOUND;
       message = "Record not found";
     } else if (err.code === "P2002") {
-      statusCode = status29.CONFLICT;
+      statusCode = status30.CONFLICT;
       message = "Duplicate value: a record with this value already exists";
     } else if (err.code === "P2003") {
-      statusCode = status29.BAD_REQUEST;
+      statusCode = status30.BAD_REQUEST;
       message = "Related record not found";
     } else {
       message = isDevelopment ? err.message : "Database error";
     }
   } else if (err instanceof Error && err.name === "MulterError") {
-    statusCode = status29.BAD_REQUEST;
+    statusCode = status30.BAD_REQUEST;
     message = err.code === "LIMIT_FILE_SIZE" ? `File too large. Max ${envVars.MEDIA_MAX_FILE_SIZE_MB}MB per image.` : `Upload failed: ${err.message}`;
     stack = err.stack;
   } else if (err instanceof SyntaxError && "body" in err) {
-    statusCode = status29.BAD_REQUEST;
+    statusCode = status30.BAD_REQUEST;
     message = "Invalid JSON in request body";
     stack = err.stack;
   } else if (err instanceof Error) {

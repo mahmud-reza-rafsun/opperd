@@ -47,6 +47,7 @@ export default function LanguageMenu({ mobile = false }: { mobile?: boolean } = 
             <DropdownMenuContent
                 align="end"
                 collisionPadding={8}
+                data-no-translate
                 className="w-60 max-w-[calc(100vw-1rem)]"
             >
                 <DropdownMenuLabel>{t("language")}</DropdownMenuLabel>

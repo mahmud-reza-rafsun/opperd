@@ -1,0 +1,13 @@
+// Translation cache — ekbar translate hole DB-te theke jay,
+// porer bar API call charai instant ashe.
+model TranslationCache {
+  id         String   @id @default(uuid())
+  hash       String
+  lang       String
+  translated String
+  createdAt  DateTime @default(now())
+
+  @@unique([hash, lang])
+  @@index([lang])
+  @@map("translation_cache")
+}
