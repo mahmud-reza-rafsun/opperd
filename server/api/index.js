@@ -2490,7 +2490,10 @@ var getAllProducts = async (query = {}) => {
       ]
     };
     const nearWhere = { AND: [where, matchWhere] };
-    const notContains = { not: { contains: location, mode: "insensitive" } };
+    const notContains = {
+      mode: "insensitive",
+      not: { contains: location }
+    };
     const farWhere = {
       AND: [
         where,

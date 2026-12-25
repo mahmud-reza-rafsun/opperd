@@ -194,7 +194,10 @@ const getAllProducts = async (query: Record<string, unknown> = {}) => {
         // NOT: matchWhere dile seller city null hole SQL-e puro
         // condition NULL hoye sob row baad pore — tai far condition
         // alada kore null-safe bhabe likhte hoy.
-        const notContains = { not: { contains: location, mode: "insensitive" as const } };
+        const notContains = {
+            mode: "insensitive" as const,
+            not: { contains: location },
+        };
         const farWhere: Prisma.ProductWhereInput = {
             AND: [
                 where,
