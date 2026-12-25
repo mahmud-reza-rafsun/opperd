@@ -9,7 +9,7 @@ import { env } from "@/lib/env";
 // Anonymous random id localStorage-e thake, personal data jay na.
 // Dashboard/admin page track hoy na.
 const VISITOR_KEY = "opperd-visitor-id";
-const PRIVATE_PREFIXES = ["/dashboard", "/users", "/manage-products", "/manage-orders", "/settings"];
+const PRIVATE_PREFIXES = ["/dashboard", "/users", "/sellers", "/manage-products", "/manage-orders", "/settings", "/orders"];
 
 function getVisitorId(): string {
     try {

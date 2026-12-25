@@ -76,11 +76,17 @@ export interface SellerProduct {
 }
 
 export interface SellerSoldOrder {
+    // id = order id (track page-er link), orderItem id na
     id: string;
     title: string;
     status: string;
+    paymentStatus: string;
     total: number;
     createdAt?: string;
+    updatedAt?: string;
+    paidAt?: string;
+    refundedAt?: string;
+    statusHistory: { status: string; createdAt?: string }[];
     buyerName?: string;
 }
 
@@ -254,7 +260,7 @@ export function normalizeSellerDashboard(raw: any): SellerDashboardData {
         },
         products,
         soldOrders: list(data.soldOrders, data.orders).map((item: AnyRecord) => ({
-            id: str(item.id, item._id, item.orderId),
+            id: str(item.orderId, item.order?.id, item.id, item._id),
             title: str(
                 item.title,
                 item.productTitle,
@@ -264,9 +270,29 @@ export function normalizeSellerDashboard(raw: any): SellerDashboardData {
                 item.items?.[0]?.product?.productTitle,
                 "Sold product",
             ),
-            status: str(item.status, item.orderStatus, item.order?.status, "PENDING").toUpperCase(),
+            status: str(item.order?.status, item.status, item.orderStatus, "PENDING").toUpperCase(),
+            paymentStatus: (Array.isArray(item.order?.payments) ? item.order.payments : []).some(
+                (payment: AnyRecord) => payment?.status === "REFUNDED",
+            )
+                ? "REFUNDED"
+                : str(item.paymentStatus, item.order?.paymentStatus, "PENDING").toUpperCase(),
             total: num(item.totalPrice, item.totalAmount, item.total, item.amount, item.price),
-            createdAt: str(item.createdAt, item.soldAt) || undefined,
+            createdAt: str(item.order?.createdAt, item.createdAt, item.soldAt) || undefined,
+            updatedAt: str(item.order?.updatedAt, item.updatedAt) || undefined,
+            paidAt: str(item.order?.paidAt, item.paidAt) || undefined,
+            refundedAt:
+                str(
+                    (Array.isArray(item.order?.payments) ? item.order.payments : []).find(
+                        (payment: AnyRecord) => payment?.status === "REFUNDED",
+                    )?.refundedAt,
+                ) || undefined,
+            statusHistory: (Array.isArray(item.order?.statusHistory)
+                ? item.order.statusHistory
+                : []
+            ).map((event: AnyRecord) => ({
+                status: str(event?.status).toUpperCase(),
+                createdAt: str(event?.createdAt) || undefined,
+            })),
             buyerName: str(item.buyer?.name, item.customer?.name, item.user?.name) || undefined,
         })),
         earnings: list(data.earnings).map((item: AnyRecord) => ({

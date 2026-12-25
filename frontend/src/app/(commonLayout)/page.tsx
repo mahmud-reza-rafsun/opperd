@@ -28,7 +28,7 @@ function ProductsSkeleton() {
     return (
         <div className="container mx-auto grid grid-cols-1 gap-3 px-4 py-6 sm:grid-cols-3 sm:gap-4 sm:px-6 sm:py-8 lg:grid-cols-4 lg:gap-6 lg:px-8">
             {[1, 2, 3, 4].map((item) => (
-                <div key={item} className="space-y-3 rounded-xl border border-border/60 p-4">
+                <div key={item} className="space-y-3 rounded-xl border border-border/40 p-4">
                     <Skeleton className="aspect-[4/3] w-full rounded-xl" />
                     <Skeleton className="h-4 w-full" />
                     <Skeleton className="h-4 w-3/4" />
@@ -51,7 +51,7 @@ export default function Home() {
 
             <section className="container mx-auto px-4 pt-4 sm:px-5 lg:px-0">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="min-w-0 text-xl font-bold break-words lg:text-2xl">Latest listings</h2>
+                    <h2 className="min-w-0 text-xl font-semibold break-words lg:text-2xl">Latest listings</h2>
                     <Button asChild variant="outline" className="min-h-10 shrink-0">
                         <Link href="/products">View all products</Link>
                     </Button>
@@ -62,7 +62,7 @@ export default function Home() {
             </Suspense>
 
             <section className="container mx-auto px-4 py-8 sm:px-5 sm:py-10 lg:px-0">
-                <h2 className="mb-6 text-center text-xl font-bold lg:text-2xl">How Opperd works</h2>
+                <h2 className="mb-6 text-center text-xl font-semibold lg:text-2xl">How Opperd works</h2>
                 <div className="grid gap-4 sm:grid-cols-3 lg:gap-6">
                     <Card className="min-w-0">
                         <CardHeader>

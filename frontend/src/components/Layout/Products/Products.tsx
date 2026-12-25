@@ -2,6 +2,9 @@
 
 // Sob jaygay (homepage, all products, category, search) eki feed-style
 // card — card-er kaj ProductCard-e, ekhane shudhu list merge + grid.
+import Link from 'next/link';
+import { PackageSearch } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import type { ProductItem } from '@/types/products.type';
 import { demoProducts } from '@/data/demo-products';
 import ProductCard from './ProductCard';
@@ -28,8 +31,22 @@ export default function Products({ products, withDemo = false, demoItems }: Prod
 
     if (productList.length === 0) {
         return (
-            <div className="px-4 py-10 text-center">
-                <p className="text-gray-500 dark:text-gray-400">No products found.</p>
+            <div className="px-4 py-12 text-center">
+                <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300">
+                    <PackageSearch className="h-6 w-6" aria-hidden="true" />
+                </span>
+                <p className="mt-4 font-medium">No products found.</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                    Try another category, or be the first to sell here.
+                </p>
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                    <Button asChild className="h-11 bg-blue-600 px-5 font-medium text-white hover:bg-blue-700">
+                        <Link href="/products">Browse all products</Link>
+                    </Button>
+                    <Button asChild variant="outline" className="h-11 px-5 font-medium">
+                        <Link href="/sell">Sell a product</Link>
+                    </Button>
+                </div>
             </div>
         );
     }

@@ -126,6 +126,8 @@ const JoinForm: React.FC = () => {
     const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(''));
     const [isVerifying, setIsVerifying] = useState<boolean>(false);
     const [resendTimer, setResendTimer] = useState<number>(0);
+    const [otpError, setOtpError] = useState<string>('');
+    const [isResending, setIsResending] = useState<boolean>(false);
     const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
 
     const togglePasswordVisibility = () => {
@@ -247,6 +249,7 @@ const JoinForm: React.FC = () => {
 
     const verifyOtp = async (code: string) => {
         if (code.length !== OTP_LENGTH || isVerifying) return;
+        setOtpError('');
         setIsVerifying(true);
 
         try {
@@ -260,12 +263,16 @@ const JoinForm: React.FC = () => {
                 router.push(finalRedirect);
                 router.refresh();
             } else {
-                toast.error(result?.error || "Invalid OTP. Please try again.");
+                const message = result?.error || "Invalid OTP. Please try again.";
+                setOtpError(message);
+                toast.error(message);
                 setOtp(Array(OTP_LENGTH).fill(''));
                 otpRefs.current[0]?.focus();
             }
         } catch (error: any) {
-            toast.error(error?.message || "An unexpected error occurred.");
+            const message = error?.message || "An unexpected error occurred.";
+            setOtpError(message);
+            toast.error(message);
         } finally {
             setIsVerifying(false);
         }
@@ -314,8 +321,9 @@ const JoinForm: React.FC = () => {
     };
 
     const handleResend = async () => {
-        if (resendTimer > 0) return;
-
+        if (resendTimer > 0 || isResending) return;
+        setOtpError('');
+        setIsResending(true);
         try {
             const result = await ResendOtpAction({ email });
             if (result?.success) {
@@ -324,15 +332,22 @@ const JoinForm: React.FC = () => {
                 setOtp(Array(OTP_LENGTH).fill(''));
                 otpRefs.current[0]?.focus();
             } else {
-                toast.error(result?.error || "Could not resend OTP.");
+                const message = result?.error || "Could not resend OTP.";
+                setOtpError(message);
+                toast.error(message);
             }
         } catch (error: any) {
-            toast.error(error?.message || "An unexpected error occurred.");
+            const message = error?.message || "An unexpected error occurred.";
+            setOtpError(message);
+            toast.error(message);
+        } finally {
+            setIsResending(false);
         }
     };
 
     const handleBack = () => {
         setOtp(Array(OTP_LENGTH).fill(''));
+        setOtpError('');
         setStep('register');
     };
 
@@ -370,8 +385,8 @@ const JoinForm: React.FC = () => {
                                 onClick={() => switchTab(item.key)}
                                 className={
                                     tab === item.key
-                                        ? 'h-11 cursor-pointer rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground shadow-sm transition'
-                                        : 'h-11 cursor-pointer rounded-lg px-3 text-sm font-medium text-neutral-600 transition hover:text-neutral-950 dark:text-neutral-300 dark:hover:text-white'
+                                        ? 'min-h-11 cursor-pointer rounded-lg bg-primary px-2 py-2 text-sm font-semibold break-words text-primary-foreground shadow-sm transition'
+                                        : 'min-h-11 cursor-pointer rounded-lg px-2 py-2 text-sm font-medium break-words text-neutral-600 transition hover:text-neutral-950 dark:text-neutral-300 dark:hover:text-white'
                                 }
                             >
                                 {item.label}
@@ -601,9 +616,18 @@ const JoinForm: React.FC = () => {
                         </Button>
                     </form>
 
-                    <AuthDivider />
-
-                    <GoogleButton redirectTo={finalRedirect} />
+                    {isSeller ? (
+                        <p className="mt-6 rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2.5 text-center text-sm text-neutral-600 dark:border-white/10 dark:bg-white/5 dark:text-neutral-300">
+                            Seller account must be created with the form above so we can
+                            verify your shop documents. Google sign-in is available for
+                            customer accounts.
+                        </p>
+                    ) : (
+                        <>
+                            <AuthDivider />
+                            <GoogleButton redirectTo={finalRedirect} />
+                        </>
+                    )}
 
                     <p className="mt-8 text-center text-sm text-neutral-600 dark:text-neutral-300">
                         Already have an account?{' '}
@@ -651,6 +675,12 @@ const JoinForm: React.FC = () => {
                         ))}
                     </div>
 
+                    {otpError && (
+                        <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm break-words text-red-600 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+                            {otpError}
+                        </p>
+                    )}
+
                     <button
                         type="button"
                         disabled={isVerifying || otp.some((d) => d === '')}
@@ -666,10 +696,10 @@ const JoinForm: React.FC = () => {
                             <button
                                 type="button"
                                 onClick={handleResend}
-                                disabled={resendTimer > 0}
+                                disabled={resendTimer > 0 || isResending}
                                 className="cursor-pointer font-medium text-primary transition-colors hover:text-(--brand-700) disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                                {resendTimer > 0 ? `Resend in ${resendTimer}s` : "Resend"}
+                                {isResending ? "Sending..." : resendTimer > 0 ? `Resend in ${resendTimer}s` : "Resend"}
                             </button>
                         </span>
                         <button

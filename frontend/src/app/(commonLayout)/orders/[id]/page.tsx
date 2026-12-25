@@ -1,23 +1,22 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Check, MapPin, Phone, User, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, MapPin, Phone, User, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ErrorState, ListSkeleton, StatusBadge } from '@/components/orders/order-ui';
 import { ProductThumb } from '@/components/orders/product-thumb';
 import { RetryPayment } from '@/components/orders/retry-payment';
+import { OrderTimeline } from '@/components/orders/order-timeline';
 import { orderService } from '@/service/order.service';
 import {
     formatDate,
+    formatDateTime,
     formatMoney,
     isOrderCancelled,
     normalizeOrder,
     prettyStatus,
-    TRACKING_STEPS,
-    trackingStepIndex,
 } from '@/types/order.type';
-import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = {
     title: 'Track Order | Opperd',
@@ -26,7 +25,7 @@ export const metadata: Metadata = {
 
 const PAID_STATUSES = ['PAID', 'COMPLETED', 'SUCCESS', 'SUCCEEDED'];
 
-async function OrderDetails({ id }: { id: string }) {
+async function OrderDetails({ id, payment }: { id: string; payment?: string }) {
     const res = await orderService.getOrderById(id);
 
     if (res.error || !res.data) {
@@ -49,14 +48,13 @@ async function OrderDetails({ id }: { id: string }) {
 
     const order = normalizeOrder(res.data);
     const cancelled = isOrderCancelled(order.status);
-    const currentStep = trackingStepIndex(order.status);
     const isPaid = PAID_STATUSES.includes(order.paymentStatus);
     const itemsTotal = order.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
     return (
         <>
             <div className="mt-4 flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-bold sm:text-3xl">Track Order</h1>
+                <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Track Order</h1>
                 <StatusBadge status={order.status} />
                 <StatusBadge status={order.paymentStatus} />
             </div>
@@ -64,10 +62,42 @@ async function OrderDetails({ id }: { id: string }) {
                 Order ID: <span className="font-medium break-all text-foreground">{order.id || id}</span>
                 {order.createdAt ? <> · Placed {formatDate(order.createdAt)}</> : null}
                 {order.paymentMethod ? <> · {prettyStatus(order.paymentMethod)}</> : null}
+                {order.trackingNumber ? (
+                    <>
+                        {' '}
+                        · Tracking:{' '}
+                        <span className="font-medium break-all text-foreground">{order.trackingNumber}</span>
+                    </>
+                ) : null}
+                {order.updatedAt ? <> · Last updated {formatDateTime(order.updatedAt)}</> : null}
             </p>
 
+            {payment === 'success' ? (
+                <div
+                    role="status"
+                    className="mt-6 flex items-start gap-3 rounded-lg border border-emerald-600/40 bg-emerald-50 px-4 py-3 text-sm dark:bg-emerald-950/30">
+                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                    <p className="min-w-0 break-words">
+                        {isPaid
+                            ? 'Payment successful — your order is confirmed.'
+                            : 'Payment submitted. Confirmation can take a moment — please refresh this page shortly before paying again.'}
+                    </p>
+                </div>
+            ) : payment === 'cancelled' || payment === 'failed' ? (
+                <div
+                    role="alert"
+                    className="mt-6 flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm">
+                    <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                    <p className="min-w-0 break-words">
+                        {payment === 'cancelled'
+                            ? 'Payment was cancelled. No payment was taken — you can try again below.'
+                            : 'Payment did not go through. No payment was taken — you can try again below.'}
+                    </p>
+                </div>
+            ) : null}
+
             {!isPaid && !cancelled ? (
-                <Card className="mt-6 border-primary/40 bg-primary/5">
+                <Card className="mt-6 ring-primary/30 bg-primary/5">
                     <CardHeader>
                         <CardTitle>Payment pending</CardTitle>
                     </CardHeader>
@@ -75,73 +105,18 @@ async function OrderDetails({ id }: { id: string }) {
                         <p className="mb-4 text-sm text-muted-foreground">
                             This order has not been paid yet. Complete the payment to confirm your order.
                         </p>
-                        <RetryPayment orderId={order.id || id} />
+                        <RetryPayment orderId={order.id || id} currency={order.currency} />
                     </CardContent>
                 </Card>
             ) : null}
 
-            {/* delivery timeline — current step asol order status theke */}
+            {/* delivery timeline — proti dhaper somoy shoho, status history theke */}
             <Card className="mt-6">
                 <CardHeader>
                     <CardTitle>Delivery Status</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    {cancelled ? (
-                        <div className="flex items-start gap-3">
-                            <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-destructive" />
-                            <div>
-                                <p className="font-medium">This order was {prettyStatus(order.status).toLowerCase()}</p>
-                                <p className="text-sm text-muted-foreground">
-                                    If you already paid, the refund will be processed to your original payment method.
-                                </p>
-                            </div>
-                        </div>
-                    ) : (
-                        <ol className="flex flex-col">
-                            {TRACKING_STEPS.map((step, index) => {
-                                const done = index < currentStep || order.status === 'DELIVERED';
-                                const current = index === currentStep && order.status !== 'DELIVERED';
-                                return (
-                                    <li key={step.key} className="relative flex gap-4 pb-8 last:pb-0">
-                                        {index < TRACKING_STEPS.length - 1 && (
-                                            <span
-                                                className={cn(
-                                                    'absolute left-4 top-8 h-[calc(100%-2rem)] w-px',
-                                                    done ? 'bg-primary' : 'bg-border',
-                                                )}
-                                            />
-                                        )}
-                                        <span
-                                            className={cn(
-                                                'z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-sm font-medium',
-                                                done
-                                                    ? 'border-primary bg-primary text-primary-foreground'
-                                                    : current
-                                                      ? 'border-primary bg-primary/10 text-primary ring-4 ring-primary/15'
-                                                      : 'border-border bg-muted text-muted-foreground',
-                                            )}>
-                                            {done ? <Check className="h-4 w-4" /> : index + 1}
-                                        </span>
-                                        <div className="min-w-0 pt-1">
-                                            <p className={cn('font-medium break-words', !done && !current && 'text-muted-foreground')}>
-                                                {step.label}
-                                                {current ? <span className="ml-2 text-xs font-medium text-primary">Current</span> : null}
-                                            </p>
-                                            <p className="text-sm text-muted-foreground">
-                                                {done
-                                                    ? 'Completed'
-                                                    : current
-                                                      ? order.status === 'OUT_FOR_DELIVERY'
-                                                          ? 'Out for delivery — arriving soon.'
-                                                          : 'In progress'
-                                                      : 'Upcoming'}
-                                            </p>
-                                        </div>
-                                    </li>
-                                );
-                            })}
-                        </ol>
-                    )}
+                    <OrderTimeline order={order} />
                 </CardContent>
             </Card>
 
@@ -156,14 +131,26 @@ async function OrderDetails({ id }: { id: string }) {
                     ) : (
                         order.items.map((item) => (
                             <div key={item.id} className="flex items-center gap-3 text-sm sm:gap-4">
-                                <ProductThumb src={item.image} alt={item.title} />
+                                {item.productId ? (
+                                    <Link href={`/products/${item.productId}`} aria-label={item.title} className="shrink-0 rounded-lg focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none">
+                                        <ProductThumb src={item.image} alt={item.title} />
+                                    </Link>
+                                ) : (
+                                    <ProductThumb src={item.image} alt={item.title} />
+                                )}
                                 <div className="min-w-0 flex-1">
-                                    <p className="line-clamp-2 break-words font-medium">{item.title}</p>
+                                    {item.productId ? (
+                                        <Link href={`/products/${item.productId}`} className="line-clamp-2 break-words font-medium hover:text-primary hover:underline">
+                                            {item.title}
+                                        </Link>
+                                    ) : (
+                                        <p className="line-clamp-2 break-words font-medium">{item.title}</p>
+                                    )}
                                     <p className="text-muted-foreground">
-                                        {formatMoney(item.price)} × {item.quantity}
+                                        {formatMoney(item.price, order.currency)} × {item.quantity}
                                     </p>
                                 </div>
-                                <p className="shrink-0 font-medium">{formatMoney(item.price * item.quantity)}</p>
+                                <p className="shrink-0 font-medium">{formatMoney(item.price * item.quantity, order.currency)}</p>
                             </div>
                         ))
                     )}
@@ -171,17 +158,25 @@ async function OrderDetails({ id }: { id: string }) {
                     <div className="flex flex-col gap-2 border-t pt-3 text-sm">
                         <div className="flex items-center justify-between">
                             <span className="text-muted-foreground">Subtotal</span>
-                            <span>{formatMoney(order.subtotal ?? itemsTotal)}</span>
+                            <span>{formatMoney(order.subtotal ?? itemsTotal, order.currency)}</span>
                         </div>
                         {order.deliveryCharge ? (
                             <div className="flex items-center justify-between">
                                 <span className="text-muted-foreground">Delivery charge</span>
-                                <span>{formatMoney(order.deliveryCharge)}</span>
+                                <span>{formatMoney(order.deliveryCharge, order.currency)}</span>
                             </div>
                         ) : null}
-                        <div className="flex items-center justify-between text-base font-semibold">
+                        {order.discountAmount ? (
+                            <div className="flex items-center justify-between font-medium text-green-700 dark:text-green-500">
+                                <span>
+                                    Discount{order.couponCode ? ` (${order.couponCode})` : ''}
+                                </span>
+                                <span>-{formatMoney(order.discountAmount, order.currency)}</span>
+                            </div>
+                        ) : null}
+                        <div className="flex items-center justify-between text-base font-medium">
                             <span>Total</span>
-                            <span>{formatMoney(order.total || itemsTotal)}</span>
+                            <span>{formatMoney(order.total || itemsTotal, order.currency)}</span>
                         </div>
                     </div>
                 </CardContent>
@@ -197,13 +192,13 @@ async function OrderDetails({ id }: { id: string }) {
                         {order.shippingName ? (
                             <p className="flex items-center gap-2">
                                 <User className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                {order.shippingName}
+                                <span className="min-w-0 break-words">{order.shippingName}</span>
                             </p>
                         ) : null}
                         {order.shippingPhone ? (
                             <p className="flex items-center gap-2">
                                 <Phone className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                {order.shippingPhone}
+                                <span className="min-w-0 break-all">{order.shippingPhone}</span>
                             </p>
                         ) : null}
                         {order.shippingAddress ? (
@@ -224,10 +219,13 @@ async function OrderDetails({ id }: { id: string }) {
 
 export default async function OrderTrackingPage({
     params,
+    searchParams,
 }: {
     params: Promise<{ id: string }>;
+    searchParams: Promise<{ payment?: string }>;
 }) {
     const { id } = await params;
+    const { payment } = await searchParams;
 
     return (
         <main className="min-h-screen bg-background">
@@ -245,7 +243,7 @@ export default async function OrderTrackingPage({
                             <ListSkeleton rows={5} />
                         </div>
                     }>
-                    <OrderDetails id={id} />
+                    <OrderDetails id={id} payment={payment} />
                 </Suspense>
             </div>
         </main>

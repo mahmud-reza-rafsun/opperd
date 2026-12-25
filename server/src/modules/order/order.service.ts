@@ -48,8 +48,14 @@ const orderInclude = {
       method: true,
       transactionId: true,
       createdAt: true,
+      refundedAt: true,
     },
     orderBy: { createdAt: "desc" as const },
+  },
+  // Tracking timeline: proti dhaper somoy
+  statusHistory: {
+    select: { status: true, createdAt: true },
+    orderBy: { createdAt: "asc" as const },
   },
 } satisfies Prisma.OrderInclude;
 
@@ -58,8 +64,11 @@ type OrderWithRelations = Prisma.OrderGetPayload<{ include: typeof orderInclude 
 // Frontend-er jonno paymentStatus shoho sajano order
 const serializeOrder = (order: OrderWithRelations) => ({
   ...order,
-  paymentStatus:
-    order.status === OrderStatus.CANCELLED
+  paymentStatus: order.payments.some(
+    (p) => p.status === PaymentStatus.REFUNDED,
+  )
+    ? "REFUNDED"
+    : order.status === OrderStatus.CANCELLED
       ? "CANCELLED"
       : order.paidAt ||
           order.payments.some((p) => p.status === PaymentStatus.COMPLETED)
@@ -95,14 +104,24 @@ export const calculateCommission = (
 // ek-i notification dubar hobe na. Link click-e order details page.
 const orderNotifications = (
   order: { id: string; buyerId: string; items: { id: string; sellerId: string; productTitle: string }[] },
-  event: "placed" | "paid" | "shipped" | "delivered" | "completed" | "cancelled",
+  event:
+    | "placed"
+    | "paid"
+    | "processing"
+    | "shipped"
+    | "out_for_delivery"
+    | "delivered"
+    | "completed"
+    | "cancelled",
 ): NotificationInput[] => {
   const link = `/orders/${order.id}`;
   const firstTitle = order.items[0]?.productTitle ?? "your order";
   const buyerText = {
     placed: ["Order placed", `Your order for ${firstTitle} has been placed.`],
     paid: ["Payment successful", `Payment for ${firstTitle} is complete.`],
+    processing: ["Order confirmed", `${firstTitle} is being prepared for delivery.`],
     shipped: ["Order shipped", `${firstTitle} is on its way.`],
+    out_for_delivery: ["Out for delivery", `${firstTitle} will arrive soon.`],
     delivered: ["Order delivered", `${firstTitle} has been delivered.`],
     completed: ["Order completed", `Your order for ${firstTitle} is complete.`],
     cancelled: ["Order cancelled", `Your order for ${firstTitle} was cancelled.`],
@@ -117,37 +136,32 @@ const orderNotifications = (
       dedupeKey: `order:${order.id}:${event}:buyer`,
     },
   ];
+  // Seller-o proti dhaper update pay, jate sold order-e status clear thake
+  const sellerTexts: Record<typeof event, [string, (t: string) => string]> = {
+    placed: ["New order received", (t: string) => `${t} has a new order.`],
+    paid: ["Product sold", (t: string) => `${t} has been sold and paid for.`],
+    processing: ["Order confirmed", (t: string) => `The order for ${t} is being prepared.`],
+    shipped: ["Order shipped", (t: string) => `${t} has been shipped.`],
+    out_for_delivery: ["Out for delivery", (t: string) => `${t} is out for delivery.`],
+    delivered: ["Order delivered", (t: string) => `${t} has been delivered to the buyer.`],
+    completed: ["Order completed", (t: string) => `The order for ${t} is complete.`],
+    cancelled: ["Order cancelled", (t: string) => `The order for ${t} was cancelled.`],
+  };
+  const sellerText = sellerTexts[event];
   for (const item of order.items) {
-    if (event === "placed") {
-      inputs.push({
-        userId: item.sellerId,
-        type: "PRODUCT_ORDERED",
-        title: "New order received",
-        message: `${item.productTitle} has a new order.`,
-        link,
-        dedupeKey: `order:${order.id}:placed:seller:${item.id}`,
-      });
-    }
-    if (event === "paid") {
-      inputs.push({
-        userId: item.sellerId,
-        type: "PRODUCT_SOLD",
-        title: "Product sold",
-        message: `${item.productTitle} has been sold and paid for.`,
-        link,
-        dedupeKey: `order:${order.id}:paid:seller:${item.id}`,
-      });
-    }
-    if (event === "cancelled") {
-      inputs.push({
-        userId: item.sellerId,
-        type: "ORDER_CANCELLED",
-        title: "Order cancelled",
-        message: `The order for ${item.productTitle} was cancelled.`,
-        link,
-        dedupeKey: `order:${order.id}:cancelled:seller:${item.id}`,
-      });
-    }
+    inputs.push({
+      userId: item.sellerId,
+      type:
+        event === "placed"
+          ? "PRODUCT_ORDERED"
+          : event === "paid"
+            ? "PRODUCT_SOLD"
+            : `ORDER_${event.toUpperCase()}`,
+      title: sellerText[0],
+      message: sellerText[1](item.productTitle),
+      link,
+      dedupeKey: `order:${order.id}:${event}:seller:${item.id}`,
+    });
   }
   return inputs;
 };
@@ -264,20 +278,25 @@ const createOrder = async (buyerId: string, payload: ICreateOrder) => {
         shippingPostalCode: payload.shippingPostalCode,
         note: payload.note,
         items: { create: items },
+        statusHistory: { create: { status: OrderStatus.PENDING } },
       },
       include: orderInclude,
     });
   });
 
-  await notifyUsers(orderNotifications(order, "placed"));
-  await notifyAdmins({
-    type: "ORDER_PLACED",
-    title: "New order placed",
-    message: `A customer placed an order for ${order.items[0]?.productTitle ?? "a product"}.`,
-    link: "/manage-orders",
-    dedupeKey: `order:${order.id}:placed`,
-  });
-  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  // Notification + cache bump parallel: order hoye geche,
+  // user-ke egular jonno serial-e wait na.
+  await Promise.all([
+    notifyUsers(orderNotifications(order, "placed")),
+    notifyAdmins({
+      type: "ORDER_PLACED",
+      title: "New order placed",
+      message: `A customer placed an order for ${order.items[0]?.productTitle ?? "a product"}.`,
+      link: "/manage-orders",
+      dedupeKey: `order:${order.id}:placed`,
+    }),
+    bumpCacheVersion(PRODUCT_CACHE_NAMESPACE),
+  ]);
   return serializeOrder(order);
 };
 
@@ -453,6 +472,16 @@ export const markOrderPaid = async (
       },
     });
 
+    // Timeline-e PAID dhap ekbar-i bosbe (duplicate callback-e na)
+    const paidHistory = await tx.orderStatusHistory.findFirst({
+      where: { orderId, status: OrderStatus.PAID },
+    });
+    if (!paidHistory) {
+      await tx.orderStatusHistory.create({
+        data: { orderId, status: OrderStatus.PAID },
+      });
+    }
+
     await tx.product.updateMany({
       where: { id: { in: order.items.map((item) => item.productId) } },
       data: { status: ProductStatus.SOLD },
@@ -490,23 +519,32 @@ export const markOrderPaid = async (
     });
   });
 
-  await notifyUsers(orderNotifications(result, "paid"));
-  await notifyAdmins({
-    type: "ORDER_PAID",
-    title: "Order paid",
-    message: `Payment received for ${result.items[0]?.productTitle ?? "an order"}.`,
-    link: "/manage-orders",
-    dedupeKey: `order:${result.id}:paid`,
-  });
-  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  // Notification + cache bump parallel: order hoye geche,
+  // user-ke egular jonno serial-e wait na.
+  await Promise.all([
+    notifyUsers(orderNotifications(result, "paid")),
+    notifyAdmins({
+      type: "ORDER_PAID",
+      title: "Order paid",
+      message: `Payment received for ${result.items[0]?.productTitle ?? "an order"}.`,
+      link: "/manage-orders",
+      dedupeKey: `order:${result.id}:paid`,
+    }),
+    bumpCacheVersion(PRODUCT_CACHE_NAMESPACE),
+  ]);
   return serializeOrder(result);
 };
 
 // Admin status change. Valid transition chara hobe na.
+// Timeline-er proti dhap record hote hole status sequential-i egobe:
+// PENDING -> PAID -> PROCESSING -> SHIPPED -> OUT_FOR_DELIVERY ->
+// DELIVERED -> COMPLETED (cancel shudhu shurur dike).
 const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   PENDING: [OrderStatus.PAID, OrderStatus.CANCELLED],
-  PAID: [OrderStatus.SHIPPED, OrderStatus.CANCELLED],
-  SHIPPED: [OrderStatus.DELIVERED],
+  PAID: [OrderStatus.PROCESSING, OrderStatus.CANCELLED],
+  PROCESSING: [OrderStatus.SHIPPED, OrderStatus.CANCELLED],
+  SHIPPED: [OrderStatus.OUT_FOR_DELIVERY],
+  OUT_FOR_DELIVERY: [OrderStatus.DELIVERED],
   DELIVERED: [OrderStatus.COMPLETED],
   COMPLETED: [],
   CANCELLED: [],
@@ -575,6 +613,10 @@ const updateOrderStatus = async (id: string, payload: IUpdateOrderStatus) => {
       });
     }
 
+    await tx.orderStatusHistory.create({
+      data: { orderId: id, status: payload.status },
+    });
+
     return tx.order.update({
       where: { id },
       data: {
@@ -587,16 +629,26 @@ const updateOrderStatus = async (id: string, payload: IUpdateOrderStatus) => {
     });
   });
 
-  const event = payload.status.toLowerCase() as "shipped" | "delivered" | "completed" | "cancelled";
-  await notifyUsers(orderNotifications(updated, event));
-  await notifyAdmins({
-    type: `ORDER_${payload.status}`,
-    title: `Order ${event}`,
-    message: `Order for ${updated.items[0]?.productTitle ?? "a product"} is now ${event}.`,
-    link: "/manage-orders",
-    dedupeKey: `order:${updated.id}:${event}`,
-  });
-  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  const event = payload.status.toLowerCase() as
+    | "processing"
+    | "shipped"
+    | "out_for_delivery"
+    | "delivered"
+    | "completed"
+    | "cancelled";
+  // Notification + cache bump parallel: order hoye geche,
+  // user-ke egular jonno serial-e wait na.
+  await Promise.all([
+    notifyUsers(orderNotifications(updated, event)),
+    notifyAdmins({
+      type: `ORDER_${payload.status}`,
+      title: `Order ${event.replace(/_/g, " ")}`,
+      message: `Order for ${updated.items[0]?.productTitle ?? "a product"} is now ${event.replace(/_/g, " ")}.`,
+      link: "/manage-orders",
+      dedupeKey: `order:${updated.id}:${event}`,
+    }),
+    bumpCacheVersion(PRODUCT_CACHE_NAMESPACE),
+  ]);
   return serializeOrder(updated);
 };
 

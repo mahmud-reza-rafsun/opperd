@@ -49,7 +49,7 @@ const primaryButtonClass =
     "inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-white dark:ring-offset-neutral-950 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/40 dark:focus-visible:ring-white/60 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-blue-600 text-white hover:bg-blue-700 active:scale-95 dark:ring-1 dark:ring-white/15 h-11 px-4 py-2 w-full sm:h-10";
 
 const otpBoxClass =
-    "h-12 w-full min-w-0 rounded-md border border-neutral-100 bg-white text-center text-lg font-medium text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white ring-offset-white dark:ring-offset-neutral-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 transition-all duration-200";
+    "h-12 w-full min-w-0 rounded-md border border-neutral-200 bg-white text-center text-lg font-medium text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white ring-offset-white dark:ring-offset-neutral-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 transition-all duration-200";
 
 const linkButtonClass =
     "text-neutral-900 dark:text-white underline underline-offset-4 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors disabled:cursor-not-allowed disabled:no-underline disabled:text-neutral-500 dark:disabled:text-neutral-400";
@@ -89,7 +89,9 @@ const FloatingLabelInput: React.FC<{
     icon: React.ReactNode;
     rightIcon?: React.ReactNode;
     onRightIconClick?: () => void;
-}> = ({ id, type, value, onChange, placeholder, icon, rightIcon, onRightIconClick }) => {
+    rightIconLabel?: string;
+    autoComplete?: string;
+}> = ({ id, type, value, onChange, placeholder, icon, rightIcon, onRightIconClick, rightIconLabel, autoComplete }) => {
     const [isFocused, setIsFocused] = useState(false);
 
     return (
@@ -99,12 +101,14 @@ const FloatingLabelInput: React.FC<{
             </div>
             <input
                 id={id}
+                name={id}
                 type={type}
+                autoComplete={autoComplete}
                 value={value}
                 onChange={onChange}
                 onFocus={() => setIsFocused(true)}
                 onBlur={() => setIsFocused(false)}
-                className="flex h-11 w-full rounded-md border border-neutral-100 bg-white text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white pl-10 pr-11 py-2 text-base sm:text-sm ring-offset-white dark:ring-offset-neutral-950 file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all duration-200 peer placeholder-transparent"
+                className="flex h-11 w-full rounded-md border border-neutral-200 bg-white text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white pl-10 pr-11 py-2 text-base sm:text-sm ring-offset-white dark:ring-offset-neutral-950 file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all duration-200 peer placeholder-transparent"
                 placeholder={placeholder}
             />
             <label
@@ -119,6 +123,7 @@ const FloatingLabelInput: React.FC<{
             {rightIcon && (
                 <button
                     type="button"
+                    aria-label={rightIconLabel}
                     onClick={onRightIconClick}
                     className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors focus:outline-none focus:text-neutral-900 dark:focus:text-white"
                 >
@@ -297,7 +302,7 @@ const ForgotPasswordForm: React.FC = () => {
                     {/* Main Card with shadcn/ui styling */}
                     <div
                         ref={cardRef}
-                        className="relative bg-white dark:bg-neutral-950 border border-neutral-100 dark:border-white/10 rounded-lg p-5 transition-all sm:p-6 duration-200"
+                        className="relative bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-white/10 rounded-lg p-5 transition-all sm:p-6 duration-200"
                     >
                         {/* Animated height wrapper (padding keeps focus rings from being clipped) */}
                         <motion.div
@@ -320,7 +325,7 @@ const ForgotPasswordForm: React.FC = () => {
                                         {/* Header */}
                                         <div className="flex flex-col space-y-2 text-center mb-6">
                                             {step === 'done' && (
-                                                <div className="mx-auto inline-flex p-2 bg-neutral-100 dark:bg-white/5 rounded-md border border-neutral-100 dark:border-white/10 text-neutral-900 dark:text-white">
+                                                <div className="mx-auto inline-flex p-2 bg-neutral-100 dark:bg-white/5 rounded-md border border-neutral-200 dark:border-white/10 text-neutral-900 dark:text-white">
                                                     <CheckIcon />
                                                 </div>
                                             )}
@@ -340,11 +345,12 @@ const ForgotPasswordForm: React.FC = () => {
 
                                         {/* Step 1: Email */}
                                         {step === 'email' && (
-                                            <form className="space-y-4" onSubmit={handleEmailSubmit}>
+                                            <form noValidate className="space-y-4" onSubmit={handleEmailSubmit}>
                                                 <div className="space-y-2">
                                                     <FloatingLabelInput
                                                         id="email"
                                                         type="email"
+                                                        autoComplete="email"
                                                         value={email}
                                                         onChange={(e) => setEmail(e.target.value)}
                                                         placeholder="Email"
@@ -363,7 +369,7 @@ const ForgotPasswordForm: React.FC = () => {
 
                                         {/* Step 2: OTP */}
                                         {step === 'otp' && (
-                                            <form className="space-y-4" onSubmit={handleOtpSubmit}>
+                                            <form noValidate className="space-y-4" onSubmit={handleOtpSubmit}>
                                                 <div className="grid grid-cols-6 gap-1.5 sm:gap-2">
                                                     {otp.map((digit, index) => (
                                                         <input
@@ -418,16 +424,18 @@ const ForgotPasswordForm: React.FC = () => {
 
                                         {/* Step 3: New password */}
                                         {step === 'password' && (
-                                            <form className="space-y-4" onSubmit={handlePasswordSubmit}>
+                                            <form noValidate className="space-y-4" onSubmit={handlePasswordSubmit}>
                                                 <div className="space-y-2">
                                                     <FloatingLabelInput
                                                         id="newPassword"
+                                                        autoComplete="new-password"
                                                         type={showPassword ? 'text' : 'password'}
                                                         value={newPassword}
                                                         onChange={(e) => setNewPassword(e.target.value)}
                                                         placeholder="New Password"
                                                         icon={<LockIcon />}
                                                         rightIcon={showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                                                        rightIconLabel={showPassword ? 'Hide password' : 'Show password'}
                                                         onRightIconClick={() => setShowPassword(!showPassword)}
                                                     />
                                                 </div>
@@ -435,6 +443,7 @@ const ForgotPasswordForm: React.FC = () => {
                                                 <div className="space-y-2">
                                                     <FloatingLabelInput
                                                         id="confirmPassword"
+                                                        autoComplete="new-password"
                                                         type={showPassword ? 'text' : 'password'}
                                                         value={confirmPassword}
                                                         onChange={(e) => setConfirmPassword(e.target.value)}

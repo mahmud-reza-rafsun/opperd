@@ -3,7 +3,8 @@ import { Roles } from "./constants/role";
 import { env } from "./lib/env";
 
 // Shudhu admin role dhukte parbe emon page gulo.
-const ADMIN_PATHS = ["/users", "/manage-products", "/manage-orders", "/sellers", "/settings"];
+// /settings ekhane nai — customer/seller/admin sobar nijer settings ache.
+const ADMIN_PATHS = ["/users", "/manage-products", "/manage-orders", "/sellers"];
 
 // Backend theke asha auth cookie-r nam gulo. Frontend nije kono
 // cookie bosay na — shudhu request-er cookie backend-e forward kore.
@@ -75,6 +76,7 @@ export const config = {
         "/manage-orders/:path*",
         "/sellers/:path*",
         "/settings",
+        "/profile",
         "/sell",
         "/checkout",
         "/orders/:path*",

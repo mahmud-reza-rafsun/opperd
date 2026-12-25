@@ -56,7 +56,7 @@ export default function CartView() {
                 <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
                     <div className="flex flex-col gap-4 lg:col-span-2">
                         {[1, 2].map((item) => (
-                            <div key={item} className="flex items-center gap-4 rounded-xl border border-border/60 p-4">
+                            <div key={item} className="flex items-center gap-4 rounded-xl border border-border/40 p-4">
                                 <Skeleton className="h-16 w-16 shrink-0 sm:h-20 sm:w-20" />
                                 <div className="flex-1 space-y-2">
                                     <Skeleton className="h-4 w-3/4" />
@@ -66,7 +66,7 @@ export default function CartView() {
                             </div>
                         ))}
                     </div>
-                    <div className="space-y-3 rounded-xl border border-border/60 p-4">
+                    <div className="space-y-3 rounded-xl border border-border/40 p-4">
                         <Skeleton className="h-5 w-32" />
                         <Skeleton className="h-4 w-full" />
                         <Skeleton className="h-11 w-full" />
@@ -79,21 +79,26 @@ export default function CartView() {
     if (items.length === 0) {
         return (
             <div className="container mx-auto max-w-3xl px-4 py-12 text-center sm:py-16">
-                <ShoppingCart className="mx-auto h-12 w-12 text-muted-foreground" />
-                <h1 className="mt-4 text-2xl font-bold">Your cart is empty</h1>
+                <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300"><ShoppingCart className="h-7 w-7" aria-hidden="true" /></span>
+                <h1 className="mt-4 text-2xl font-semibold">Your cart is empty</h1>
                 <p className="mt-2 text-muted-foreground">
                     You have not added any products yet.
                 </p>
-                <Button asChild className="mt-6 h-11 bg-blue-600 px-5 text-white hover:bg-blue-700 sm:h-9">
-                    <Link href="/products">Browse products</Link>
-                </Button>
+                <div className="mt-6 flex flex-wrap justify-center gap-2">
+                    <Button asChild className="h-11 bg-blue-600 px-5 font-medium text-white hover:bg-blue-700">
+                        <Link href="/products">Browse products</Link>
+                    </Button>
+                    <Button asChild variant="outline" className="h-11 px-5 font-medium">
+                        <Link href="/sell">Sell a product</Link>
+                    </Button>
+                </div>
             </div>
         );
     }
 
     return (
         <div className="container mx-auto max-w-5xl px-4 py-6 sm:py-8">
-            <h1 className="text-2xl font-bold sm:text-3xl">Your Cart</h1>
+            <h1 className="text-2xl font-semibold sm:text-3xl">Your Cart</h1>
 
             <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
                 {/* cart items list */}
@@ -124,7 +129,7 @@ export default function CartView() {
                                         size="icon"
                                         className="size-10 sm:size-8"
                                         onClick={() => changeQty(item.id, item.qty - 1)}
-                                        aria-label="Decrease quantity">
+                                        aria-label={item.qty <= 1 ? `Remove ${item.name}` : "Decrease quantity"}>
                                         <Minus className="h-4 w-4" />
                                     </Button>
                                     <span className="w-8 text-center font-medium">{item.qty}</span>
@@ -138,7 +143,7 @@ export default function CartView() {
                                     </Button>
                                 </div>
 
-                                <p className="ml-auto font-semibold sm:ml-0 sm:w-24 sm:shrink-0 sm:text-right">
+                                <p className="ml-auto font-medium sm:ml-0 sm:w-24 sm:shrink-0 sm:text-right">
                                     {formatPrice(item.price * item.qty, item.currency)}
                                 </p>
 
@@ -171,7 +176,7 @@ export default function CartView() {
                             </span>
                         </div>
                         {Object.entries(subtotals).map(([code, total]) => (
-                            <div key={code} className="flex items-center justify-between border-t pt-3 font-semibold">
+                            <div key={code} className="flex items-center justify-between border-t border-border/40 pt-3 font-medium">
                                 <span>Subtotal{Object.keys(subtotals).length > 1 ? ` (${code})` : ''}</span>
                                 <span>{formatPrice(total, code)}</span>
                             </div>

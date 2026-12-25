@@ -164,7 +164,7 @@ const loadEnvVars = (): EnvConfig => {
       CLOUDINARY_UPLOAD_PRESET: process.env.CLOUDINARY_UPLOAD_PRESET ?? "",
     },
     RATE_LIMIT_WINDOW_MS: process.env.RATE_LIMIT_WINDOW_MS || "900000",
-    RATE_LIMIT_MAX_REQUESTS: process.env.RATE_LIMIT_MAX_REQUESTS || "1000",
+    RATE_LIMIT_MAX_REQUESTS: process.env.RATE_LIMIT_MAX_REQUESTS || "3000",
     PLATFORM_COMMISSION_PERCENT: parseCommissionPercent(
       process.env.PLATFORM_COMMISSION_PERCENT,
     ),

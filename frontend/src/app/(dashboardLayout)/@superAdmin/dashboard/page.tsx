@@ -26,9 +26,9 @@ function StatCard({ icon, label, value, hint }: { icon: React.ReactNode; label: 
     return (
         <Card>
             <CardContent className="flex flex-col gap-1">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">{icon}</div>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary sm:h-9 sm:w-9">{icon}</div>
                 <p className="mt-2 text-sm font-medium text-muted-foreground">{label}</p>
-                <p className="text-2xl font-bold">{value}</p>
+                <p className="text-lg font-semibold tracking-tight break-words sm:text-2xl">{value}</p>
                 <p className="text-xs text-muted-foreground">{hint}</p>
             </CardContent>
         </Card>
@@ -78,7 +78,7 @@ async function AdminOverview() {
 
     return (
         <div className="space-y-4 sm:space-y-6">
-            <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
                 <StatCard icon={<Users className="h-5 w-5" />} label="Users" value={String(totalUsers)} hint="Registered accounts" />
                 <StatCard
                     icon={<Package className="h-5 w-5" />}
@@ -152,7 +152,7 @@ async function AdminOverview() {
 export default function Page() {
     return (
         <main className="mx-auto w-full max-w-6xl px-3 py-6 sm:px-6 sm:py-8 lg:px-8">
-            <h1 className="mb-4 text-xl font-bold sm:mb-6 sm:text-2xl">Admin Overview</h1>
+            <h1 className="mb-4 text-xl font-semibold tracking-tight sm:mb-6 sm:text-2xl">Admin Overview</h1>
             <Suspense
                 fallback={
                     <div className="space-y-4 sm:space-y-6" aria-label="Loading admin overview">

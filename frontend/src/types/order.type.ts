@@ -24,7 +24,15 @@ export interface Order {
     total: number;
     subtotal?: number;
     deliveryCharge?: number;
+    discountAmount?: number;
+    couponCode?: string;
+    currency?: string;
     createdAt?: string;
+    updatedAt?: string;
+    paidAt?: string;
+    refundedAt?: string;
+    trackingNumber?: string;
+    statusHistory: OrderStatusEvent[];
     items: OrderItem[];
     shippingName?: string;
     shippingPhone?: string;
@@ -75,26 +83,99 @@ export const COMMISSION_RATE = 0.1; // platform commission default 10%
 export const ORDER_STATUSES = [
     "PENDING",
     "PAID",
+    "PROCESSING",
     "SHIPPED",
+    "OUT_FOR_DELIVERY",
     "DELIVERED",
     "COMPLETED",
     "CANCELLED",
 ] as const;
 
+// Backend-er sequential transition-er sathe miliye: admin shudhu
+// porer dhap (ba shurute cancel) select korte parbe, skip hobe na —
+// tai timeline-er proti dhaper somoy record thake.
+export const NEXT_ORDER_STATUSES: Record<string, string[]> = {
+    PENDING: ["PAID", "CANCELLED"],
+    PAID: ["PROCESSING", "CANCELLED"],
+    PROCESSING: ["SHIPPED", "CANCELLED"],
+    SHIPPED: ["OUT_FOR_DELIVERY"],
+    OUT_FOR_DELIVERY: ["DELIVERED"],
+    DELIVERED: ["COMPLETED"],
+    COMPLETED: [],
+    CANCELLED: [],
+};
+
+export interface OrderStatusEvent {
+    status: string;
+    createdAt?: string;
+}
+
 // tracking timeline er step gulo; current step asol status theke ashe
 export const TRACKING_STEPS = [
-    { key: "PENDING", label: "Order placed" },
-    { key: "CONFIRMED", label: "Confirmed" },
-    { key: "SHIPPED", label: "Shipped" },
-    { key: "DELIVERED", label: "Delivered" },
+    { key: "PENDING", label: "Order placed", description: "We received your order." },
+    { key: "PAID", label: "Paid", description: "Payment is complete." },
+    { key: "PROCESSING", label: "Confirmed / Processing", description: "Your order is being prepared." },
+    { key: "SHIPPED", label: "Shipped", description: "Your order is on its way." },
+    { key: "OUT_FOR_DELIVERY", label: "Out for delivery", description: "Arriving soon — please keep your phone nearby." },
+    { key: "DELIVERED", label: "Delivered", description: "Your order has been delivered." },
+    { key: "COMPLETED", label: "Completed", description: "Order complete. Thank you!" },
 ] as const;
 
 export function trackingStepIndex(status: string): number {
     const s = status.toUpperCase();
-    if (s === "DELIVERED" || s === "COMPLETED") return 3;
-    if (s === "SHIPPED" || s === "OUT_FOR_DELIVERY") return 2;
-    if (s === "CONFIRMED" || s === "PROCESSING" || s === "PAID") return 1;
-    return 0; // PENDING ebong onno jekono status
+    const index = TRACKING_STEPS.findIndex((step) => step.key === s);
+    if (index >= 0) return index;
+    if (s === "CONFIRMED") return 2;
+    return 0; // onno jekono status
+}
+
+export interface TrackingStep {
+    key: string;
+    label: string;
+    description: string;
+    state: "done" | "current" | "upcoming";
+    at?: string;
+}
+
+/**
+ * Timeline-er dhap gula sajay: somoy status history theke, purono
+ * order-e history na thakle createdAt / paidAt / updatedAt fallback.
+ */
+export function buildTrackingSteps(order: {
+    status: string;
+    createdAt?: string;
+    updatedAt?: string;
+    paidAt?: string;
+    statusHistory?: OrderStatusEvent[];
+}): TrackingStep[] {
+    const status = order.status.toUpperCase();
+    const currentIndex = trackingStepIndex(status);
+    const history = order.statusHistory ?? [];
+    const historyAt = (key: string) =>
+        history.find(
+            (event) =>
+                event.status.toUpperCase() === key ||
+                (key === "PROCESSING" && event.status.toUpperCase() === "CONFIRMED"),
+        )?.createdAt;
+
+    return TRACKING_STEPS.map((step, index) => {
+        const state: TrackingStep["state"] =
+            status === "COMPLETED" || index < currentIndex
+                ? "done"
+                : index === currentIndex
+                  ? "current"
+                  : "upcoming";
+        const at =
+            historyAt(step.key) ??
+            (step.key === "PENDING"
+                ? order.createdAt
+                : step.key === "PAID"
+                  ? order.paidAt
+                  : index === currentIndex && state !== "upcoming"
+                    ? order.updatedAt
+                    : undefined);
+        return { ...step, state, at: state === "upcoming" ? undefined : at };
+    });
 }
 
 export function isOrderCancelled(status: string): boolean {
@@ -102,8 +183,21 @@ export function isOrderCancelled(status: string): boolean {
     return s === "CANCELLED" || s === "REFUNDED" || s === "RETURNED";
 }
 
-export function formatMoney(amount: number): string {
+export function formatMoney(amount: number, currency?: string): string {
     const value = Number.isFinite(amount) ? amount : 0;
+    const code = (currency || "BDT").toUpperCase();
+    if (code !== "BDT") {
+        try {
+            return new Intl.NumberFormat("en", {
+                style: "currency",
+                currency: code,
+                minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
+                maximumFractionDigits: 2,
+            }).format(value);
+        } catch {
+            return `${code} ${value.toLocaleString("en")}`;
+        }
+    }
     return `৳${value.toLocaleString("en-BD", {
         minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
         maximumFractionDigits: 2,
@@ -118,6 +212,20 @@ export function formatDate(value?: string): string {
         day: "numeric",
         month: "short",
         year: "numeric",
+    });
+}
+
+export function formatDateTime(value?: string): string {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    return date.toLocaleString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
     });
 }
 
@@ -187,8 +295,33 @@ export function normalizeOrder(raw: any): Order {
         paymentMethod: str(order.paymentMethod, order.payment?.method).toUpperCase(),
         total: num(order.totalAmount, order.total, order.grandTotal, order.amount),
         subtotal: num(order.subtotal, order.subTotal) || undefined,
-        deliveryCharge: num(order.deliveryCharge, order.shippingCharge, order.shippingCost) || undefined,
+        // backend field shippingFee; ager variant gulou rakha holo
+        deliveryCharge:
+            num(order.deliveryCharge, order.shippingFee, order.shippingCharge, order.shippingCost) ||
+            undefined,
+        discountAmount: num(order.discountAmount, order.discount) || undefined,
+        couponCode: str(order.couponCode) || undefined,
+        currency: str(order.currency).toUpperCase() || undefined,
         createdAt: str(order.createdAt, order.placedAt, order.date) || undefined,
+        updatedAt: str(order.updatedAt) || undefined,
+        paidAt: str(order.paidAt) || undefined,
+        trackingNumber: str(order.trackingNumber) || undefined,
+        refundedAt:
+            str(
+                order.refundedAt,
+                (Array.isArray(order.payments) ? order.payments : []).find(
+                    (payment: AnyRecord) => payment?.status === "REFUNDED",
+                )?.refundedAt,
+            ) || undefined,
+        statusHistory: (Array.isArray(order.statusHistory)
+            ? order.statusHistory
+            : Array.isArray(order.history)
+              ? order.history
+              : []
+        ).map((event: AnyRecord) => ({
+            status: str(event?.status).toUpperCase(),
+            createdAt: str(event?.createdAt, event?.at, event?.date) || undefined,
+        })),
         items: rawItems.map((item: AnyRecord, index: number) => {
             const product: AnyRecord = item.product ?? {};
             return {

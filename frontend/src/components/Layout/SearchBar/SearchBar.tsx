@@ -4,7 +4,6 @@ import * as React from "react";
 import {
     Command,
     CommandDialog,
-    CommandEmpty,
     CommandGroup,
     CommandInput,
     CommandItem,
@@ -44,6 +43,7 @@ export default function SearchBar({ withDialog = true }: { withDialog?: boolean 
     const [searchTerm, setSearchTerm] = React.useState("");
     const [products, setProducts] = React.useState<Product[]>([]);
     const [loading, setLoading] = React.useState(false);
+    const [searchError, setSearchError] = React.useState(false);
 
     React.useEffect(() => {
         if (!withDialog) return;
@@ -63,6 +63,7 @@ export default function SearchBar({ withDialog = true }: { withDialog?: boolean 
         if (!open || !searchTerm.trim()) {
             setProducts([]);
             setLoading(false);
+            setSearchError(false);
             return;
         }
 
@@ -87,8 +88,12 @@ export default function SearchBar({ withDialog = true }: { withDialog?: boolean 
                 }),
             );
             if (result.error) {
+                // Backend fail hole demo match thakle setai, na hole
+                // "no products" na bole error state dekhai
+                setSearchError(demoMatches.length === 0);
                 setProducts(demoMatches);
             } else {
+                setSearchError(false);
                 const productList = result.data?.data || result.data || [];
                 const realList: Product[] = (Array.isArray(productList) ? productList : []).map(
                     (item: any) => ({
@@ -121,7 +126,8 @@ export default function SearchBar({ withDialog = true }: { withDialog?: boolean 
             <Button
                 onClick={() => setOpen(true)}
                 variant="outline"
-                className="relative h-10 w-10 shrink-0 rounded-lg p-0 lg:w-80 lg:justify-start lg:px-4 lg:py-2.5 xl:w-96"
+                aria-label="Search products"
+                className="relative h-10 w-10 shrink-0 rounded-lg p-0 lg:w-64 lg:justify-start lg:px-4 lg:py-2.5 xl:w-80"
             >
                 <SearchIcon className="size-4 shrink-0 text-muted-foreground lg:mr-3" />
 
@@ -137,7 +143,10 @@ export default function SearchBar({ withDialog = true }: { withDialog?: boolean 
             {withDialog && (
             <CommandDialog
                 open={open}
-                onOpenChange={setOpen}
+                onOpenChange={(next) => {
+                    setOpen(next);
+                    if (!next) setSearchTerm("");
+                }}
                 className="top-[24%] translate-y-0 max-w-[calc(100%-2rem)] sm:max-w-lg rounded-xl"
             >
                 <Command shouldFilter={false} className="rounded-xl">
@@ -162,21 +171,41 @@ export default function SearchBar({ withDialog = true }: { withDialog?: boolean 
                                 ))}
                             </div>
                         ) : products.length === 0 ? (
-                            <CommandEmpty>
-                                {searchTerm.trim()
-                                    ? "No products found."
-                                    : "Start typing to search products."}
-                            </CommandEmpty>
+                            <div className="px-4 py-8 text-center">
+                                <p className="text-sm font-medium">
+                                    {searchError
+                                        ? "Search is unavailable right now."
+                                        : searchTerm.trim()
+                                          ? `No products found for "${searchTerm.trim()}".`
+                                          : "Start typing to search products."}
+                                </p>
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    {searchError
+                                        ? "Please try again in a moment, or browse all products."
+                                        : "Try a shorter word, or browse everything instead."}
+                                </p>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="mt-4 h-10 px-4 font-medium"
+                                    onClick={() => {
+                                        setOpen(false);
+                                        router.push("/products");
+                                    }}
+                                >
+                                    Browse all products
+                                </Button>
+                            </div>
                         ) : (
                             <CommandGroup heading="Products">
                                 {products.map((product) => (
                                     <CommandItem
                                         key={product.id}
-                                        value={product.productTitle}
+                                        value={`${product.id}-${product.productTitle}`}
                                         onSelect={() => { setOpen(false); router.push(`/products/${product.id}`); }}
                                         className="cursor-pointer"
                                     >
-                                        <div className="flex items-center gap-3">
+                                        <div className="flex min-w-0 items-center gap-3">
                                             <div className="relative size-9 shrink-0 overflow-hidden rounded-md bg-muted">
                                                 <Image
                                                     src={product.images}
@@ -186,10 +215,10 @@ export default function SearchBar({ withDialog = true }: { withDialog?: boolean 
                                                 />
                                             </div>
 
-                                            <span>{product.productTitle}</span>
+                                            <span className="truncate">{product.productTitle}</span>
                                         </div>
 
-                                        <span className="ml-auto text-xs text-muted-foreground">
+                                        <span className="ml-auto shrink-0 text-xs text-muted-foreground">
                                             {product.price}
                                         </span>
                                     </CommandItem>
@@ -202,7 +231,7 @@ export default function SearchBar({ withDialog = true }: { withDialog?: boolean 
                                             `/products?search=${encodeURIComponent(searchTerm.trim())}`,
                                         );
                                     }}
-                                    className="cursor-pointer font-medium text-blue-600 dark:text-blue-400"
+                                    className="min-h-10 cursor-pointer font-medium text-blue-600 dark:text-blue-400"
                                 >
                                     View all results for &ldquo;{searchTerm.trim()}&rdquo;
                                 </CommandItem>
@@ -212,7 +241,7 @@ export default function SearchBar({ withDialog = true }: { withDialog?: boolean 
 
                     <CommandSeparator />
 
-                    <div className="text-muted-foreground flex flex-wrap items-center gap-4 p-4">
+                    <div className="text-muted-foreground hidden flex-wrap items-center gap-4 p-4 sm:flex">
                         <div className="flex flex-1 items-center gap-2">
                             <kbd className="rounded border px-1 text-sm">esc</kbd>
                             <span>To close</span>

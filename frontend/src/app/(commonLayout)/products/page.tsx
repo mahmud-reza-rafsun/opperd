@@ -2,8 +2,10 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getProductsPage } from '@/components/actions/product.action';
-import ProductListClient, { PRODUCTS_PAGE_SIZE } from '@/components/Layout/Products/ProductListClient';
-import Products from '@/components/Layout/Products/Products';
+import ProductListClient, {
+    PRODUCTS_PAGE_SIZE,
+    type ProductPageResult,
+} from '@/components/Layout/Products/ProductListClient';
 import { productService } from '@/service/product.service';
 import { categoryService } from '@/service/category.service';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -19,6 +21,47 @@ export const metadata: Metadata = {
         'Browse products for sale on Opperd — second-hand and new items across categories, with prices and shipping info.',
 };
 
+// Search-er batch: backend list API searchTerm + categoryId + page/limit
+// ekshathe support kore, tai search-eo category filter server-ei hoy ar
+// infinite scroll batch hishebe ashe (age search API theke prothom 10ta-i
+// asto, category filter client-e hoto).
+async function fetchSearchPage(
+    search: string,
+    categoryId: string | undefined,
+    page: number,
+): Promise<ProductPageResult> {
+    const response = await productService.getAllProducts({
+        page,
+        limit: PRODUCTS_PAGE_SIZE,
+        categoryId,
+        searchTerm: search,
+    });
+    if (response?.error || !response?.data) {
+        return {
+            success: false,
+            items: [],
+            page,
+            hasMore: false,
+            error: response?.error || 'Failed to load products.',
+        };
+    }
+    const payload = response.data;
+    const items = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload.data)
+          ? payload.data
+          : [];
+    const totalPages = Number(payload?.meta?.totalPages);
+    return {
+        success: true,
+        items,
+        page,
+        hasMore: Number.isFinite(totalPages)
+            ? page < totalPages
+            : items.length === PRODUCTS_PAGE_SIZE,
+    };
+}
+
 async function ProductListFetcher({
     search,
     categoryId,
@@ -33,45 +76,23 @@ async function ProductListFetcher({
     // demo diye page bhora thakbe — all products kokhonoi khali na.
     const demoItems = searchDemoProducts(search, categoryId, categoryName);
 
-    // Search thakle search API; na hole page/limit pagination shoho list,
-    // jate notun post kora product shobar age (createdAt desc) ashe.
-    if (search) {
-        const response = await productService.searchProducts({ searchTerm: search });
-        const data = response?.data;
-        const items = Array.isArray(data) ? data : Array.isArray(data?.data) ? data.data : [];
-        const filtered = categoryId
-            ? items.filter(
-                  (item: any) =>
-                      item.categoryId === categoryId ||
-                      item.category?.id === categoryId ||
-                      (categoryName &&
-                          item.category?.name?.toLowerCase() === categoryName.toLowerCase()),
-              )
-            : items;
-        const merged = [...filtered, ...demoItems].filter(
-            (item: any, index: number, list: any[]) =>
-                list.findIndex((entry) => entry.id === item.id) === index,
-        );
-        if (merged.length === 0) {
-            return response?.error ? (
-                <ListError message={response.error} />
-            ) : (
-                <ListEmpty message={`No products found for "${search}".`} />
-            );
-        }
-        return <Products products={merged} />;
-    }
-
     // Demo category select korle backend-e oi id nai — real list khali dhore
     // shudhu demo dekhai, bhul error na.
     const isDemoCategory = categoryId?.startsWith('demo-cat-');
-    const result = isDemoCategory
-        ? { success: true, items: [], hasMore: false, error: undefined as string | undefined }
-        : await getProductsPage({
-              page: 1,
-              limit: PRODUCTS_PAGE_SIZE,
-              categoryId,
-          });
+
+    // Prothom batch server theke; porer batch scroll-e auto load hobe
+    // (ProductListClient). Backend-e page/limit thake scale-er jonno,
+    // user pagination UI dekhe na.
+    const result: ProductPageResult = isDemoCategory
+        ? { success: true, items: [], page: 1, hasMore: false }
+        : search
+          ? await fetchSearchPage(search, categoryId, 1)
+          : await getProductsPage({
+                page: 1,
+                limit: PRODUCTS_PAGE_SIZE,
+                categoryId,
+            });
+
     if (!result.success && demoItems.length === 0) {
         return <ListError message={result.error || 'Failed to load products.'} />;
     }
@@ -79,21 +100,34 @@ async function ProductListFetcher({
         return (
             <ListEmpty
                 message={
-                    categoryId
-                        ? 'No products in this category yet.'
-                        : 'No products found. Be the first to sell something!'
+                    search
+                        ? `No products found for "${search}".`
+                        : categoryId
+                          ? 'No products in this category yet.'
+                          : 'No products found. Be the first to sell something!'
                 }
+                showClear={Boolean(search)}
             />
         );
     }
+
+    // Search thakle porer batch ei server function diye ashe — search +
+    // category filter closure-te bandha, client shudhu page number pathay.
+    async function loadNextSearchPage(nextPage: number): Promise<ProductPageResult> {
+        'use server';
+        const page = Math.min(10000, Math.max(1, Math.floor(nextPage) || 1));
+        return fetchSearchPage(search ?? '', categoryId, page);
+    }
+
     return (
         <div className="pb-10">
             <ProductListClient
-                key={categoryId ?? 'all'}
+                key={`${search ?? ''}-${categoryId ?? 'all'}`}
                 initialItems={result.items}
                 initialHasMore={result.success ? result.hasMore : false}
                 categoryId={categoryId}
                 demoItems={demoItems}
+                loadNextPage={search && !isDemoCategory ? loadNextSearchPage : undefined}
             />
         </div>
     );
@@ -111,13 +145,23 @@ function ListError({ message }: { message: string }) {
     );
 }
 
-function ListEmpty({ message }: { message: string }) {
+function ListEmpty({ message, showClear = false }: { message: string; showClear?: boolean }) {
     return (
-        <div className="px-4 py-10 text-center break-words">
-            <p className="text-muted-foreground">{message}</p>
-            <Button asChild className="mt-5 h-11 bg-blue-600 px-5 text-white hover:bg-blue-700">
-                <Link href="/sell">Sell a product</Link>
-            </Button>
+        <div className="px-4 py-12 text-center break-words">
+            <p className="font-medium">{message}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+                Try a different search or category.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {showClear && (
+                    <Button asChild className="h-11 bg-blue-600 px-5 font-medium text-white hover:bg-blue-700">
+                        <Link href="/products">Clear search</Link>
+                    </Button>
+                )}
+                <Button asChild variant="outline" className="h-11 px-5 font-medium">
+                    <Link href="/sell">Sell a product</Link>
+                </Button>
+            </div>
         </div>
     );
 }
@@ -173,7 +217,7 @@ export default async function Page({
     return (
         <main className="min-h-screen bg-background">
             <div className="container mx-auto px-4 pt-6 sm:px-6 sm:pt-8 lg:px-8">
-                <h1 className="text-2xl font-bold tracking-tight break-words sm:text-3xl">
+                <h1 className="text-2xl font-semibold tracking-tight break-words sm:text-3xl">
                     {searchTerm
                         ? `Results for "${searchTerm}"`
                         : activeCategory
@@ -192,6 +236,7 @@ export default async function Page({
                     <Input
                         type="search"
                         name="search"
+                        aria-label="Search products"
                         defaultValue={searchTerm ?? ''}
                         placeholder="Search products..."
                         className="h-11 min-w-0 flex-1"
@@ -207,6 +252,14 @@ export default async function Page({
                         Search
                     </Button>
                 </form>
+                {(searchTerm || categoryId) && (
+                    <Link
+                        href="/products"
+                        className="mt-3 inline-flex min-h-10 items-center text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
+                    >
+                        Clear search &amp; filters
+                    </Link>
+                )}
             </div>
 
             <Suspense

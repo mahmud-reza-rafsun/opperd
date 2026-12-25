@@ -20,7 +20,10 @@ import NotificationDropdown from "@/components/Layout/Navbar/Notification";
 
 const pageTitles: Record<string, string> = {
     dashboard: "Dashboard",
+    seller: "Seller dashboard",
+    visitors: "Visitors",
     users: "Users",
+    sellers: "Sellers",
     "manage-products": "Products",
     "manage-orders": "Orders",
     settings: "Settings",
@@ -40,7 +43,7 @@ export default function DashboardNavbar() {
             .join(" ");
 
     return (
-        <header className="sticky top-2 z-30 mx-3 flex h-12.5 shrink-0 items-center justify-between gap-2 rounded-lg border bg-background dark:bg-[#171717] px-3 sm:mx-6 sm:px-5 lg:mx-8">
+        <header className="sticky top-2 z-30 mx-3 flex h-12.5 shrink-0 items-center justify-between gap-2 rounded-lg border border-border/60 bg-background dark:bg-[#171717] px-3 sm:mx-6 sm:px-5 lg:mx-8">
             <div className="flex min-w-0 items-center gap-3">
                 <SidebarTrigger className="-ml-1 size-10 shrink-0 sm:size-9">
                     <PanelLeft className="size-5" />
@@ -55,18 +58,19 @@ export default function DashboardNavbar() {
 
                     <ChevronRight className="hidden size-3 text-muted-foreground sm:inline" />
 
-                    <h1 className="truncate font-semibold">
+                    <span className="truncate font-medium" aria-current="page">
                         {pageTitle}
-                    </h1>
+                    </span>
                 </div>
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
                 <Link
                     href="/"
-                    className="hidden h-10 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors hover:bg-accent sm:inline-flex sm:h-9">
+                    aria-label="View site"
+                    className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-border/60 px-2.5 text-sm font-medium transition-colors hover:bg-accent sm:h-9 sm:px-3">
                     <Store className="size-4" />
-                    View site
+                    <span className="hidden sm:inline">View site</span>
                 </Link>
                 <NotificationDropdown />
                 <Theme />

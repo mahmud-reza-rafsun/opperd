@@ -36,7 +36,7 @@ export default async function Page() {
                     <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-12">
                         <Card className="mx-auto w-full max-w-2xl">
                             <CardHeader>
-                                <CardTitle className="flex items-center gap-2 text-xl font-bold tracking-tight break-words sm:text-2xl">
+                                <CardTitle className="flex items-center gap-2 text-xl font-semibold tracking-tight break-words sm:text-2xl">
                                     {suspended ? (
                                         <AlertTriangle className="h-6 w-6 shrink-0 text-destructive" />
                                     ) : (
@@ -59,7 +59,7 @@ export default async function Page() {
                                         Please open your seller dashboard and try again.
                                     </p>
                                 )}
-                                <Button asChild className="h-11 w-full font-semibold sm:w-auto sm:px-8">
+                                <Button asChild className="h-11 w-full font-medium sm:w-auto sm:px-8">
                                     <Link href="/dashboard/seller">
                                         {suspended
                                             ? 'Go to Seller Dashboard'
@@ -97,7 +97,7 @@ export default async function Page() {
             <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-12">
                 <Card className="mx-auto w-full max-w-2xl">
                     <CardHeader>
-                        <CardTitle className="text-xl font-bold tracking-tight break-words sm:text-2xl">
+                        <CardTitle className="text-xl font-semibold tracking-tight break-words sm:text-2xl">
                             Sell a Product
                         </CardTitle>
                         <CardDescription>

@@ -2,17 +2,34 @@ import { FestivalTheme, Prisma } from "@prisma/client";
 import { prisma } from "../../database/prisma";
 import { envVars } from "../../config/env";
 import { notifyAllUsers } from "../notification/notification.service";
+import { cacheDel, cacheGet, cacheSet } from "../../config/cache";
+
+// Site setting prottek page/order-e lage kintu pray bodlay na:
+// 60s cache, admin update korlei invalidate.
+const SETTINGS_CACHE_KEY = "site-settings:v1";
+const THEME_CACHE_KEY = "site-theme:v1";
+const invalidateSettingsCache = async () => {
+  await Promise.all([cacheDel(SETTINGS_CACHE_KEY), cacheDel(THEME_CACHE_KEY)]);
+};
 
 // Singleton row; na thakle NORMAL default (DB thakle-i eta chole,
 // env/DB na thakle app.ts agei clear 503 dey).
 const getTheme = async () => {
+  const cached = await cacheGet<{
+    festivalTheme: FestivalTheme;
+    bannerText: string | null;
+  }>(THEME_CACHE_KEY);
+  if (cached) return cached;
   const setting = await prisma.siteSetting.findUnique({
     where: { id: "site" },
+    select: { festivalTheme: true, bannerText: true },
   });
-  return {
+  const theme = {
     festivalTheme: setting?.festivalTheme ?? FestivalTheme.NORMAL,
     bannerText: setting?.bannerText ?? null,
   };
+  await cacheSet(THEME_CACHE_KEY, theme, 60);
+  return theme;
 };
 
 
@@ -73,6 +90,7 @@ const updateTheme = async (payload: {
         : {}),
     },
   });
+  await invalidateSettingsCache();
   await notifyFestivalLaunch(previous?.festivalTheme, setting.festivalTheme, setting.bannerText);
   return {
     festivalTheme: setting.festivalTheme,
@@ -115,10 +133,17 @@ const serializeSiteSettings = (
 
 const getSiteSettings = async () => {
   try {
+    const cached =
+      await cacheGet<ReturnType<typeof serializeSiteSettings>>(
+        SETTINGS_CACHE_KEY,
+      );
+    if (cached) return cached;
     const setting = await prisma.siteSetting.findUnique({
       where: { id: "site" },
     });
-    return serializeSiteSettings(setting);
+    const serialized = serializeSiteSettings(setting);
+    await cacheSet(SETTINGS_CACHE_KEY, serialized, 60);
+    return serialized;
   } catch (error) {
     console.warn("[site-settings] Falling back to defaults:", error);
     return defaultSiteSettings();
@@ -169,6 +194,7 @@ const updateSiteSettings = async (payload: IUpdateSiteSettingsPayload) => {
     },
     update: data,
   });
+  await invalidateSettingsCache();
   await notifyFestivalLaunch(previous?.festivalTheme, setting.festivalTheme, setting.bannerText);
   return serializeSiteSettings(setting);
 };
@@ -184,6 +210,13 @@ export const getOrderPricing = async (
   client: Prisma.TransactionClient | typeof prisma = prisma,
 ) => {
   try {
+    if (client === prisma) {
+      const settings = await getSiteSettings();
+      return {
+        commissionPercent: settings.commissionPercent,
+        deliveryCharge: new Prisma.Decimal(settings.deliveryCharge).toDecimalPlaces(2),
+      };
+    }
     const setting = await client.siteSetting.findUnique({
       where: { id: "site" },
       select: { commissionPercent: true, deliveryCharge: true },

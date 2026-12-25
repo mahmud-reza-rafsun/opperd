@@ -398,7 +398,19 @@ const getDashboard = async (userId: string) => {
       take: 50,
       include: {
         order: {
-          select: { id: true, status: true, currency: true, createdAt: true },
+          select: {
+            id: true,
+            status: true,
+            currency: true,
+            createdAt: true,
+            updatedAt: true,
+            paidAt: true,
+            statusHistory: {
+              select: { status: true, createdAt: true },
+              orderBy: { createdAt: "asc" },
+            },
+            payments: { select: { status: true, refundedAt: true } },
+          },
         },
       },
     }),
@@ -574,6 +586,15 @@ const getAdminList = async () => {
     pendingPayouts.map((row) => [row.sellerId, row._count._all]),
   );
 
+  // Payout request seller onujayi agei Map-e sajai: age prottek
+  // seller-er jonno puro list filter hoto O(sellers x payouts).
+  const payoutsBySeller = new Map<string, typeof payoutRequests>();
+  for (const request of payoutRequests) {
+    const list = payoutsBySeller.get(request.sellerId) ?? [];
+    list.push(request);
+    payoutsBySeller.set(request.sellerId, list);
+  }
+
   const sellers = profiles.map((profile) => {
     const { user, ...rest } = profile;
     const { _count, ...userInfo } = user;
@@ -583,9 +604,9 @@ const getAdminList = async () => {
       productCount: _count.products,
       totalEarning: round2(earningMap.get(profile.userId) ?? 0),
       pendingPayouts: pendingMap.get(profile.userId) ?? 0,
-      payoutRequests: payoutRequests
-        .filter((request) => request.sellerId === profile.userId)
-        .map((request) => ({ ...request, amount: toNumber(request.amount) })),
+      payoutRequests: (payoutsBySeller.get(profile.userId) ?? []).map(
+        (request) => ({ ...request, amount: toNumber(request.amount) }),
+      ),
     };
   });
 

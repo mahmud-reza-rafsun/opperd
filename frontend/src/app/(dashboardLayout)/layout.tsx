@@ -6,6 +6,7 @@ import {
 
 import DashboardSidebar from "./_components/Sidebar/Sidebar";
 import DashboardNavbar from "./_components/Navbar/DashboardNavbar";
+import DashboardLoading from "./loading";
 import { Roles } from "@/constants/role";
 import { userService } from "@/service/user.service";
 
@@ -19,7 +20,7 @@ export default function DashboardLayout({
     customer: React.ReactNode;
 }) {
     return (
-        <Suspense fallback={null}>
+        <Suspense fallback={<DashboardLoading />}>
             <DashboardContent
                 superAdmin={superAdmin}
                 cxAdmin={cxAdmin}

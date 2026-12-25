@@ -33,7 +33,6 @@ const LINK_GROUPS: LinkGroup[] = [
         links: [
             { label: "About Us", key: "about" },
             { label: "Career", key: "career" },
-            { label: "Case Studies", key: "case-studies" },
             { label: "Contact us", key: "contact" },
         ],
     },
@@ -85,19 +84,19 @@ export default function Footer() {
                         {/* Brand + contact */}
                         <div>
                             <Link href="/" aria-label="Opperd home" className="inline-flex min-h-10 items-center gap-3">
-                                <span className="text-xl font-bold tracking-tight text-primary sm:text-2xl">
+                                <span className="text-xl font-semibold tracking-tight text-primary sm:text-2xl">
                                     {BRAND}
                                 </span>
                             </Link>
 
                             <div className="mt-3">
-                                <h4 className="text-sm font-bold text-neutral-950 dark:text-white">Address</h4>
+                                <h4 className="text-sm font-semibold text-neutral-950 dark:text-white">Address</h4>
                                 <p className="mt-2 text-xs text-neutral-600 dark:text-neutral-400">{ADDRESS}</p>
                             </div>
 
                             <div className="mt-3">
-                                <h4 className="text-sm font-bold text-neutral-950 dark:text-white">Contact Info</h4>
-                                <p className="mt-2 text-xs text-neutral-600 dark:text-neutral-400">{PHONE}</p>
+                                <h4 className="text-sm font-semibold text-neutral-950 dark:text-white">Contact Info</h4>
+                                <p className="mt-2 text-xs text-neutral-600 dark:text-neutral-400"><a href={`tel:${PHONE.replace(/[^+\d]/g, "")}`} className="hover:text-neutral-950 dark:hover:text-white">{PHONE}</a></p>
                                 <p className="mt-1 text-xs break-all text-neutral-600 dark:text-neutral-400"><a href={`mailto:${EMAIL}`} className="hover:text-neutral-950 dark:hover:text-white">{EMAIL}</a></p>
                             </div>
 
@@ -121,24 +120,24 @@ export default function Footer() {
                         <div className="grid grid-cols-2 gap-6 sm:gap-8 lg:contents">
                             {LINK_GROUPS.slice(0, 2).map((group) => (
                                 <div key={group.title} className="lg:text-right">
-                                    <h4 className="text-sm font-bold text-neutral-950 dark:text-white">
+                                    <h4 className="text-sm font-semibold text-neutral-950 dark:text-white">
                                         {group.title}
                                     </h4>
-                                    <ul className="mt-5 space-y-4">
+                                    <ul className="mt-5 space-y-1.5">
                                         {group.links.map((link) => (
                                             <li key={link.label}>
                                                 {"key" in link ? (
                                                     <button
                                                         type="button"
                                                         onClick={() => handleOpenPolicy(link.key)}
-                                                        className="inline-block cursor-pointer py-1 text-left text-xs break-words text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white"
+                                                        className="inline-flex min-h-9 cursor-pointer items-center py-1 text-left text-xs break-words text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white"
                                                     >
                                                         {link.label}
                                                     </button>
                                                 ) : (
                                                     <Link
                                                         href={link.href}
-                                                        className="inline-block py-1 text-xs break-words text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white"
+                                                        className="inline-flex min-h-9 items-center py-1 text-xs break-words text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white"
                                                     >
                                                         {link.label}
                                                     </Link>
@@ -153,24 +152,24 @@ export default function Footer() {
                         {/* Legal Policy (Mobile e niche) */}
                         {LINK_GROUPS.slice(2).map((group) => (
                             <div key={group.title} className="lg:text-right">
-                                <h4 className="text-sm font-bold text-neutral-950 dark:text-white">
+                                <h4 className="text-sm font-semibold text-neutral-950 dark:text-white">
                                     {group.title}
                                 </h4>
-                                <ul className="mt-5 space-y-4">
+                                <ul className="mt-5 space-y-1.5">
                                     {group.links.map((link) => (
                                         <li key={link.label}>
                                             {"key" in link ? (
                                                 <button
                                                     type="button"
                                                     onClick={() => handleOpenPolicy(link.key)}
-                                                    className="inline-block cursor-pointer py-1 text-left text-xs break-words text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white"
+                                                    className="inline-flex min-h-9 cursor-pointer items-center py-1 text-left text-xs break-words text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white"
                                                 >
                                                     {link.label}
                                                 </button>
                                             ) : (
                                                 <Link
                                                     href={link.href}
-                                                    className="inline-block py-1 text-xs break-words text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white"
+                                                    className="inline-flex min-h-9 items-center py-1 text-xs break-words text-neutral-600 hover:text-neutral-950 dark:text-neutral-400 dark:hover:text-white"
                                                 >
                                                     {link.label}
                                                 </Link>

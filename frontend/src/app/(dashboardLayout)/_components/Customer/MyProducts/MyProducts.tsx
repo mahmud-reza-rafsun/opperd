@@ -15,7 +15,7 @@ export default function MyProducts({ products }: { products: MyProduct[] }) {
                     <Link
                         href={`/products/${product.id}`}
                         aria-label={`${product.title}, ${formatMoney(product.price)}, ${prettyStatus(product.status)}`}
-                        className="group relative block overflow-hidden rounded-md bg-muted focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
+                        className="group relative block overflow-hidden rounded-md bg-muted focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
                     >
                         <ProductThumb
                             src={product.image}
@@ -30,10 +30,10 @@ export default function MyProducts({ products }: { products: MyProduct[] }) {
                         >
                             <span className="line-clamp-3 break-words">{product.title}</span>
                         </span>
-                        <span className="absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm sm:text-[11px]">
+                        <span className="absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm sm:text-[11px]">
                             {prettyStatus(product.status)}
                         </span>
-                        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-2 pt-5 pb-1.5 text-xs font-bold text-white sm:text-sm">
+                        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-2 pt-5 pb-1.5 text-xs font-medium text-white sm:text-sm">
                             {formatMoney(product.price)}
                         </span>
                     </Link>

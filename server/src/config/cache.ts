@@ -105,15 +105,40 @@ export const cacheDel = async (key: string): Promise<void> => {
 // purono list cache key gula emnitei invalid hoye jabe (TTL-e muche jabe).
 const versionKey = (namespace: string) => `cache-version:${namespace}`;
 
+// Version prottek list request-e lage: memory mirror thakle Redis
+// round-trip bache. Mirror 5s por refresh hoy, tai onno instance
+// bump korle sorboccho 5s stale thakte pare (list TTL emnitei 60s).
+const versionMirror = new Map<string, { version: number; at: number }>();
+
 export const getCacheVersion = async (namespace: string): Promise<number> => {
-  const version = await cacheGet<number>(versionKey(namespace));
-  return version ?? 1;
+  const mirror = versionMirror.get(namespace);
+  if (mirror && Date.now() - mirror.at < 5_000) return mirror.version;
+  const version = (await cacheGet<number>(versionKey(namespace))) ?? 1;
+  versionMirror.set(namespace, { version, at: Date.now() });
+  return version;
 };
 
 export const bumpCacheVersion = async (namespace: string): Promise<void> => {
+  // Redis thakle atomic INCR: ekshathe duita bump holeo version
+  // harabe na (age get+set race chhilo).
+  try {
+    const redis = await getRedis();
+    if (redis) {
+      let next = await redis.incr(versionKey(namespace));
+      // Key age na thakle INCR 1 dey, kintu default version-o 1 —
+      // tahole purono list cache invalid hoto na. Tai 2 theke shuru.
+      if (next < 2) next = await redis.incr(versionKey(namespace));
+      memorySet(versionKey(namespace), JSON.stringify(next), 60 * 60 * 24);
+      versionMirror.set(namespace, { version: next, at: Date.now() });
+      return;
+    }
+  } catch {
+    // niche in-memory path
+  }
   const current = await getCacheVersion(namespace);
   // Version key lomba TTL: na hole purono key abar valid hoye jete pare
   await cacheSet(versionKey(namespace), current + 1, 60 * 60 * 24);
+  versionMirror.set(namespace, { version: current + 1, at: Date.now() });
 };
 
 export const isRedisCacheEnabled = () => Boolean(envVars.REDIS_URL);

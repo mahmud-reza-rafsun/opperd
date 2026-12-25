@@ -31,10 +31,11 @@ model Order {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  buyer    User            @relation(fields: [buyerId], references: [id])
-  items    OrderItem[]
-  payments Payment[]
-  earnings SellerEarning[]
+  buyer         User                 @relation(fields: [buyerId], references: [id])
+  items         OrderItem[]
+  payments      Payment[]
+  earnings      SellerEarning[]
+  statusHistory OrderStatusHistory[]
 
   @@index([buyerId, createdAt])
   @@index([status, createdAt])
@@ -96,4 +97,18 @@ model SellerEarning {
   @@index([orderId])
   @@index([status, createdAt])
   @@map("seller_earning")
+}
+
+// Tracking timeline-er jonno: proti status change-er somoy ekhane thake,
+// buyer/seller/admin sobai eki timeline dekhe.
+model OrderStatusHistory {
+  id        String      @id @default(uuid())
+  orderId   String
+  status    OrderStatus
+  createdAt DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_status_history")
 }

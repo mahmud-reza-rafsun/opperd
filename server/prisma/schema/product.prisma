@@ -36,5 +36,7 @@ model Product {
   @@index([categoryId, createdAt])
   @@index([status, createdAt])
   @@index([isDeleted, status, createdAt])
+  @@index([isFeatured, status, createdAt])
+  @@index([status, isDeleted, price])
   @@map("product")
 }

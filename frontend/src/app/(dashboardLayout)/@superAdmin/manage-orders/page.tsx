@@ -34,7 +34,7 @@ async function OrdersList() {
 export default function Page() {
     return (
         <main className="mx-auto w-full max-w-6xl px-3 py-6 sm:px-6 sm:py-8 lg:px-8">
-            <h1 className="mb-4 text-xl font-bold sm:mb-6 sm:text-2xl">Orders</h1>
+            <h1 className="mb-4 text-xl font-semibold tracking-tight sm:mb-6 sm:text-2xl">Orders</h1>
             <Card>
                 <CardHeader>
                     <CardTitle>All orders</CardTitle>

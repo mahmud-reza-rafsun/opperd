@@ -208,7 +208,7 @@ export default function SellerProfileForm({
                 />
             </div>
 
-            <Button type="submit" disabled={busy} className="h-11 w-full font-semibold sm:w-auto sm:px-8">
+            <Button type="submit" disabled={busy} className="h-11 w-full sm:w-auto sm:px-8">
                 {busy
                     ? "Saving..."
                     : mode === "create"

@@ -196,14 +196,14 @@ function DeleteProductDialog({ product }: { product: MyProduct }) {
                     Delete
                 </Button>
             </AlertDialogTrigger>
-            <AlertDialogContent className="w-[96vw] max-w-md">
+            <AlertDialogContent className="top-1/2 max-h-[92vh] w-[calc(100vw-2rem)] max-w-md overflow-y-auto">
                 <AlertDialogHeader>
                     <AlertDialogTitle>Delete this product?</AlertDialogTitle>
                     <AlertDialogDescription>
                         “{product.title}” will be removed from the marketplace. This cannot be undone.
                     </AlertDialogDescription>
                 </AlertDialogHeader>
-                <AlertDialogFooter>
+                <AlertDialogFooter className="gap-2">
                     <AlertDialogCancel className="h-11 cursor-pointer sm:h-10">Cancel</AlertDialogCancel>
                     <AlertDialogAction
                         className="h-11 cursor-pointer bg-destructive text-white hover:bg-destructive/90 sm:h-10"

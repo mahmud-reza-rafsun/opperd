@@ -103,7 +103,7 @@ export const applyCouponInTransaction = async (
 
 // --- Admin CRUD ---
 const listCoupons = () =>
-  prisma.coupon.findMany({ orderBy: { createdAt: "desc" } });
+  prisma.coupon.findMany({ orderBy: { createdAt: "desc" }, take: 200 });
 
 const createCoupon = async (payload: ICouponPayload) => {
   const code = normalizeCode(payload.code);

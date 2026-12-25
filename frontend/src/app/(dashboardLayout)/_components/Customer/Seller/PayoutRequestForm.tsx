@@ -49,7 +49,7 @@ export default function PayoutRequestForm({ availableBalance }: { availableBalan
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-3">
             <p className="text-sm text-muted-foreground">
                 Available balance:{" "}
-                <span className="font-semibold text-foreground">{formatMoney(availableBalance)}</span>
+                <span className="font-medium text-foreground">{formatMoney(availableBalance)}</span>
             </p>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
                 <div className="grid flex-1 gap-2">
@@ -70,7 +70,7 @@ export default function PayoutRequestForm({ availableBalance }: { availableBalan
                 <Button
                     type="submit"
                     disabled={busy || availableBalance <= 0}
-                    className="h-11 px-6 font-semibold">
+                    className="h-11 px-6">
                     {busy ? "Sending..." : "Request Payout"}
                 </Button>
             </div>

@@ -30,87 +30,102 @@ const startOfUtcDay = (date: Date) =>
 
 // Admin visitors analytics: ajker visitor, daily chart (7/30 din),
 // total visits, unique visitors, top pages, top countries, device split.
+// Sob aggregation DB-te SQL diye hoy: age 30 diner sob visit row
+// memory-te ene JS-e count hoto — 10k visitor/day hole 300k row,
+// admin page khultei server chap kheto. Ekhon result matro koyek row.
 const getVisitorsAnalytics = async (query: Record<string, unknown> = {}) => {
   const days = query.days === "7" ? 7 : 30;
   const now = new Date();
   const todayStart = startOfUtcDay(now);
   const rangeStart = new Date(todayStart.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
 
-  const [rangeVisits, totalVisits, uniqueVisitorsRaw, todayUniqueRaw] =
+  type DailyRow = { date: string; visits: number; uniqueVisitors: number };
+  type TopRow = { name: string; visits: number };
+  type TotalsRow = {
+    totalVisits: number;
+    totalUniqueVisitors: number;
+    rangeVisits: number;
+    rangeUniqueVisitors: number;
+    todayVisits: number;
+    todayUniqueVisitors: number;
+  };
+
+  const [dailyRows, totalsRows, topPages, topCountries, devices] =
     await Promise.all([
-      prisma.pageVisit.findMany({
-        where: { createdAt: { gte: rangeStart } },
-        select: { visitorId: true, path: true, country: true, device: true, createdAt: true },
-        orderBy: { createdAt: "asc" },
-      }),
-      prisma.pageVisit.count(),
-      prisma.pageVisit.findMany({
-        distinct: ["visitorId"],
-        select: { visitorId: true },
-      }),
-      prisma.pageVisit.findMany({
-        where: { createdAt: { gte: todayStart } },
-        distinct: ["visitorId"],
-        select: { visitorId: true },
-      }),
+      prisma.$queryRaw<DailyRow[]>`
+        SELECT to_char(date_trunc('day', "createdAt"), 'YYYY-MM-DD') AS date,
+               count(*)::int AS visits,
+               count(DISTINCT "visitorId")::int AS "uniqueVisitors"
+        FROM "page_visit"
+        WHERE "createdAt" >= ${rangeStart}
+        GROUP BY 1
+        ORDER BY 1`,
+      prisma.$queryRaw<TotalsRow[]>`
+        SELECT count(*)::int AS "totalVisits",
+               count(DISTINCT "visitorId")::int AS "totalUniqueVisitors",
+               count(*) FILTER (WHERE "createdAt" >= ${rangeStart})::int AS "rangeVisits",
+               count(DISTINCT "visitorId") FILTER (WHERE "createdAt" >= ${rangeStart})::int AS "rangeUniqueVisitors",
+               count(*) FILTER (WHERE "createdAt" >= ${todayStart})::int AS "todayVisits",
+               count(DISTINCT "visitorId") FILTER (WHERE "createdAt" >= ${todayStart})::int AS "todayUniqueVisitors"
+        FROM "page_visit"`,
+      prisma.$queryRaw<TopRow[]>`
+        SELECT path AS name, count(*)::int AS visits
+        FROM "page_visit"
+        WHERE "createdAt" >= ${rangeStart}
+        GROUP BY path ORDER BY visits DESC LIMIT 8`,
+      prisma.$queryRaw<TopRow[]>`
+        SELECT country AS name, count(*)::int AS visits
+        FROM "page_visit"
+        WHERE "createdAt" >= ${rangeStart} AND country IS NOT NULL
+        GROUP BY country ORDER BY visits DESC LIMIT 8`,
+      prisma.$queryRaw<TopRow[]>`
+        SELECT device AS name, count(*)::int AS visits
+        FROM "page_visit"
+        WHERE "createdAt" >= ${rangeStart} AND device IS NOT NULL
+        GROUP BY device ORDER BY visits DESC LIMIT 8`,
     ]);
 
-  // Daily series: prottek diner visits + unique visitors, khali din 0.
-  const dailyMap = new Map<string, { visits: number; visitors: Set<string> }>();
-  for (let i = 0; i < days; i++) {
-    const d = new Date(rangeStart.getTime() + i * 24 * 60 * 60 * 1000);
-    dailyMap.set(dayKey(d), { visits: 0, visitors: new Set() });
-  }
-  const pageMap = new Map<string, number>();
-  const countryMap = new Map<string, number>();
-  const deviceMap = new Map<string, number>();
+  // Khali din gula 0 diye bhore daily series banai
+  const dailyByDate = new Map(dailyRows.map((row) => [row.date, row]));
+  const daily = Array.from({ length: days }, (_, i) => {
+    const date = dayKey(new Date(rangeStart.getTime() + i * 24 * 60 * 60 * 1000));
+    const row = dailyByDate.get(date);
+    return {
+      date,
+      visits: row?.visits ?? 0,
+      uniqueVisitors: row?.uniqueVisitors ?? 0,
+    };
+  });
 
-  for (const visit of rangeVisits) {
-    const entry = dailyMap.get(dayKey(visit.createdAt));
-    if (entry) {
-      entry.visits += 1;
-      entry.visitors.add(visit.visitorId);
-    }
-    pageMap.set(visit.path, (pageMap.get(visit.path) ?? 0) + 1);
-    if (visit.country) {
-      countryMap.set(visit.country, (countryMap.get(visit.country) ?? 0) + 1);
-    }
-    if (visit.device) {
-      deviceMap.set(visit.device, (deviceMap.get(visit.device) ?? 0) + 1);
-    }
-  }
-
-  const daily = [...dailyMap.entries()].map(([date, entry]) => ({
-    date,
-    visits: entry.visits,
-    uniqueVisitors: entry.visitors.size,
-  }));
-
-  const top = (map: Map<string, number>, key: string) =>
-    [...map.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 8)
-      .map(([name, visits]) => ({ [key]: name, visits }));
-
-  const today = daily[daily.length - 1];
+  const totals = totalsRows[0] ?? {
+    totalVisits: 0,
+    totalUniqueVisitors: 0,
+    rangeVisits: 0,
+    rangeUniqueVisitors: 0,
+    todayVisits: 0,
+    todayUniqueVisitors: 0,
+  };
 
   return {
     days,
     today: {
       date: dayKey(now),
-      visits: today?.visits ?? 0,
-      uniqueVisitors: todayUniqueRaw.length,
+      visits: totals.todayVisits,
+      uniqueVisitors: totals.todayUniqueVisitors,
     },
     range: {
-      visits: rangeVisits.length,
-      uniqueVisitors: new Set(rangeVisits.map((v) => v.visitorId)).size,
+      visits: totals.rangeVisits,
+      uniqueVisitors: totals.rangeUniqueVisitors,
     },
-    totalVisits,
-    totalUniqueVisitors: uniqueVisitorsRaw.length,
+    totalVisits: totals.totalVisits,
+    totalUniqueVisitors: totals.totalUniqueVisitors,
     daily,
-    topPages: top(pageMap, "path"),
-    topCountries: top(countryMap, "country"),
-    devices: top(deviceMap, "device"),
+    topPages: topPages.map((row) => ({ path: row.name, visits: row.visits })),
+    topCountries: topCountries.map((row) => ({
+      country: row.name,
+      visits: row.visits,
+    })),
+    devices: devices.map((row) => ({ device: row.name, visits: row.visits })),
   };
 };
 

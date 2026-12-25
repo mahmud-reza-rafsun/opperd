@@ -77,7 +77,10 @@ const createProduct = async (sellerId: string, payload: ICreateProduct) => {
         },
     });
 
-    await notifyUsers([
+    // Notification + cache bump parallel: DB update sesh, user-ke
+    // egular jonno serial-e wait korano hobe na.
+    await Promise.all([
+      notifyUsers([
         {
             userId: sellerId,
             type: "PRODUCT_POSTED",
@@ -86,15 +89,16 @@ const createProduct = async (sellerId: string, payload: ICreateProduct) => {
             link: `/products/${data.id}`,
             dedupeKey: `product:${data.id}:posted:seller`,
         },
-    ]);
-    await notifyAdmins({
+      ]),
+      notifyAdmins({
         type: "PRODUCT_POSTED",
         title: "New product posted",
         message: `${data.productTitle} was just listed by a seller.`,
         link: "/manage-products",
         dedupeKey: `product:${data.id}:posted`,
-    });
-    await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+      }),
+      bumpCacheVersion(PRODUCT_CACHE_NAMESPACE),
+    ]);
     return data;
 };
 
@@ -160,7 +164,9 @@ const getAllProducts = async (query: Record<string, unknown> = {}) => {
         prisma.product.findMany({
             where,
             include: {
-                seller: { select: { id: true, name: true, email: true } },
+                // List-e seller email lage na (payload + privacy),
+                // card-er avatar-er jonno image lage.
+                seller: { select: { id: true, name: true, image: true } },
                 category: { select: { id: true, name: true } },
             },
             orderBy: { createdAt: "desc" },
@@ -170,7 +176,17 @@ const getAllProducts = async (query: Record<string, unknown> = {}) => {
         prisma.product.count({ where }),
     ]);
 
-    const result = { data, meta: buildPaginationMeta(total, page, limit) };
+    // Card-e description-er prothom ongshoi dekhay; full Text
+    // prottek item-e pathale list payload onek boro hoy.
+    // Full description detail endpoint-ei thake.
+    const trimmed = data.map((product) => ({
+        ...product,
+        description:
+            product.description.length > 280
+                ? `${product.description.slice(0, 280)}…`
+                : product.description,
+    }));
+    const result = { data: trimmed, meta: buildPaginationMeta(total, page, limit) };
     await cacheSet(cacheKey, result);
     return result;
 };
@@ -203,6 +219,16 @@ const searchProducts = async (query: Record<string, unknown>) => {
             : {}),
     };
 
+    // Search-o list-er motoi versioned cache: eki term bar bar
+    // ele DB-te ILIKE scan hobe na.
+    const version = await getCacheVersion(PRODUCT_CACHE_NAMESPACE);
+    const cacheKey = `products-search:v${version}:${JSON.stringify({ searchTerm, page, limit })}`;
+    const cachedSearch = await cacheGet<{
+        data: unknown[];
+        meta: ReturnType<typeof buildPaginationMeta>;
+    }>(cacheKey);
+    if (cachedSearch) return cachedSearch;
+
     const [data, total] = await Promise.all([
         prisma.product.findMany({
             where,
@@ -222,7 +248,9 @@ const searchProducts = async (query: Record<string, unknown>) => {
         prisma.product.count({ where }),
     ]);
 
-    return { data, meta: buildPaginationMeta(total, page, limit) };
+    const result = { data, meta: buildPaginationMeta(total, page, limit) };
+    await cacheSet(cacheKey, result, 30);
+    return result;
 };
 
 const getProductById = async (id: string) => {
@@ -230,10 +258,18 @@ const getProductById = async (id: string) => {
         throw new AppError(status.BAD_REQUEST, "Product ID is required");
     }
 
+    // Detail page sobcheye beshi hit khay: versioned cache,
+    // product update/delete hole version bump-e invalid hoy.
+    const version = await getCacheVersion(PRODUCT_CACHE_NAMESPACE);
+    const cacheKey = `product:v${version}:${id}`;
+    const cached = await cacheGet<Record<string, unknown>>(cacheKey);
+    if (cached) return cached;
+
     const data = await prisma.product.findFirst({
         where: { id, isDeleted: false },
         include: {
-            seller: { select: { id: true, name: true, email: true } },
+            // Detail-e seller email lage (mailto button)
+            seller: { select: { id: true, name: true, email: true, image: true } },
             category: { select: { id: true, name: true } },
         },
     });
@@ -241,6 +277,7 @@ const getProductById = async (id: string) => {
     if (!data) {
         throw new AppError(status.NOT_FOUND, "Product not found");
     }
+    await cacheSet(cacheKey, data, 30);
     return data;
 };
 

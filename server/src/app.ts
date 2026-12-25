@@ -9,6 +9,7 @@ import path from "path";
 import { notFound } from "./shared/middlewares/notFound";
 import { globalErrorHandler } from "./shared/middlewares/errorHandler";
 import { globalLimiter } from "./config/rateLimit";
+import { compression } from "./config/compression";
 import { criticalEnvVars, missingEnvVars } from "./config/env";
 
 const app: Application = express();
@@ -22,6 +23,7 @@ app.set("trust proxy", 1);
 // Security header (helmet): X-Content-Type-Options, X-Frame-Options,
 // HSTS production-e, X-Powered-By bondho ityadi.
 app.use(helmet());
+app.use(compression);
 app.use(httpLogger);
 app.use(cors);
 app.use(globalLimiter);

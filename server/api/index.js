@@ -107,7 +107,7 @@ var loadEnvVars = () => {
       CLOUDINARY_UPLOAD_PRESET: process.env.CLOUDINARY_UPLOAD_PRESET ?? ""
     },
     RATE_LIMIT_WINDOW_MS: process.env.RATE_LIMIT_WINDOW_MS || "900000",
-    RATE_LIMIT_MAX_REQUESTS: process.env.RATE_LIMIT_MAX_REQUESTS || "1000",
+    RATE_LIMIT_MAX_REQUESTS: process.env.RATE_LIMIT_MAX_REQUESTS || "3000",
     PLATFORM_COMMISSION_PERCENT: parseCommissionPercent(process.env.PLATFORM_COMMISSION_PERCENT),
     REDIS_URL: process.env.REDIS_URL || undefined,
     CACHE_TTL_SECONDS: parsePositiveInt(process.env.CACHE_TTL_SECONDS, 60),
@@ -255,9 +255,10 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 var globalForPrisma = globalThis;
 var connectionString = `${process.env.DATABASE_URL}`;
+var poolMax = parseInt(process.env.DATABASE_POOL_MAX || "5", 10);
 var adapter = new PrismaPg({
   connectionString,
-  max: 5,
+  max: Number.isFinite(poolMax) && poolMax > 0 ? poolMax : 5,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 5000,
   keepAlive: true
@@ -579,16 +580,25 @@ var notificationService = {
   markRead,
   markAllRead
 };
+var adminIdsCache = null;
+var getAdminIds = async () => {
+  if (adminIdsCache && Date.now() - adminIdsCache.at < 60000) {
+    return adminIdsCache.ids;
+  }
+  const admins = await prisma.user.findMany({
+    where: {
+      role: { in: [Role2.SUPER_ADMIN, Role2.CX_ADMIN] },
+      isDeleted: false,
+      deactivatedAt: null
+    },
+    select: { id: true }
+  });
+  adminIdsCache = { ids: admins.map((admin) => admin.id), at: Date.now() };
+  return adminIdsCache.ids;
+};
 var notifyAdmins = async (input) => {
   try {
-    const admins = await prisma.user.findMany({
-      where: {
-        role: { in: [Role2.SUPER_ADMIN, Role2.CX_ADMIN] },
-        isDeleted: false,
-        deactivatedAt: null
-      },
-      select: { id: true }
-    });
+    const admins = (await getAdminIds()).map((id) => ({ id }));
     await createNotifications(prisma, admins.map((admin) => ({
       ...input,
       userId: admin.id,
@@ -600,20 +610,29 @@ var notifyAdmins = async (input) => {
 };
 var notifyAllUsers = async (input, options = {}) => {
   try {
-    const users = await prisma.user.findMany({
-      where: {
-        isDeleted: false,
-        deactivatedAt: null,
-        ...options.promotionsOnly ? { notifyPromotions: true } : {}
-      },
-      select: { id: true }
-    });
-    for (let i = 0;i < users.length; i += 500) {
-      await createNotifications(prisma, users.slice(i, i + 500).map((user) => ({
+    let cursor;
+    for (;; ) {
+      const users = await prisma.user.findMany({
+        where: {
+          isDeleted: false,
+          deactivatedAt: null,
+          ...options.promotionsOnly ? { notifyPromotions: true } : {}
+        },
+        select: { id: true },
+        orderBy: { id: "asc" },
+        take: 1000,
+        ...cursor ? { cursor: { id: cursor }, skip: 1 } : {}
+      });
+      if (!users.length)
+        break;
+      await createNotifications(prisma, users.map((user) => ({
         ...input,
         userId: user.id,
         dedupeKey: `${input.dedupeKey}:user:${user.id}`
       })));
+      cursor = users[users.length - 1].id;
+      if (users.length < 1000)
+        break;
     }
   } catch (error) {
     console.error("Broadcast notification create failed", error);
@@ -877,7 +896,19 @@ var getDashboard = async (userId) => {
       take: 50,
       include: {
         order: {
-          select: { id: true, status: true, currency: true, createdAt: true }
+          select: {
+            id: true,
+            status: true,
+            currency: true,
+            createdAt: true,
+            updatedAt: true,
+            paidAt: true,
+            statusHistory: {
+              select: { status: true, createdAt: true },
+              orderBy: { createdAt: "asc" }
+            },
+            payments: { select: { status: true, refundedAt: true } }
+          }
         }
       }
     }),
@@ -1013,6 +1044,12 @@ var getAdminList = async () => {
   ]);
   const earningMap = new Map(earningTotals.map((row) => [row.sellerId, toNumber(row._sum.sellerAmount)]));
   const pendingMap = new Map(pendingPayouts.map((row) => [row.sellerId, row._count._all]));
+  const payoutsBySeller = new Map;
+  for (const request of payoutRequests) {
+    const list = payoutsBySeller.get(request.sellerId) ?? [];
+    list.push(request);
+    payoutsBySeller.set(request.sellerId, list);
+  }
   const sellers = profiles.map((profile) => {
     const { user, ...rest } = profile;
     const { _count, ...userInfo } = user;
@@ -1022,7 +1059,7 @@ var getAdminList = async () => {
       productCount: _count.products,
       totalEarning: round2(earningMap.get(profile.userId) ?? 0),
       pendingPayouts: pendingMap.get(profile.userId) ?? 0,
-      payoutRequests: payoutRequests.filter((request) => request.sellerId === profile.userId).map((request) => ({ ...request, amount: toNumber(request.amount) }))
+      payoutRequests: (payoutsBySeller.get(profile.userId) ?? []).map((request) => ({ ...request, amount: toNumber(request.amount) }))
     };
   });
   return { sellers };
@@ -1974,8 +2011,21 @@ var checkAuth = (...authRoles) => async (req, res, next) => {
             gt: new Date
           }
         },
-        include: {
-          user: true
+        select: {
+          expiresAt: true,
+          createdAt: true,
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: true,
+              image: true,
+              status: true,
+              isDeleted: true,
+              deactivatedAt: true
+            }
+          }
         }
       });
       if (sessionExists && sessionExists.user) {
@@ -2084,7 +2134,7 @@ var maxRequests = parseInt(envVars.RATE_LIMIT_MAX_REQUESTS || (envVars.NODE_ENV 
 var globalLimiter = rateLimit({
   windowMs,
   max: maxRequests,
-  skip: (req) => req.path === "/api/v1/analytics/visit",
+  skip: (req) => req.path === "/api/v1/analytics/visit" || req.method === "GET" && req.path === "/api/v1/notifications",
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -2241,14 +2291,39 @@ var cacheSet = async (key, value, ttlSeconds = envVars.CACHE_TTL_SECONDS) => {
       await redis.set(key, raw, "EX", ttlSeconds);
   } catch {}
 };
+var cacheDel = async (key) => {
+  memoryStore.delete(key);
+  try {
+    const redis = await getRedis();
+    if (redis)
+      await redis.del(key);
+  } catch {}
+};
 var versionKey = (namespace) => `cache-version:${namespace}`;
+var versionMirror = new Map;
 var getCacheVersion = async (namespace) => {
-  const version = await cacheGet(versionKey(namespace));
-  return version ?? 1;
+  const mirror = versionMirror.get(namespace);
+  if (mirror && Date.now() - mirror.at < 5000)
+    return mirror.version;
+  const version = await cacheGet(versionKey(namespace)) ?? 1;
+  versionMirror.set(namespace, { version, at: Date.now() });
+  return version;
 };
 var bumpCacheVersion = async (namespace) => {
+  try {
+    const redis = await getRedis();
+    if (redis) {
+      let next = await redis.incr(versionKey(namespace));
+      if (next < 2)
+        next = await redis.incr(versionKey(namespace));
+      memorySet(versionKey(namespace), JSON.stringify(next), 86400);
+      versionMirror.set(namespace, { version: next, at: Date.now() });
+      return;
+    }
+  } catch {}
   const current = await getCacheVersion(namespace);
   await cacheSet(versionKey(namespace), current + 1, 86400);
+  versionMirror.set(namespace, { version: current + 1, at: Date.now() });
 };
 
 // src/modules/product/product.service.ts
@@ -2296,24 +2371,26 @@ var createProduct = async (sellerId, payload) => {
       sellerId
     }
   });
-  await notifyUsers([
-    {
-      userId: sellerId,
+  await Promise.all([
+    notifyUsers([
+      {
+        userId: sellerId,
+        type: "PRODUCT_POSTED",
+        title: "Product posted",
+        message: `${data.productTitle} is now listed on Opperd.`,
+        link: `/products/${data.id}`,
+        dedupeKey: `product:${data.id}:posted:seller`
+      }
+    ]),
+    notifyAdmins({
       type: "PRODUCT_POSTED",
-      title: "Product posted",
-      message: `${data.productTitle} is now listed on Opperd.`,
-      link: `/products/${data.id}`,
-      dedupeKey: `product:${data.id}:posted:seller`
-    }
+      title: "New product posted",
+      message: `${data.productTitle} was just listed by a seller.`,
+      link: "/manage-products",
+      dedupeKey: `product:${data.id}:posted`
+    }),
+    bumpCacheVersion(PRODUCT_CACHE_NAMESPACE)
   ]);
-  await notifyAdmins({
-    type: "PRODUCT_POSTED",
-    title: "New product posted",
-    message: `${data.productTitle} was just listed by a seller.`,
-    link: "/manage-products",
-    dedupeKey: `product:${data.id}:posted`
-  });
-  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
   return data;
 };
 var getAllProducts = async (query = {}) => {
@@ -2363,7 +2440,7 @@ var getAllProducts = async (query = {}) => {
     prisma.product.findMany({
       where,
       include: {
-        seller: { select: { id: true, name: true, email: true } },
+        seller: { select: { id: true, name: true, image: true } },
         category: { select: { id: true, name: true } }
       },
       orderBy: { createdAt: "desc" },
@@ -2372,7 +2449,11 @@ var getAllProducts = async (query = {}) => {
     }),
     prisma.product.count({ where })
   ]);
-  const result = { data, meta: buildPaginationMeta(total, page, limit) };
+  const trimmed = data.map((product) => ({
+    ...product,
+    description: product.description.length > 280 ? `${product.description.slice(0, 280)}…` : product.description
+  }));
+  const result = { data: trimmed, meta: buildPaginationMeta(total, page, limit) };
   await cacheSet(cacheKey, result);
   return result;
 };
@@ -2399,6 +2480,11 @@ var searchProducts = async (query) => {
       ]
     } : {}
   };
+  const version = await getCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  const cacheKey = `products-search:v${version}:${JSON.stringify({ searchTerm, page, limit })}`;
+  const cachedSearch = await cacheGet(cacheKey);
+  if (cachedSearch)
+    return cachedSearch;
   const [data, total] = await Promise.all([
     prisma.product.findMany({
       where,
@@ -2417,22 +2503,30 @@ var searchProducts = async (query) => {
     }),
     prisma.product.count({ where })
   ]);
-  return { data, meta: buildPaginationMeta(total, page, limit) };
+  const result = { data, meta: buildPaginationMeta(total, page, limit) };
+  await cacheSet(cacheKey, result, 30);
+  return result;
 };
 var getProductById = async (id) => {
   if (!id) {
     throw new AppError(status7.BAD_REQUEST, "Product ID is required");
   }
+  const version = await getCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  const cacheKey = `product:v${version}:${id}`;
+  const cached = await cacheGet(cacheKey);
+  if (cached)
+    return cached;
   const data = await prisma.product.findFirst({
     where: { id, isDeleted: false },
     include: {
-      seller: { select: { id: true, name: true, email: true } },
+      seller: { select: { id: true, name: true, email: true, image: true } },
       category: { select: { id: true, name: true } }
     }
   });
   if (!data) {
     throw new AppError(status7.NOT_FOUND, "Product not found");
   }
+  await cacheSet(cacheKey, data, 30);
   return data;
 };
 var assertCanModifyProduct = async (id, user) => {
@@ -2868,8 +2962,8 @@ var envValue = (name) => {
   return value;
 };
 var notConfigured = (missing) => new AppError(status10.SERVICE_UNAVAILABLE, `payment not configured (missing: ${missing.join(", ")})`);
-var frontendUrl = () => (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/$/, "");
-var backendUrl = () => (process.env.BACKEND_URL || process.env.APP_URL || "http://localhost:5000").replace(/\/$/, "");
+var frontendUrl = () => (process.env.FRONTEND_URL || envVars.FRONTEND_URL).replace(/\/+$/, "");
+var backendUrl = () => (process.env.BACKEND_URL || process.env.APP_URL || envVars.APP_URL).replace(/\/+$/, "");
 var stripeClient = null;
 var getStripe = () => {
   const secretKey = envValue("STRIPE_SECRET_KEY");
@@ -2995,7 +3089,7 @@ var applyCouponInTransaction = async (tx, code, subtotal) => {
     discountAmount: calculateDiscount(coupon, subtotal)
   };
 };
-var listCoupons = () => prisma.coupon.findMany({ orderBy: { createdAt: "desc" } });
+var listCoupons = () => prisma.coupon.findMany({ orderBy: { createdAt: "desc" }, take: 200 });
 var createCoupon = async (payload) => {
   const code = normalizeCode(payload.code);
   const existing = await prisma.coupon.findUnique({ where: { code } });
@@ -3058,14 +3152,25 @@ var couponService = {
 
 // src/modules/site-setting/site-setting.service.ts
 import { FestivalTheme, Prisma as Prisma4 } from "@prisma/client";
+var SETTINGS_CACHE_KEY = "site-settings:v1";
+var THEME_CACHE_KEY = "site-theme:v1";
+var invalidateSettingsCache = async () => {
+  await Promise.all([cacheDel(SETTINGS_CACHE_KEY), cacheDel(THEME_CACHE_KEY)]);
+};
 var getTheme = async () => {
+  const cached = await cacheGet(THEME_CACHE_KEY);
+  if (cached)
+    return cached;
   const setting = await prisma.siteSetting.findUnique({
-    where: { id: "site" }
+    where: { id: "site" },
+    select: { festivalTheme: true, bannerText: true }
   });
-  return {
+  const theme = {
     festivalTheme: setting?.festivalTheme ?? FestivalTheme.NORMAL,
     bannerText: setting?.bannerText ?? null
   };
+  await cacheSet(THEME_CACHE_KEY, theme, 60);
+  return theme;
 };
 var FESTIVAL_NAMES = {
   EID: "Eid",
@@ -3111,6 +3216,7 @@ var updateTheme = async (payload) => {
       ...payload.bannerText !== undefined ? { bannerText: payload.bannerText } : {}
     }
   });
+  await invalidateSettingsCache();
   await notifyFestivalLaunch(previous?.festivalTheme, setting.festivalTheme, setting.bannerText);
   return {
     festivalTheme: setting.festivalTheme,
@@ -3141,10 +3247,15 @@ var serializeSiteSettings = (setting) => {
 };
 var getSiteSettings = async () => {
   try {
+    const cached = await cacheGet(SETTINGS_CACHE_KEY);
+    if (cached)
+      return cached;
     const setting = await prisma.siteSetting.findUnique({
       where: { id: "site" }
     });
-    return serializeSiteSettings(setting);
+    const serialized = serializeSiteSettings(setting);
+    await cacheSet(SETTINGS_CACHE_KEY, serialized, 60);
+    return serialized;
   } catch (error) {
     console.warn("[site-settings] Falling back to defaults:", error);
     return defaultSiteSettings();
@@ -3184,11 +3295,19 @@ var updateSiteSettings = async (payload) => {
     },
     update: data
   });
+  await invalidateSettingsCache();
   await notifyFestivalLaunch(previous?.festivalTheme, setting.festivalTheme, setting.bannerText);
   return serializeSiteSettings(setting);
 };
 var getOrderPricing = async (client = prisma) => {
   try {
+    if (client === prisma) {
+      const settings = await getSiteSettings();
+      return {
+        commissionPercent: settings.commissionPercent,
+        deliveryCharge: new Prisma4.Decimal(settings.deliveryCharge).toDecimalPlaces(2)
+      };
+    }
     const setting = await client.siteSetting.findUnique({
       where: { id: "site" },
       select: { commissionPercent: true, deliveryCharge: true }
@@ -3233,14 +3352,19 @@ var orderInclude = {
       status: true,
       method: true,
       transactionId: true,
-      createdAt: true
+      createdAt: true,
+      refundedAt: true
     },
     orderBy: { createdAt: "desc" }
+  },
+  statusHistory: {
+    select: { status: true, createdAt: true },
+    orderBy: { createdAt: "asc" }
   }
 };
 var serializeOrder = (order) => ({
   ...order,
-  paymentStatus: order.status === OrderStatus2.CANCELLED ? "CANCELLED" : order.paidAt || order.payments.some((p) => p.status === PaymentStatus.COMPLETED) ? "PAID" : "PENDING"
+  paymentStatus: order.payments.some((p) => p.status === PaymentStatus.REFUNDED) ? "REFUNDED" : order.status === OrderStatus2.CANCELLED ? "CANCELLED" : order.paidAt || order.payments.some((p) => p.status === PaymentStatus.COMPLETED) ? "PAID" : "PENDING"
 });
 var calculateCommission = (grossAmount, commissionPercent = envVars.PLATFORM_COMMISSION_PERCENT) => {
   const gross = new Prisma5.Decimal(grossAmount);
@@ -3259,7 +3383,9 @@ var orderNotifications = (order, event) => {
   const buyerText = {
     placed: ["Order placed", `Your order for ${firstTitle} has been placed.`],
     paid: ["Payment successful", `Payment for ${firstTitle} is complete.`],
+    processing: ["Order confirmed", `${firstTitle} is being prepared for delivery.`],
     shipped: ["Order shipped", `${firstTitle} is on its way.`],
+    out_for_delivery: ["Out for delivery", `${firstTitle} will arrive soon.`],
     delivered: ["Order delivered", `${firstTitle} has been delivered.`],
     completed: ["Order completed", `Your order for ${firstTitle} is complete.`],
     cancelled: ["Order cancelled", `Your order for ${firstTitle} was cancelled.`]
@@ -3274,37 +3400,26 @@ var orderNotifications = (order, event) => {
       dedupeKey: `order:${order.id}:${event}:buyer`
     }
   ];
+  const sellerTexts = {
+    placed: ["New order received", (t) => `${t} has a new order.`],
+    paid: ["Product sold", (t) => `${t} has been sold and paid for.`],
+    processing: ["Order confirmed", (t) => `The order for ${t} is being prepared.`],
+    shipped: ["Order shipped", (t) => `${t} has been shipped.`],
+    out_for_delivery: ["Out for delivery", (t) => `${t} is out for delivery.`],
+    delivered: ["Order delivered", (t) => `${t} has been delivered to the buyer.`],
+    completed: ["Order completed", (t) => `The order for ${t} is complete.`],
+    cancelled: ["Order cancelled", (t) => `The order for ${t} was cancelled.`]
+  };
+  const sellerText = sellerTexts[event];
   for (const item of order.items) {
-    if (event === "placed") {
-      inputs.push({
-        userId: item.sellerId,
-        type: "PRODUCT_ORDERED",
-        title: "New order received",
-        message: `${item.productTitle} has a new order.`,
-        link,
-        dedupeKey: `order:${order.id}:placed:seller:${item.id}`
-      });
-    }
-    if (event === "paid") {
-      inputs.push({
-        userId: item.sellerId,
-        type: "PRODUCT_SOLD",
-        title: "Product sold",
-        message: `${item.productTitle} has been sold and paid for.`,
-        link,
-        dedupeKey: `order:${order.id}:paid:seller:${item.id}`
-      });
-    }
-    if (event === "cancelled") {
-      inputs.push({
-        userId: item.sellerId,
-        type: "ORDER_CANCELLED",
-        title: "Order cancelled",
-        message: `The order for ${item.productTitle} was cancelled.`,
-        link,
-        dedupeKey: `order:${order.id}:cancelled:seller:${item.id}`
-      });
-    }
+    inputs.push({
+      userId: item.sellerId,
+      type: event === "placed" ? "PRODUCT_ORDERED" : event === "paid" ? "PRODUCT_SOLD" : `ORDER_${event.toUpperCase()}`,
+      title: sellerText[0],
+      message: sellerText[1](item.productTitle),
+      link,
+      dedupeKey: `order:${order.id}:${event}:seller:${item.id}`
+    });
   }
   return inputs;
 };
@@ -3378,20 +3493,23 @@ var createOrder = async (buyerId, payload) => {
         shippingCountry: payload.shippingCountry,
         shippingPostalCode: payload.shippingPostalCode,
         note: payload.note,
-        items: { create: items }
+        items: { create: items },
+        statusHistory: { create: { status: OrderStatus2.PENDING } }
       },
       include: orderInclude
     });
   });
-  await notifyUsers(orderNotifications(order, "placed"));
-  await notifyAdmins({
-    type: "ORDER_PLACED",
-    title: "New order placed",
-    message: `A customer placed an order for ${order.items[0]?.productTitle ?? "a product"}.`,
-    link: "/manage-orders",
-    dedupeKey: `order:${order.id}:placed`
-  });
-  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  await Promise.all([
+    notifyUsers(orderNotifications(order, "placed")),
+    notifyAdmins({
+      type: "ORDER_PLACED",
+      title: "New order placed",
+      message: `A customer placed an order for ${order.items[0]?.productTitle ?? "a product"}.`,
+      link: "/manage-orders",
+      dedupeKey: `order:${order.id}:placed`
+    }),
+    bumpCacheVersion(PRODUCT_CACHE_NAMESPACE)
+  ]);
   return serializeOrder(order);
 };
 var getMyOrders = async (buyerId, query = {}) => {
@@ -3514,6 +3632,14 @@ var markOrderPaid = async (orderId, paymentInfo = {}) => {
         ...paymentInfo.method ? { paymentMethod: paymentInfo.method } : {}
       }
     });
+    const paidHistory = await tx.orderStatusHistory.findFirst({
+      where: { orderId, status: OrderStatus2.PAID }
+    });
+    if (!paidHistory) {
+      await tx.orderStatusHistory.create({
+        data: { orderId, status: OrderStatus2.PAID }
+      });
+    }
     await tx.product.updateMany({
       where: { id: { in: order.items.map((item) => item.productId) } },
       data: { status: ProductStatus4.SOLD }
@@ -3544,21 +3670,25 @@ var markOrderPaid = async (orderId, paymentInfo = {}) => {
       include: orderInclude
     });
   });
-  await notifyUsers(orderNotifications(result, "paid"));
-  await notifyAdmins({
-    type: "ORDER_PAID",
-    title: "Order paid",
-    message: `Payment received for ${result.items[0]?.productTitle ?? "an order"}.`,
-    link: "/manage-orders",
-    dedupeKey: `order:${result.id}:paid`
-  });
-  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  await Promise.all([
+    notifyUsers(orderNotifications(result, "paid")),
+    notifyAdmins({
+      type: "ORDER_PAID",
+      title: "Order paid",
+      message: `Payment received for ${result.items[0]?.productTitle ?? "an order"}.`,
+      link: "/manage-orders",
+      dedupeKey: `order:${result.id}:paid`
+    }),
+    bumpCacheVersion(PRODUCT_CACHE_NAMESPACE)
+  ]);
   return serializeOrder(result);
 };
 var ALLOWED_TRANSITIONS = {
   PENDING: [OrderStatus2.PAID, OrderStatus2.CANCELLED],
-  PAID: [OrderStatus2.SHIPPED, OrderStatus2.CANCELLED],
-  SHIPPED: [OrderStatus2.DELIVERED],
+  PAID: [OrderStatus2.PROCESSING, OrderStatus2.CANCELLED],
+  PROCESSING: [OrderStatus2.SHIPPED, OrderStatus2.CANCELLED],
+  SHIPPED: [OrderStatus2.OUT_FOR_DELIVERY],
+  OUT_FOR_DELIVERY: [OrderStatus2.DELIVERED],
   DELIVERED: [OrderStatus2.COMPLETED],
   COMPLETED: [],
   CANCELLED: []
@@ -3612,6 +3742,9 @@ var updateOrderStatus = async (id, payload) => {
         data: { status: SellerEarningStatus2.AVAILABLE }
       });
     }
+    await tx.orderStatusHistory.create({
+      data: { orderId: id, status: payload.status }
+    });
     return tx.order.update({
       where: { id },
       data: {
@@ -3622,15 +3755,17 @@ var updateOrderStatus = async (id, payload) => {
     });
   });
   const event = payload.status.toLowerCase();
-  await notifyUsers(orderNotifications(updated, event));
-  await notifyAdmins({
-    type: `ORDER_${payload.status}`,
-    title: `Order ${event}`,
-    message: `Order for ${updated.items[0]?.productTitle ?? "a product"} is now ${event}.`,
-    link: "/manage-orders",
-    dedupeKey: `order:${updated.id}:${event}`
-  });
-  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  await Promise.all([
+    notifyUsers(orderNotifications(updated, event)),
+    notifyAdmins({
+      type: `ORDER_${payload.status}`,
+      title: `Order ${event.replace(/_/g, " ")}`,
+      message: `Order for ${updated.items[0]?.productTitle ?? "a product"} is now ${event.replace(/_/g, " ")}.`,
+      link: "/manage-orders",
+      dedupeKey: `order:${updated.id}:${event}`
+    }),
+    bumpCacheVersion(PRODUCT_CACHE_NAMESPACE)
+  ]);
   return serializeOrder(updated);
 };
 var orderService = {
@@ -4348,19 +4483,25 @@ var uploadImages = async (files, folder = "opperd/products") => {
   }
   const uploaded = [];
   try {
-    for (const file of files) {
-      const result = await uploadFileToCloudinary(file.buffer, file.originalname, folder);
-      uploaded.push({
-        url: result.secure_url,
-        optimizedUrl: buildOptimizedUrl(result.secure_url, 1200),
-        thumbnailUrl: buildOptimizedUrl(result.secure_url, 400),
-        publicId: result.public_id,
-        width: result.width,
-        height: result.height,
-        format: result.format,
-        bytes: result.bytes
-      });
+    const results = await Promise.allSettled(files.map((file) => uploadFileToCloudinary(file.buffer, file.originalname, folder)));
+    for (const result of results) {
+      if (result.status === "fulfilled") {
+        const value = result.value;
+        uploaded.push({
+          url: value.secure_url,
+          optimizedUrl: buildOptimizedUrl(value.secure_url, 1200),
+          thumbnailUrl: buildOptimizedUrl(value.secure_url, 400),
+          publicId: value.public_id,
+          width: value.width,
+          height: value.height,
+          format: value.format,
+          bytes: value.bytes
+        });
+      }
     }
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed && failed.status === "rejected")
+      throw failed.reason;
   } catch (error) {
     await Promise.allSettled(uploaded.map((image) => cloudinaryUpload.uploader.destroy(image.publicId)));
     throw error;
@@ -4734,25 +4875,19 @@ var decimalToNumber = (value) => value ? Number(value) : 0;
 var getCustomerDashboard = async (userId, query = {}) => {
   const { limit } = getPagination(query, 10);
   const [
-    totalProducts,
-    activeProducts,
-    soldProducts,
+    productCounts,
     totalOrders,
     totalSales,
-    earningAgg,
-    pendingEarningAgg,
-    availableEarningAgg,
+    earningByStatus,
     recentProducts,
     recentOrders,
     recentSales,
     recentEarnings
   ] = await Promise.all([
-    prisma.product.count({ where: { sellerId: userId, isDeleted: false } }),
-    prisma.product.count({
-      where: { sellerId: userId, isDeleted: false, status: ProductStatus6.ACTIVE }
-    }),
-    prisma.product.count({
-      where: { sellerId: userId, isDeleted: false, status: ProductStatus6.SOLD }
+    prisma.product.groupBy({
+      by: ["status"],
+      where: { sellerId: userId, isDeleted: false },
+      _count: { _all: true }
     }),
     prisma.order.count({ where: { buyerId: userId } }),
     prisma.orderItem.count({
@@ -4761,17 +4896,10 @@ var getCustomerDashboard = async (userId, query = {}) => {
         order: { status: { not: OrderStatus4.CANCELLED } }
       }
     }),
-    prisma.sellerEarning.aggregate({
-      where: { sellerId: userId, status: { not: SellerEarningStatus3.CANCELLED } },
+    prisma.sellerEarning.groupBy({
+      by: ["status"],
+      where: { sellerId: userId },
       _sum: { grossAmount: true, commissionAmount: true, sellerAmount: true }
-    }),
-    prisma.sellerEarning.aggregate({
-      where: { sellerId: userId, status: SellerEarningStatus3.PENDING },
-      _sum: { sellerAmount: true }
-    }),
-    prisma.sellerEarning.aggregate({
-      where: { sellerId: userId, status: SellerEarningStatus3.AVAILABLE },
-      _sum: { sellerAmount: true }
     }),
     prisma.product.findMany({
       where: { sellerId: userId, isDeleted: false },
@@ -4811,19 +4939,23 @@ var getCustomerDashboard = async (userId, query = {}) => {
       take: limit
     })
   ]);
+  const countFor = (status) => productCounts.find((row) => row.status === status)?._count._all ?? 0;
+  const earningFor = (status) => earningByStatus.find((row) => row.status === status);
+  const earningRows = earningByStatus.filter((row) => row.status !== SellerEarningStatus3.CANCELLED);
+  const sumEarning = (key) => earningRows.reduce((sum, row) => sum + decimalToNumber(row._sum[key]), 0);
   return {
     summary: {
-      totalProducts,
-      activeProducts,
-      soldProducts,
+      totalProducts: productCounts.reduce((sum, row) => sum + row._count._all, 0),
+      activeProducts: countFor(ProductStatus6.ACTIVE),
+      soldProducts: countFor(ProductStatus6.SOLD),
       totalOrders,
       totalSales,
       earnings: {
-        totalGross: decimalToNumber(earningAgg._sum.grossAmount),
-        totalCommission: decimalToNumber(earningAgg._sum.commissionAmount),
-        totalEarning: decimalToNumber(earningAgg._sum.sellerAmount),
-        pendingEarning: decimalToNumber(pendingEarningAgg._sum.sellerAmount),
-        availableEarning: decimalToNumber(availableEarningAgg._sum.sellerAmount)
+        totalGross: sumEarning("grossAmount"),
+        totalCommission: sumEarning("commissionAmount"),
+        totalEarning: sumEarning("sellerAmount"),
+        pendingEarning: decimalToNumber(earningFor(SellerEarningStatus3.PENDING)?._sum.sellerAmount),
+        availableEarning: decimalToNumber(earningFor(SellerEarningStatus3.AVAILABLE)?._sum.sellerAmount)
       }
     },
     products: recentProducts,
@@ -4846,6 +4978,14 @@ var getCustomerDashboard = async (userId, query = {}) => {
   };
 };
 var getAdminDashboard = async () => {
+  const cached = await cacheGet("admin-dashboard:v1");
+  if (cached)
+    return cached;
+  const result = await buildAdminDashboard();
+  await cacheSet("admin-dashboard:v1", result, 30);
+  return result;
+};
+var buildAdminDashboard = async () => {
   const [
     totalUsers,
     totalProducts,
@@ -5797,69 +5937,77 @@ var getVisitorsAnalytics = async (query = {}) => {
   const now = new Date;
   const todayStart = startOfUtcDay(now);
   const rangeStart = new Date(todayStart.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
-  const [rangeVisits, totalVisits, uniqueVisitorsRaw, todayUniqueRaw] = await Promise.all([
-    prisma.pageVisit.findMany({
-      where: { createdAt: { gte: rangeStart } },
-      select: { visitorId: true, path: true, country: true, device: true, createdAt: true },
-      orderBy: { createdAt: "asc" }
-    }),
-    prisma.pageVisit.count(),
-    prisma.pageVisit.findMany({
-      distinct: ["visitorId"],
-      select: { visitorId: true }
-    }),
-    prisma.pageVisit.findMany({
-      where: { createdAt: { gte: todayStart } },
-      distinct: ["visitorId"],
-      select: { visitorId: true }
-    })
+  const [dailyRows, totalsRows, topPages, topCountries, devices] = await Promise.all([
+    prisma.$queryRaw`
+        SELECT to_char(date_trunc('day', "createdAt"), 'YYYY-MM-DD') AS date,
+               count(*)::int AS visits,
+               count(DISTINCT "visitorId")::int AS "uniqueVisitors"
+        FROM "page_visit"
+        WHERE "createdAt" >= ${rangeStart}
+        GROUP BY 1
+        ORDER BY 1`,
+    prisma.$queryRaw`
+        SELECT count(*)::int AS "totalVisits",
+               count(DISTINCT "visitorId")::int AS "totalUniqueVisitors",
+               count(*) FILTER (WHERE "createdAt" >= ${rangeStart})::int AS "rangeVisits",
+               count(DISTINCT "visitorId") FILTER (WHERE "createdAt" >= ${rangeStart})::int AS "rangeUniqueVisitors",
+               count(*) FILTER (WHERE "createdAt" >= ${todayStart})::int AS "todayVisits",
+               count(DISTINCT "visitorId") FILTER (WHERE "createdAt" >= ${todayStart})::int AS "todayUniqueVisitors"
+        FROM "page_visit"`,
+    prisma.$queryRaw`
+        SELECT path AS name, count(*)::int AS visits
+        FROM "page_visit"
+        WHERE "createdAt" >= ${rangeStart}
+        GROUP BY path ORDER BY visits DESC LIMIT 8`,
+    prisma.$queryRaw`
+        SELECT country AS name, count(*)::int AS visits
+        FROM "page_visit"
+        WHERE "createdAt" >= ${rangeStart} AND country IS NOT NULL
+        GROUP BY country ORDER BY visits DESC LIMIT 8`,
+    prisma.$queryRaw`
+        SELECT device AS name, count(*)::int AS visits
+        FROM "page_visit"
+        WHERE "createdAt" >= ${rangeStart} AND device IS NOT NULL
+        GROUP BY device ORDER BY visits DESC LIMIT 8`
   ]);
-  const dailyMap = new Map;
-  for (let i = 0;i < days; i++) {
-    const d = new Date(rangeStart.getTime() + i * 24 * 60 * 60 * 1000);
-    dailyMap.set(dayKey(d), { visits: 0, visitors: new Set });
-  }
-  const pageMap = new Map;
-  const countryMap = new Map;
-  const deviceMap = new Map;
-  for (const visit of rangeVisits) {
-    const entry = dailyMap.get(dayKey(visit.createdAt));
-    if (entry) {
-      entry.visits += 1;
-      entry.visitors.add(visit.visitorId);
-    }
-    pageMap.set(visit.path, (pageMap.get(visit.path) ?? 0) + 1);
-    if (visit.country) {
-      countryMap.set(visit.country, (countryMap.get(visit.country) ?? 0) + 1);
-    }
-    if (visit.device) {
-      deviceMap.set(visit.device, (deviceMap.get(visit.device) ?? 0) + 1);
-    }
-  }
-  const daily = [...dailyMap.entries()].map(([date, entry]) => ({
-    date,
-    visits: entry.visits,
-    uniqueVisitors: entry.visitors.size
-  }));
-  const top = (map, key) => [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([name, visits]) => ({ [key]: name, visits }));
-  const today = daily[daily.length - 1];
+  const dailyByDate = new Map(dailyRows.map((row) => [row.date, row]));
+  const daily = Array.from({ length: days }, (_, i) => {
+    const date = dayKey(new Date(rangeStart.getTime() + i * 24 * 60 * 60 * 1000));
+    const row = dailyByDate.get(date);
+    return {
+      date,
+      visits: row?.visits ?? 0,
+      uniqueVisitors: row?.uniqueVisitors ?? 0
+    };
+  });
+  const totals = totalsRows[0] ?? {
+    totalVisits: 0,
+    totalUniqueVisitors: 0,
+    rangeVisits: 0,
+    rangeUniqueVisitors: 0,
+    todayVisits: 0,
+    todayUniqueVisitors: 0
+  };
   return {
     days,
     today: {
       date: dayKey(now),
-      visits: today?.visits ?? 0,
-      uniqueVisitors: todayUniqueRaw.length
+      visits: totals.todayVisits,
+      uniqueVisitors: totals.todayUniqueVisitors
     },
     range: {
-      visits: rangeVisits.length,
-      uniqueVisitors: new Set(rangeVisits.map((v) => v.visitorId)).size
+      visits: totals.rangeVisits,
+      uniqueVisitors: totals.rangeUniqueVisitors
     },
-    totalVisits,
-    totalUniqueVisitors: uniqueVisitorsRaw.length,
+    totalVisits: totals.totalVisits,
+    totalUniqueVisitors: totals.totalUniqueVisitors,
     daily,
-    topPages: top(pageMap, "path"),
-    topCountries: top(countryMap, "country"),
-    devices: top(deviceMap, "device")
+    topPages: topPages.map((row) => ({ path: row.name, visits: row.visits })),
+    topCountries: topCountries.map((row) => ({
+      country: row.name,
+      visits: row.visits
+    })),
+    devices: devices.map((row) => ({ device: row.name, visits: row.visits }))
   };
 };
 var analyticsService = {
@@ -6170,6 +6318,35 @@ var errorHandler = (err, req, res, _next) => {
 };
 var globalErrorHandler = errorHandler;
 
+// src/config/compression.ts
+import { gzip } from "node:zlib";
+var compression = (req, res, next) => {
+  const acceptsGzip = String(req.headers["accept-encoding"] ?? "").includes("gzip");
+  if (!acceptsGzip)
+    return next();
+  const originalJson = res.json.bind(res);
+  res.json = (body) => {
+    const raw = JSON.stringify(body);
+    if (raw.length < 1024 || res.getHeader("Content-Encoding") || res.headersSent) {
+      return originalJson(body);
+    }
+    gzip(raw, (error, compressed) => {
+      if (error || res.headersSent) {
+        if (!res.headersSent)
+          originalJson(body);
+        return;
+      }
+      res.setHeader("Content-Encoding", "gzip");
+      res.setHeader("Vary", "Accept-Encoding");
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.removeHeader("Content-Length");
+      res.end(compressed);
+    });
+    return res;
+  };
+  next();
+};
+
 // src/app.ts
 var app = express2();
 app.set("query parser", (str) => qs.parse(str));
@@ -6177,6 +6354,7 @@ app.set("view engine", "ejs");
 app.set("views", path4.resolve(process.cwd(), `src/templates`));
 app.set("trust proxy", 1);
 app.use(helmet());
+app.use(compression);
 app.use(httpLogger);
 app.use(cors);
 app.use(globalLimiter);

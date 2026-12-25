@@ -93,16 +93,29 @@ type BroadcastInput = Omit<NotificationInput, "userId" | "dedupeKey"> & {
 };
 
 // Admin-der bell: purchase, notun product, notun user ityadi.
+// Admin id list pray bodlay na: 60s memory cache, prottek order/
+// product event-e DB query bache.
+let adminIdsCache: { ids: string[]; at: number } | null = null;
+
+const getAdminIds = async (): Promise<string[]> => {
+  if (adminIdsCache && Date.now() - adminIdsCache.at < 60_000) {
+    return adminIdsCache.ids;
+  }
+  const admins = await prisma.user.findMany({
+    where: {
+      role: { in: [Role.SUPER_ADMIN, Role.CX_ADMIN] },
+      isDeleted: false,
+      deactivatedAt: null,
+    },
+    select: { id: true },
+  });
+  adminIdsCache = { ids: admins.map((admin) => admin.id), at: Date.now() };
+  return adminIdsCache.ids;
+};
+
 export const notifyAdmins = async (input: BroadcastInput) => {
   try {
-    const admins = await prisma.user.findMany({
-      where: {
-        role: { in: [Role.SUPER_ADMIN, Role.CX_ADMIN] },
-        isDeleted: false,
-        deactivatedAt: null,
-      },
-      select: { id: true },
-    });
+    const admins = (await getAdminIds()).map((id) => ({ id }));
     await createNotifications(
       prisma,
       admins.map((admin) => ({
@@ -123,24 +136,32 @@ export const notifyAllUsers = async (
   options: { promotionsOnly?: boolean } = {},
 ) => {
   try {
-    const users = await prisma.user.findMany({
-      where: {
-        isDeleted: false,
-        deactivatedAt: null,
-        ...(options.promotionsOnly ? { notifyPromotions: true } : {}),
-      },
-      select: { id: true },
-    });
-    // Boro user base-e ekbare na diye batch-e create.
-    for (let i = 0; i < users.length; i += 500) {
+    // Cursor batch: sob user id ekbare memory-te na ene 1000 kore
+    // pori ar create kori — user lakh holeo memory flat thake.
+    let cursor: string | undefined;
+    for (;;) {
+      const users = await prisma.user.findMany({
+        where: {
+          isDeleted: false,
+          deactivatedAt: null,
+          ...(options.promotionsOnly ? { notifyPromotions: true } : {}),
+        },
+        select: { id: true },
+        orderBy: { id: "asc" },
+        take: 1000,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
+      if (!users.length) break;
       await createNotifications(
         prisma,
-        users.slice(i, i + 500).map((user) => ({
+        users.map((user) => ({
           ...input,
           userId: user.id,
           dedupeKey: `${input.dedupeKey}:user:${user.id}`,
         })),
       );
+      cursor = users[users.length - 1].id;
+      if (users.length < 1000) break;
     }
   } catch (error) {
     console.error("Broadcast notification create failed", error);

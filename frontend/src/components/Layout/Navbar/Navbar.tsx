@@ -24,7 +24,7 @@ export default function Navbar() {
                 <div className="relative flex h-16 min-w-0 items-center justify-between gap-1.5 sm:gap-3 lg:gap-5">
                     {/* Logo */}
                     <Link href="/" aria-label="Opperd home" className="z-10 flex min-h-10 shrink-0 items-center">
-                        <span className="text-xl font-bold tracking-tight text-primary sm:text-2xl lg:text-[1.7rem]">Opperd</span>
+                        <span className="text-xl font-semibold tracking-tight text-primary sm:text-2xl lg:text-[1.7rem]">Opperd</span>
                     </Link>
 
                     {/* Desktop search bar - truly centered regardless of side widths */}

@@ -24,8 +24,21 @@ export const checkAuth = (...authRoles: Role[]) =>
               gt: new Date(),
             },
           },
-          include: {
-            user: true,
+          select: {
+            expiresAt: true,
+            createdAt: true,
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                role: true,
+                image: true,
+                status: true,
+                isDeleted: true,
+                deactivatedAt: true,
+              },
+            },
           },
         });
         if (sessionExists && sessionExists.user) {

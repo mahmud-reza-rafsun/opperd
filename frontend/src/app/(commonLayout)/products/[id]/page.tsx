@@ -65,10 +65,10 @@ function ProductDetailsSkeleton() {
                     <Skeleton className="h-10 w-3/4" />
                     <Skeleton className="h-4 w-1/2" />
                     <Skeleton className="h-16 w-full rounded-xl" />
-                    <hr className="border-border/60" />
+                    <hr className="border-border/40" />
                     <Skeleton className="h-10 w-48 max-w-full" />
                     <Skeleton className="h-4 w-64 max-w-full" />
-                    <hr className="border-border/60" />
+                    <hr className="border-border/40" />
                     <Skeleton className="h-24 w-full rounded-lg" />
                     <Skeleton className="mt-4 h-12 w-full rounded-full" />
                     <div className="grid grid-cols-2 gap-3">

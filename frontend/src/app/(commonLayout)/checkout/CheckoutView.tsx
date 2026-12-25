@@ -24,17 +24,20 @@ import { cn } from '@/lib/utils';
 const PAYMENT_OPTIONS: {
     value: PaymentMethodChoice;
     title: string;
+    note: string;
     cardIcons?: boolean;
     icon: React.ReactNode;
 }[] = [
     {
         value: 'BKASH',
         title: 'bKash',
+        note: 'For BDT orders',
         icon: <BkashIcon className="h-10" />,
     },
     {
         value: 'STRIPE',
         title: 'Stripe',
+        note: 'For international (non-BDT) orders',
         cardIcons: true,
         icon: <StripeIcon className="h-9" />,
     },
@@ -64,17 +67,32 @@ export default function CheckoutView() {
     const couponCurrency = couponCurrencies.length === 1 ? couponCurrencies[0] : null;
     const couponSubtotal = couponCurrency ? subtotals[couponCurrency] : 0;
     const showCoupon = !hasDemoItem && couponCurrency !== null && couponSubtotal > 0;
+    // Backend: ek order-e ek-i currency, proti listing ek unit (qty 1),
+    // bKash shudhu BDT, Stripe BDT ney na. Order create hoye payment
+    // fail korar agei ekhane clear kore atkai.
+    const hasMixedCurrency = couponCurrencies.length > 1;
+    const hasQtyOverOne = items.some((item) => item.qty > 1);
+    const cartCurrency = couponCurrency;
+    const isPaymentOptionDisabled = (value: PaymentMethodChoice) =>
+        cartCurrency !== null &&
+        ((value === 'BKASH' && cartCurrency !== 'BDT') ||
+            (value === 'STRIPE' && cartCurrency === 'BDT'));
     const paymentTouched = useRef(false);
 
     // BDT product hole bKash, non-BDT hole Stripe age theke
     // select thakbe; user nije change korle setai thakbe.
     useEffect(() => {
-        if (paymentTouched.current || items.length === 0) return;
+        if (items.length === 0 || hasMixedCurrency) return;
         const allBdt = items.every(
             (item) => (item.currency || 'EUR').toUpperCase() === 'BDT',
         );
-        setPaymentMethod(allBdt ? 'BKASH' : 'STRIPE');
-    }, [items]);
+        const validMethod: PaymentMethodChoice = allBdt ? 'BKASH' : 'STRIPE';
+        // Currency-r sathe na mille user-er ager choice-o bodle dei,
+        // na hole order hoye payment gateway-te giye fail korbe.
+        if (!paymentTouched.current || paymentMethod !== validMethod) {
+            setPaymentMethod(validMethod);
+        }
+    }, [items, hasMixedCurrency, paymentMethod]);
 
     // Demo/mixed-currency hoye gele applied coupon ar valid na — clear.
     useEffect(() => {
@@ -155,6 +173,21 @@ export default function CheckoutView() {
         if (hasDemoItem) {
             const message =
                 'This cart contains demo/show products, which cannot be ordered yet. Please remove the demo items from your cart to place a real order.';
+            setError(message);
+            toast.error(message);
+            return;
+        }
+
+        if (hasMixedCurrency) {
+            const message =
+                'Your cart has products in more than one currency. Please keep products of one currency in the cart, then place the order.';
+            setError(message);
+            toast.error(message);
+            return;
+        }
+        if (hasQtyOverOne) {
+            const message =
+                'Each second-hand listing is a single unit, so quantity must be 1. Please set the quantity to 1 in your cart.';
             setError(message);
             toast.error(message);
             return;
@@ -254,6 +287,25 @@ export default function CheckoutView() {
                 </div>
             ) : null}
 
+            {(hasMixedCurrency || hasQtyOverOne) && !hasDemoItem ? (
+                <div
+                    role="alert"
+                    className="mt-4 flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm">
+                    <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                    <div className="min-w-0">
+                        <p className="font-medium">Cart needs a small fix</p>
+                        <p className="mt-0.5 break-words text-muted-foreground">
+                            {hasMixedCurrency
+                                ? 'Products in one order must have the same currency. Remove the other-currency items to continue.'
+                                : 'Each second-hand listing is a single unit, so quantity must be 1 for every item.'}
+                        </p>
+                        <Link href="/cart" className="mt-1 inline-block font-medium text-primary hover:underline">
+                            Go to cart
+                        </Link>
+                    </div>
+                </div>
+            ) : null}
+
             <form onSubmit={handlePlaceOrder} className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
                 <div className="flex flex-col gap-6 lg:col-span-2">
                     {/* delivery details */}
@@ -264,7 +316,7 @@ export default function CheckoutView() {
                         <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div className="flex flex-col gap-2">
                                 <Label htmlFor="name">Full name</Label>
-                                <Input id="name" name="name" placeholder="Your name" required autoComplete="name" className="h-11 text-base sm:text-sm" />
+                                <Input id="name" name="name" placeholder="Your name" required minLength={2} autoComplete="name" className="h-11 text-base sm:text-sm" />
                             </div>
                             <div className="flex flex-col gap-2">
                                 <Label htmlFor="phone">Phone number</Label>
@@ -274,6 +326,7 @@ export default function CheckoutView() {
                                     type="tel"
                                     placeholder="01XXXXXXXXX"
                                     required
+                                    minLength={6}
                                     autoComplete="tel"
                                     className="h-11 text-base sm:text-sm"
                                 />
@@ -285,13 +338,14 @@ export default function CheckoutView() {
                                     name="address"
                                     placeholder="House, road, area"
                                     required
+                                    minLength={5}
                                     autoComplete="street-address"
                                     className="min-h-24 text-base sm:text-sm"
                                 />
                             </div>
                             <div className="flex flex-col gap-2">
                                 <Label htmlFor="city">City</Label>
-                                <Input id="city" name="city" placeholder="Your city" required autoComplete="address-level2" className="h-11 text-base sm:text-sm" />
+                                <Input id="city" name="city" placeholder="Your city" required minLength={2} autoComplete="address-level2" className="h-11 text-base sm:text-sm" />
                             </div>
                             <div className="flex flex-col gap-2">
                                 <Label htmlFor="postalCode">Postal code (optional)</Label>
@@ -308,11 +362,13 @@ export default function CheckoutView() {
                         <CardContent className="flex flex-col gap-3">
                             {PAYMENT_OPTIONS.map((option) => {
                                 const selected = paymentMethod === option.value;
+                                const disabled = isPaymentOptionDisabled(option.value);
                                 return (
                                     <button
                                         key={option.value}
                                         type="button"
                                         aria-pressed={selected}
+                                        disabled={disabled}
                                         onClick={() => {
                                             paymentTouched.current = true;
                                             setPaymentMethod(option.value);
@@ -322,12 +378,20 @@ export default function CheckoutView() {
                                             selected
                                                 ? 'border-primary bg-primary/5 ring-1 ring-primary'
                                                 : 'border-border hover:bg-muted/50',
+                                            disabled && 'cursor-not-allowed opacity-50 hover:bg-transparent',
                                         )}>
                                         <span className="flex shrink-0 items-center justify-center">
                                             {option.icon}
                                         </span>
                                         <span className="min-w-0 flex-1">
                                             <span className="block text-sm font-semibold">{option.title}</span>
+                                            <span className="block text-xs text-muted-foreground">
+                                                {disabled
+                                                    ? option.value === 'BKASH'
+                                                        ? 'Not available for non-BDT orders — use Stripe'
+                                                        : 'Not available for BDT orders — use bKash'
+                                                    : option.note}
+                                            </span>
                                             {option.cardIcons ? (
                                                 <CardBrandIcons className="mt-1.5" />
                                             ) : null}

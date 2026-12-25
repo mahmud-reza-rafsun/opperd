@@ -13,7 +13,7 @@ import {
   buildPaginationMeta,
   getPagination,
 } from "../../shared/utils/pagination";
-import { bumpCacheVersion } from "../../config/cache";
+import { bumpCacheVersion, cacheGet, cacheSet } from "../../config/cache";
 import { PRODUCT_CACHE_NAMESPACE } from "../product/product.service";
 
 const decimalToNumber = (value: Prisma.Decimal | null | undefined) =>
@@ -27,25 +27,21 @@ const getCustomerDashboard = async (
   const { limit } = getPagination(query, 10);
 
   const [
-    totalProducts,
-    activeProducts,
-    soldProducts,
+    productCounts,
     totalOrders,
     totalSales,
-    earningAgg,
-    pendingEarningAgg,
-    availableEarningAgg,
+    earningByStatus,
     recentProducts,
     recentOrders,
     recentSales,
     recentEarnings,
   ] = await Promise.all([
-    prisma.product.count({ where: { sellerId: userId, isDeleted: false } }),
-    prisma.product.count({
-      where: { sellerId: userId, isDeleted: false, status: ProductStatus.ACTIVE },
-    }),
-    prisma.product.count({
-      where: { sellerId: userId, isDeleted: false, status: ProductStatus.SOLD },
+    // 3-ta alada count-er bodle ekta groupBy: pool matro 5,
+    // 12-ta parallel query queue hoto.
+    prisma.product.groupBy({
+      by: ["status"],
+      where: { sellerId: userId, isDeleted: false },
+      _count: { _all: true },
     }),
     prisma.order.count({ where: { buyerId: userId } }),
     prisma.orderItem.count({
@@ -54,17 +50,10 @@ const getCustomerDashboard = async (
         order: { status: { not: OrderStatus.CANCELLED } },
       },
     }),
-    prisma.sellerEarning.aggregate({
-      where: { sellerId: userId, status: { not: SellerEarningStatus.CANCELLED } },
+    prisma.sellerEarning.groupBy({
+      by: ["status"],
+      where: { sellerId: userId },
       _sum: { grossAmount: true, commissionAmount: true, sellerAmount: true },
-    }),
-    prisma.sellerEarning.aggregate({
-      where: { sellerId: userId, status: SellerEarningStatus.PENDING },
-      _sum: { sellerAmount: true },
-    }),
-    prisma.sellerEarning.aggregate({
-      where: { sellerId: userId, status: SellerEarningStatus.AVAILABLE },
-      _sum: { sellerAmount: true },
     }),
     prisma.product.findMany({
       where: { sellerId: userId, isDeleted: false },
@@ -105,19 +94,41 @@ const getCustomerDashboard = async (
     }),
   ]);
 
+  const countFor = (status: ProductStatus) =>
+    productCounts.find((row) => row.status === status)?._count._all ?? 0;
+  const earningFor = (status: SellerEarningStatus) =>
+    earningByStatus.find((row) => row.status === status);
+  const earningRows = earningByStatus.filter(
+    (row) => row.status !== SellerEarningStatus.CANCELLED,
+  );
+  const sumEarning = (
+    key: "grossAmount" | "commissionAmount" | "sellerAmount",
+  ) =>
+    earningRows.reduce(
+      (sum, row) => sum + decimalToNumber(row._sum[key]),
+      0,
+    );
+
   return {
     summary: {
-      totalProducts,
-      activeProducts,
-      soldProducts,
+      totalProducts: productCounts.reduce(
+        (sum, row) => sum + row._count._all,
+        0,
+      ),
+      activeProducts: countFor(ProductStatus.ACTIVE),
+      soldProducts: countFor(ProductStatus.SOLD),
       totalOrders,
       totalSales,
       earnings: {
-        totalGross: decimalToNumber(earningAgg._sum.grossAmount),
-        totalCommission: decimalToNumber(earningAgg._sum.commissionAmount),
-        totalEarning: decimalToNumber(earningAgg._sum.sellerAmount),
-        pendingEarning: decimalToNumber(pendingEarningAgg._sum.sellerAmount),
-        availableEarning: decimalToNumber(availableEarningAgg._sum.sellerAmount),
+        totalGross: sumEarning("grossAmount"),
+        totalCommission: sumEarning("commissionAmount"),
+        totalEarning: sumEarning("sellerAmount"),
+        pendingEarning: decimalToNumber(
+          earningFor(SellerEarningStatus.PENDING)?._sum.sellerAmount,
+        ),
+        availableEarning: decimalToNumber(
+          earningFor(SellerEarningStatus.AVAILABLE)?._sum.sellerAmount,
+        ),
       },
     },
     products: recentProducts,
@@ -141,7 +152,16 @@ const getCustomerDashboard = async (
 };
 
 // Admin overview: user/product/order/revenue/commission
+// Full-table count/aggregate: 30s cache, admin refresh-e DB chap na.
 const getAdminDashboard = async () => {
+  const cached = await cacheGet<Record<string, unknown>>("admin-dashboard:v1");
+  if (cached) return cached;
+  const result = await buildAdminDashboard();
+  await cacheSet("admin-dashboard:v1", result, 30);
+  return result;
+};
+
+const buildAdminDashboard = async () => {
   const [
     totalUsers,
     totalProducts,

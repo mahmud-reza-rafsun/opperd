@@ -19,9 +19,9 @@ export default function LegalModal({ isOpen, onClose, data }: LegalModalProps) {
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className='flex flex-col gap-0 p-0 sm:max-h-[85vh] sm:max-w-xl overflow-hidden'>
+            <DialogContent className='flex max-h-[85dvh] flex-col gap-0 p-0 sm:max-w-xl overflow-hidden'>
                 {/* Header */}
-                <DialogHeader className='px-6 py-4 border-b shrink-0 text-left space-y-0'>
+                <DialogHeader className='px-6 py-4 border-b border-border/40 shrink-0 text-left space-y-0'>
                     <DialogTitle>{data.title}</DialogTitle>
                 </DialogHeader>
 
@@ -38,7 +38,7 @@ export default function LegalModal({ isOpen, onClose, data }: LegalModalProps) {
                     <ol className='flex list-decimal flex-col gap-3 pl-4'>
                         {data.sections.map((section) => (
                             <li key={section.id} className='space-y-1'>
-                                <strong className='text-primary'>{section.title}:</strong>
+                                <strong className='font-medium text-primary'>{section.title}:</strong>
                                 <ul className='mt-1 list-disc pl-4 space-y-1'>
                                     {section.items.map((item, index) => (
                                         <li key={index} className='text-xs leading-relaxed'>

@@ -57,14 +57,14 @@ export default function DocumentUpload({
 
     return (
         <div className="space-y-2">
-            <span className="block text-sm font-medium text-neutral-900 dark:text-white">
+            <label htmlFor={id} className="block cursor-pointer text-sm font-medium text-neutral-900 dark:text-white">
                 {label}{" "}
                 {required ? (
                     <span className="text-red-500" aria-hidden="true">*</span>
                 ) : (
                     <span className="font-normal text-neutral-500 dark:text-neutral-400">(optional)</span>
                 )}
-            </span>
+            </label>
             <input
                 ref={inputRef}
                 id={id}
@@ -75,7 +75,7 @@ export default function DocumentUpload({
                 onChange={(e) => pick(e.target.files)}
             />
             {shownUrl ? (
-                <div className="flex items-center gap-3 rounded-lg border border-neutral-200 bg-white p-2.5 dark:border-white/15 dark:bg-white/5">
+                <div className="flex items-center gap-3 rounded-lg border border-border/60 bg-background p-2.5">
                     {/* eslint-disable-next-line @next/next/no-img-element -- local preview / uploaded document thumb */}
                     <img
                         src={shownUrl}
@@ -89,7 +89,7 @@ export default function DocumentUpload({
                         type="button"
                         disabled={disabled}
                         onClick={() => inputRef.current?.click()}
-                        className="shrink-0 cursor-pointer text-sm font-medium text-primary hover:text-(--brand-700) disabled:opacity-50"
+                        className="flex min-h-10 shrink-0 cursor-pointer items-center px-2 text-sm font-medium text-primary hover:text-(--brand-700) disabled:opacity-50"
                     >
                         Change
                     </button>
@@ -99,7 +99,7 @@ export default function DocumentUpload({
                             aria-label={`Remove ${label}`}
                             disabled={disabled}
                             onClick={() => onChange(null)}
-                            className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-white"
+                            className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full sm:size-8 text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-white"
                         >
                             <X className="h-4 w-4" />
                         </button>

@@ -19,8 +19,8 @@ export default function SalesHistory({ sales }: { sales: Sale[] }) {
 
     return (
         <div>
-            <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-                <Table className="min-w-[560px]">
+            <div className="-mx-4 overflow-x-auto overscroll-x-contain px-4 sm:mx-0 sm:px-0">
+                <Table className="min-w-[480px] sm:min-w-[560px]">
                     <TableHeader>
                         <TableRow>
                             <TableHead>Product</TableHead>
@@ -41,7 +41,7 @@ export default function SalesHistory({ sales }: { sales: Sale[] }) {
                                 <TableCell className="whitespace-nowrap text-right text-muted-foreground">
                                     −{formatMoney(sale.commission)}
                                 </TableCell>
-                                <TableCell className="whitespace-nowrap text-right font-semibold text-primary">
+                                <TableCell className="whitespace-nowrap text-right font-medium text-primary">
                                     {formatMoney(sale.sellerAmount)}
                                 </TableCell>
                             </TableRow>

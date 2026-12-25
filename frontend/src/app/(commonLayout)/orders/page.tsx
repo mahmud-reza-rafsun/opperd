@@ -41,7 +41,7 @@ export default function OrdersPage() {
     return (
         <main className="min-h-screen bg-background">
             <div className="container mx-auto max-w-5xl px-4 py-6 sm:py-8">
-                <h1 className="text-2xl font-bold sm:text-3xl">My Orders</h1>
+                <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">My Orders</h1>
                 <p className="mt-2 text-sm text-muted-foreground">
                     Track the payment and delivery status of every order you place.
                 </p>

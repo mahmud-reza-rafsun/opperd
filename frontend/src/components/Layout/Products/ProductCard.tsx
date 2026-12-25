@@ -104,19 +104,19 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                     <span className="shrink-0 rounded-full bg-gradient-to-tr from-blue-700 via-blue-500 to-sky-300 p-[2px]">
                         <Avatar className="h-7 w-7 ring-2 ring-background">
                             {sellerImage ? <AvatarImage src={sellerImage} alt={sellerName} /> : null}
-                            <AvatarFallback className="bg-blue-50 text-xs font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                            <AvatarFallback className="bg-blue-50 text-xs font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                                 {sellerName.charAt(0).toUpperCase()}
                             </AvatarFallback>
                         </Avatar>
                     </span>
                     <div className="min-w-0 flex-1 leading-tight">
-                        <p className="truncate text-[13px] font-semibold sm:text-sm">{sellerName}</p>
+                        <p className="truncate text-[13px] font-medium sm:text-sm">{sellerName}</p>
                         <p className="truncate text-[11px] text-muted-foreground sm:text-xs">{subtitle}</p>
                     </div>
                     {product.productCondition && (
                         <Badge
                             variant="secondary"
-                            className="max-w-[40%] shrink-0 truncate rounded-full px-2 py-0.5 text-[10px] font-semibold sm:text-[11px]"
+                            className="max-w-[40%] shrink-0 truncate rounded-full px-2 py-0.5 text-[10px] font-medium sm:text-[11px]"
                         >
                             {conditionLabel(product.productCondition)}
                         </Badge>
@@ -135,7 +135,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                             alt={product.productTitle || 'Product Image'}
                             fill
                             draggable={false}
-                            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 33vw, 25vw"
                             className="object-cover transition-transform duration-300 hover:scale-105"
                         />
                         {burstKey > 0 && (
@@ -157,7 +157,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                         onClick={() => toggleLike(product.id)}
                         aria-pressed={liked}
                         aria-label={liked ? `Unlike ${product.productTitle}` : `Like ${product.productTitle}`}
-                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
+                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
                     >
                         <Heart
                             key={liked ? 'liked' : 'unliked'}
@@ -174,7 +174,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                         onClick={() => toggleSave(product.id)}
                         aria-pressed={saved}
                         aria-label={saved ? `Remove ${product.productTitle} from saved` : `Save ${product.productTitle}`}
-                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
+                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
                     >
                         <Bookmark
                             key={saved ? 'saved' : 'unsaved'}
@@ -189,7 +189,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                 </div>
 
                 <div className="px-2.5 sm:px-3">
-                    <h3 className="line-clamp-1 text-[13px] font-semibold break-words sm:text-sm">
+                    <h3 className="line-clamp-1 text-[13px] font-medium break-words sm:text-sm">
                         <Link href={href} className="hover:underline">
                             {product.productTitle}
                         </Link>
@@ -198,7 +198,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                         {product.description || 'Second-hand product in good condition.'}
                     </p>
                     <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <span className="text-base font-bold break-all text-foreground sm:text-lg">
+                        <span className="text-base font-semibold break-all text-foreground sm:text-lg">
                             {formatPrice(product.price, product.currency)}
                         </span>
                     </div>
@@ -222,7 +222,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                     onClick={() => {
                         if (addToCart()) router.push('/checkout');
                     }}
-                    className="h-9 w-full bg-blue-600 px-2 text-[13px] font-semibold text-white hover:bg-blue-700 sm:text-sm"
+                    className="h-9 w-full bg-blue-600 px-2 text-[13px] font-medium text-white hover:bg-blue-700 sm:text-sm"
                 >
                     <Zap className="h-4 w-4 shrink-0" />
                     Buy Now
@@ -231,7 +231,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                     <Button
                         asChild
                         variant="outline"
-                        className="h-9 min-w-0 border-blue-600 px-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 sm:px-2 sm:text-[13px] dark:hover:bg-blue-950"
+                        className="h-9 min-w-0 border-blue-600/30 px-1 text-[11px] font-medium text-blue-600 hover:bg-blue-50 sm:px-2 sm:text-[13px] dark:hover:bg-blue-950"
                     >
                         <Link href={href} aria-label={`View details: ${product.productTitle}`} className="truncate">View Details</Link>
                     </Button>
@@ -249,7 +249,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                                 },
                             });
                         }}
-                        className="h-9 min-w-0 border-blue-600 px-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 sm:px-2 sm:text-[13px] dark:hover:bg-blue-950"
+                        className="h-9 min-w-0 border-blue-600/30 px-1 text-[11px] font-medium text-blue-600 hover:bg-blue-50 sm:px-2 sm:text-[13px] dark:hover:bg-blue-950"
                     >
                         {added ? (
                             <>

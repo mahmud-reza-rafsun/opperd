@@ -1,8 +1,20 @@
 "use client";
 
-// Two-line menu — location select ar dark/light theme option ekhane.
+// Two-line menu — logged-in hole Dashboard/Settings, location select
+// ar dark/light theme option ekhane.
 import { useState } from "react";
-import { Check, ChevronDown, MapPin, Monitor, Moon, Sun } from "lucide-react";
+import Link from "next/link";
+import {
+    Check,
+    ChevronDown,
+    CircleUserRound,
+    LayoutDashboard,
+    MapPin,
+    Monitor,
+    Moon,
+    Settings,
+    Sun,
+} from "lucide-react";
 import { useTheme } from "next-themes";
 import {
     DropdownMenu,
@@ -13,6 +25,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useLocation } from "@/hooks/useLocation";
+import { useUser } from "@/hooks/useUser";
 import { useSelectedLocation, type SelectedLocation } from "@/hooks/useSelectedLocation";
 
 const LOCATIONS: SelectedLocation[] = [
@@ -115,6 +128,7 @@ export default function TopBarMenu() {
     const { theme, setTheme } = useTheme();
     const { location: detected } = useLocation();
     const { selected } = useSelectedLocation();
+    const { user } = useUser();
 
     const currentCity = selected?.city ?? detected?.city;
     const currentCountry = selected?.country ?? detected?.country;
@@ -146,6 +160,32 @@ export default function TopBarMenu() {
                 </svg>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" collisionPadding={8} className="w-60 max-w-[calc(100vw-1rem)]">
+                                {/* Customer/seller/admin — sobar Dashboard + Settings ekhan
+                    theke. Dashboard-er bhitoreo settings ache, duto jayga alada. */}
+                {user && (
+                    <>
+                        <DropdownMenuLabel>Account</DropdownMenuLabel>
+                        <DropdownMenuItem asChild className="cursor-pointer">
+                            <Link href="/profile">
+                                <CircleUserRound size={16} />
+                                <span className="flex-1">Profile</span>
+                            </Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem asChild className="cursor-pointer">
+                            <Link href="/dashboard">
+                                <LayoutDashboard size={16} />
+                                <span className="flex-1">Dashboard</span>
+                            </Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem asChild className="cursor-pointer">
+                            <Link href="/settings">
+                                <Settings size={16} />
+                                <span className="flex-1">Settings</span>
+                            </Link>
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                    </>
+                )}
                 <DropdownMenuLabel>Location</DropdownMenuLabel>
                 <DropdownMenuItem
                     className="cursor-pointer"

@@ -34,9 +34,9 @@ function StatCard({ icon, label, value, hint }: { icon: React.ReactNode; label: 
     return (
         <Card>
             <CardContent className="flex flex-col gap-1">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">{icon}</div>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary sm:h-9 sm:w-9">{icon}</div>
                 <p className="mt-2 text-sm font-medium text-muted-foreground">{label}</p>
-                <p className="text-2xl font-bold">{value}</p>
+                <p className="text-lg font-semibold tracking-tight break-words sm:text-2xl">{value}</p>
                 <p className="text-xs text-muted-foreground">{hint}</p>
             </CardContent>
         </Card>
@@ -64,8 +64,8 @@ function DailyChart({ daily }: { daily: DailyPoint[] }) {
                 <span>{daily[0]?.date}</span>
                 <span>{daily[daily.length - 1]?.date} (today)</span>
             </div>
-            <div className="mt-4 overflow-x-auto">
-                <table className="w-full text-sm">
+            <div className="mt-4 -mx-4 overflow-x-auto overscroll-x-contain px-4 sm:mx-0 sm:px-0">
+                <table className="w-full min-w-[320px] text-sm">
                     <thead>
                         <tr className="text-left text-muted-foreground">
                             <th className="py-1 pr-3 font-medium">Date</th>
@@ -76,7 +76,7 @@ function DailyChart({ daily }: { daily: DailyPoint[] }) {
                     <tbody>
                         {[...daily].reverse().slice(0, 7).map((day) => (
                             <tr key={day.date} className="border-t border-border/60">
-                                <td className="py-1.5 pr-3">{day.date}</td>
+                                <td className="py-1.5 pr-3 whitespace-nowrap">{day.date}</td>
                                 <td className="py-1.5 pr-3 font-medium">{day.uniqueVisitors}</td>
                                 <td className="py-1.5">{day.visits}</td>
                             </tr>
@@ -128,14 +128,14 @@ async function VisitorsContent({ days }: { days: 7 | 30 }) {
         return (
             <EmptyState
                 title="No visitors yet"
-                message="Website-e keu visit korlei ekhane daily visitor count dekha jabe."
+                message="Daily visitor counts will appear here once people start visiting the website."
             />
         );
     }
 
     return (
         <div className="flex flex-col gap-4 sm:gap-6">
-            <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                 <StatCard
                     icon={<Users className="h-5 w-5" />}
                     label="Today's visitors"
@@ -224,13 +224,13 @@ export default async function Page({
     return (
         <main className="mx-auto w-full max-w-6xl px-3 py-6 sm:px-6 sm:py-8 lg:px-8">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
-                <h1 className="text-xl font-bold sm:text-2xl">Visitors</h1>
+                <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Visitors</h1>
                 <div className="flex gap-2">
-                    <Button asChild variant={days === 7 ? "default" : "outline"} className="h-9">
-                        <Link href="/dashboard/visitors?days=7">7 days</Link>
+                    <Button asChild variant={days === 7 ? "default" : "outline"} className="h-10 px-4 sm:h-9">
+                        <Link href="/dashboard/visitors?days=7" aria-current={days === 7 ? "page" : undefined}>7 days</Link>
                     </Button>
-                    <Button asChild variant={days === 30 ? "default" : "outline"} className="h-9">
-                        <Link href="/dashboard/visitors?days=30">30 days</Link>
+                    <Button asChild variant={days === 30 ? "default" : "outline"} className="h-10 px-4 sm:h-9">
+                        <Link href="/dashboard/visitors?days=30" aria-current={days === 30 ? "page" : undefined}>30 days</Link>
                     </Button>
                 </div>
             </div>

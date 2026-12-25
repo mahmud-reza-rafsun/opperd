@@ -22,6 +22,7 @@ import {
     TableRow,
 } from "@/components/ui/table";
 import { EmptyState, ErrorState, StatusBadge } from "@/components/orders/order-ui";
+import { OrderProgressMini } from "@/components/orders/order-timeline";
 import { sellerService } from "@/service/seller.service";
 import { formatDate, formatMoney } from "@/types/order.type";
 import {
@@ -47,11 +48,11 @@ function StatCard({
     return (
         <Card>
             <CardContent className="flex flex-col gap-1">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary sm:h-9 sm:w-9">
                     {icon}
                 </div>
                 <p className="mt-2 text-sm font-medium text-muted-foreground">{label}</p>
-                <p className="text-2xl font-bold">{value}</p>
+                <p className="text-lg font-semibold tracking-tight break-words sm:text-2xl">{value}</p>
                 <p className="text-xs text-muted-foreground">{hint}</p>
             </CardContent>
         </Card>
@@ -68,8 +69,8 @@ function SectionTable({
     empty: React.ReactNode;
 }) {
     return (
-        <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-            <Table className="min-w-[560px]">
+        <div className="-mx-4 overflow-x-auto overscroll-x-contain px-4 sm:mx-0 sm:px-0">
+            <Table className="min-w-[480px] sm:min-w-[560px]">
                 <TableHeader>
                     <TableRow>
                         {head.map((label) => (
@@ -114,7 +115,7 @@ export default async function SellerDashboard() {
                 <div className="mx-auto w-full max-w-3xl space-y-4 px-3 py-5 sm:space-y-6 sm:px-6 sm:py-7 lg:px-8">
                     <Card>
                         <CardHeader>
-                            <CardTitle className="flex items-center gap-2 text-xl sm:text-2xl">
+                            <CardTitle className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">
                                 <Store className="h-6 w-6 text-primary" />
                                 Become a Seller — free
                             </CardTitle>
@@ -160,7 +161,7 @@ export default async function SellerDashboard() {
                     className="flex items-start gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-red-800 dark:border-red-900 dark:bg-red-950/60 dark:text-red-200">
                     <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
                     <div>
-                        <p className="font-semibold">Your seller account is suspended</p>
+                        <p className="font-medium">Your seller account is suspended</p>
                         <p className="text-sm">
                             You cannot list new products while suspended. Please contact Opperd
                             support if you think this is a mistake.
@@ -169,12 +170,24 @@ export default async function SellerDashboard() {
                 </div>
             )}
 
+            {dashboardRes.error ? (
+                <Card>
+                    <CardContent>
+                        <ErrorState
+                            title="Seller stats could not be loaded"
+                            message={dashboardRes.error}
+                            showLogin={dashboardRes.status === 401}
+                        />
+                    </CardContent>
+                </Card>
+            ) : null}
+
             {/* Shop info */}
             <Card>
                 <CardContent>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
-                            <h1 className="flex flex-wrap items-center gap-2 text-xl font-bold break-words sm:text-2xl">
+                            <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight break-words sm:text-2xl">
                                 <Store className="h-6 w-6 shrink-0 text-primary" />
                                 {profile.shopName}
                                 {isVerifiedSeller(profile) && (
@@ -207,7 +220,7 @@ export default async function SellerDashboard() {
                             </div>
                         </div>
                         {!suspended && (
-                            <Button asChild className="h-11 px-5 sm:h-9">
+                            <Button asChild className="h-11 w-full px-5 sm:h-9 sm:w-auto">
                                 <Link href="/sell">Sell a product</Link>
                             </Button>
                         )}
@@ -216,7 +229,7 @@ export default async function SellerDashboard() {
             </Card>
 
             {/* Stat cards */}
-            <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                 <StatCard
                     icon={<Package className="h-5 w-5" />}
                     label="Products"
@@ -296,7 +309,17 @@ export default async function SellerDashboard() {
                                     <TableCell className="font-medium break-words">{order.title}</TableCell>
                                     <TableCell className="break-words">{order.buyerName || "—"}</TableCell>
                                     <TableCell className="whitespace-nowrap">{formatMoney(order.total)}</TableCell>
-                                    <TableCell><StatusBadge status={order.status} /></TableCell>
+                                    <TableCell>
+                                        <div className="flex flex-col items-start gap-1.5">
+                                            <StatusBadge status={order.status} />
+                                            <OrderProgressMini order={order} />
+                                            <Link
+                                                href={`/orders/${order.id}`}
+                                                className="text-xs font-medium text-primary hover:underline">
+                                                Track order
+                                            </Link>
+                                        </div>
+                                    </TableCell>
                                     <TableCell className="whitespace-nowrap">{formatDate(order.createdAt)}</TableCell>
                                 </TableRow>
                             ))}

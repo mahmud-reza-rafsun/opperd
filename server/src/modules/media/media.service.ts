@@ -72,23 +72,30 @@ const uploadImages = async (
 
   const uploaded: UploadedImage[] = [];
   try {
-    for (const file of files) {
-      const result = await uploadFileToCloudinary(
-        file.buffer,
-        file.originalname,
-        folder,
-      );
-      uploaded.push({
-        url: result.secure_url,
-        optimizedUrl: buildOptimizedUrl(result.secure_url, 1200),
-        thumbnailUrl: buildOptimizedUrl(result.secure_url, 400),
-        publicId: result.public_id,
-        width: result.width,
-        height: result.height,
-        format: result.format,
-        bytes: result.bytes,
-      });
+    // Parallel upload: 6 ta chobi serial-e uthle 6x somoy lagto,
+    // ekshathe uthle sobcheye boro tar somoy-i lage.
+    const results = await Promise.allSettled(
+      files.map((file) =>
+        uploadFileToCloudinary(file.buffer, file.originalname, folder),
+      ),
+    );
+    for (const result of results) {
+      if (result.status === "fulfilled") {
+        const value = result.value;
+        uploaded.push({
+          url: value.secure_url,
+          optimizedUrl: buildOptimizedUrl(value.secure_url, 1200),
+          thumbnailUrl: buildOptimizedUrl(value.secure_url, 400),
+          publicId: value.public_id,
+          width: value.width,
+          height: value.height,
+          format: value.format,
+          bytes: value.bytes,
+        });
+      }
     }
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed && failed.status === "rejected") throw failed.reason;
   } catch (error) {
     // All-or-nothing: majhkhane fail hole ager gula muche dao
     await Promise.allSettled(

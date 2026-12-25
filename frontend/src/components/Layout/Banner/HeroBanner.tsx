@@ -30,7 +30,7 @@ export default function Banner() {
     if (!isMounted) {
         return (
             <div className="container mx-auto px-3 sm:px-5 lg:px-0">
-                <section className="relative mt-3 h-[70svh] min-h-[420px] w-full overflow-hidden rounded-lg bg-[#F3F1ED] dark:bg-[#0F0F10] sm:mt-5 lg:mt-8 lg:h-[80vh]" />
+                <section className="relative mt-3 h-[56svh] min-h-[350px] sm:h-[64svh] sm:min-h-[390px] w-full overflow-hidden rounded-lg bg-[#F3F1ED] dark:bg-[#0F0F10] sm:mt-5 lg:mt-8 lg:h-[72vh]" />
             </div>
         );
     }
@@ -40,7 +40,7 @@ export default function Banner() {
             <section
                 aria-roledescription="carousel"
                 aria-label="Featured collections"
-                className="relative mt-3 h-[70svh] min-h-[420px] w-full overflow-hidden rounded-lg sm:mt-5 lg:mt-8 lg:h-[80vh] bg-[#F3F1ED] text-[#17171A] dark:bg-[#0F0F10] dark:text-[#F5F4F1]">
+                className="relative mt-3 h-[56svh] min-h-[350px] sm:h-[64svh] sm:min-h-[390px] w-full overflow-hidden rounded-lg sm:mt-5 lg:mt-8 lg:h-[72vh] bg-[#F3F1ED] text-[#17171A] dark:bg-[#0F0F10] dark:text-[#F5F4F1]">
                 <style dangerouslySetInnerHTML={{
                     __html: `
                 @keyframes hero-rail-fill {
@@ -92,9 +92,15 @@ export default function Banner() {
                                             {slide.eyebrow}
                                         </p>
 
-                                        <h1 className="whitespace-pre-line break-words font-[var(--font-display)] text-4xl font-medium leading-[1.08] tracking-tight min-[400px]:text-[2.75rem] sm:text-6xl md:text-7xl">
-                                            {slide.title}
-                                        </h1>
+                                        {i === 0 ? (
+                                            <h1 className="whitespace-pre-line break-words font-[var(--font-display)] text-4xl font-medium leading-[1.08] tracking-tight min-[400px]:text-[2.75rem] sm:text-6xl md:text-7xl">
+                                                {slide.title}
+                                            </h1>
+                                        ) : (
+                                            <h2 className="whitespace-pre-line break-words font-[var(--font-display)] text-4xl font-medium leading-[1.08] tracking-tight min-[400px]:text-[2.75rem] sm:text-6xl md:text-7xl">
+                                                {slide.title}
+                                            </h2>
+                                        )}
 
                                         <p className="mt-4 max-w-md break-words font-[var(--font-body)] text-sm leading-relaxed text-white/80 sm:mt-6 sm:text-lg">
                                             {slide.description}
@@ -103,7 +109,7 @@ export default function Banner() {
                                         <Link
                                             href="/products"
                                             className="group mt-6 inline-flex min-h-11 cursor-pointer items-center gap-3 rounded-full bg-[#F5F4F1] px-6 py-3 sm:mt-9 sm:px-7 sm:py-3.5
-                                                   font-[var(--font-body)] text-sm font-semibold uppercase tracking-wide text-[#17171A]
+                                                   font-[var(--font-body)] text-sm font-medium uppercase tracking-wide text-[#17171A]
                                                    transition-all duration-300 ease-out hover:gap-4 hover:bg-[#C7A874]
                                                    focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2
                                                    focus-visible:outline-[#C7A874] motion-reduce:transition-none"

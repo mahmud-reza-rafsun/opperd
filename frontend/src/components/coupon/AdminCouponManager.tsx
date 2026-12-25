@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
     createCouponAction,
     deleteCouponAction,
@@ -31,14 +32,19 @@ export default function AdminCouponManager() {
 
     const load = useCallback(async () => {
         setLoading(true);
-        const res = await listCouponsAction();
-        setLoading(false);
-        if (!res.success) {
-            setError(res.error);
-            return;
+        try {
+            const res = await listCouponsAction();
+            if (!res.success) {
+                setError(res.error);
+                return;
+            }
+            setError(null);
+            setCoupons(res.data);
+        } catch {
+            setError("Coupons could not be loaded. Please try again.");
+        } finally {
+            setLoading(false);
         }
-        setError(null);
-        setCoupons(res.data);
     }, []);
 
     useEffect(() => {
@@ -51,6 +57,17 @@ export default function AdminCouponManager() {
             toast.error("Enter a code and a value greater than 0.");
             return;
         }
+        if (type === "PERCENT" && numValue > 100) {
+            toast.error("Percent value cannot exceed 100.");
+            return;
+        }
+        if (
+            (minOrder && (!Number.isFinite(Number(minOrder)) || Number(minOrder) < 0)) ||
+            (usageLimit && (!Number.isInteger(Number(usageLimit)) || Number(usageLimit) < 1))
+        ) {
+            toast.error("Min order and usage limit must be valid numbers.");
+            return;
+        }
         setSaving(true);
         const res = await createCouponAction({
             code: code.trim(),
@@ -58,7 +75,7 @@ export default function AdminCouponManager() {
             value: numValue,
             minOrder: minOrder ? Number(minOrder) : 0,
             usageLimit: usageLimit ? Number(usageLimit) : null,
-            expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
+            expiresAt: expiresAt ? new Date(`${expiresAt}T23:59:59`).toISOString() : null,
             isActive: true,
         });
         setSaving(false);
@@ -92,36 +109,45 @@ export default function AdminCouponManager() {
             </CardHeader>
             <CardContent className="space-y-5">
                 <div className="grid gap-2 sm:grid-cols-3">
-                    <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Code (EID10)" aria-label="Coupon code" />
+                    <Input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Code (EID10)" aria-label="Coupon code" className="h-11 text-base sm:h-9 sm:text-sm" />
                     <select
                         value={type}
                         onChange={(e) => setType(e.target.value as CouponType)}
-                        className="h-9 rounded-md border bg-transparent px-2 text-sm"
+                        className="h-11 rounded-md border border-input bg-transparent px-2 text-base sm:h-9 sm:text-sm"
                         aria-label="Coupon type"
                     >
                         <option value="PERCENT">Percent (%)</option>
                         <option value="FIXED">Fixed amount</option>
                     </select>
-                    <Input type="number" min="0" value={value} onChange={(e) => setValue(e.target.value)} placeholder={type === "PERCENT" ? "Value (%)" : "Value (amount)"} aria-label="Coupon value" />
-                    <Input type="number" min="0" value={minOrder} onChange={(e) => setMinOrder(e.target.value)} placeholder="Min order (optional)" aria-label="Minimum order" />
-                    <Input type="number" min="1" value={usageLimit} onChange={(e) => setUsageLimit(e.target.value)} placeholder="Usage limit (optional)" aria-label="Usage limit" />
-                    <Input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} aria-label="Expiry date" />
+                    <Input type="number" min="0" value={value} onChange={(e) => setValue(e.target.value)} placeholder={type === "PERCENT" ? "Value (%)" : "Value (amount)"} aria-label="Coupon value" className="h-11 text-base sm:h-9 sm:text-sm" />
+                    <Input type="number" min="0" value={minOrder} onChange={(e) => setMinOrder(e.target.value)} placeholder="Min order (optional)" aria-label="Minimum order" className="h-11 text-base sm:h-9 sm:text-sm" />
+                    <Input type="number" min="1" value={usageLimit} onChange={(e) => setUsageLimit(e.target.value)} placeholder="Usage limit (optional)" aria-label="Usage limit" className="h-11 text-base sm:h-9 sm:text-sm" />
+                    <Input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} aria-label="Expiry date" className="h-11 text-base sm:h-9 sm:text-sm" />
                 </div>
                 <Button type="button" onClick={create} disabled={saving}>
                     {saving ? "Creating…" : "Create coupon"}
                 </Button>
 
                 {loading ? (
-                    <p className="text-sm text-muted-foreground">Loading coupons…</p>
+                    <div className="flex flex-col gap-2" aria-label="Loading coupons">
+                        <Skeleton className="h-10 w-full" />
+                        <Skeleton className="h-10 w-full" />
+                        <Skeleton className="h-10 w-2/3" />
+                    </div>
                 ) : error ? (
-                    <p className="text-sm text-destructive">{error}</p>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <p role="alert" className="text-sm break-words text-destructive">{error}</p>
+                        <Button type="button" variant="outline" size="sm" className="h-9" onClick={load}>
+                            Try again
+                        </Button>
+                    </div>
                 ) : coupons.length === 0 ? (
                     <p className="text-sm text-muted-foreground">No coupons yet.</p>
                 ) : (
                     <ul className="divide-y">
                         {coupons.map((coupon) => (
                             <li key={coupon.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
-                                <strong>{coupon.code}</strong>
+                                <strong className="break-all">{coupon.code}</strong>
                                 <Badge variant="secondary">
                                     {coupon.type === "PERCENT" ? `${coupon.value}% off` : `${coupon.value} off`}
                                 </Badge>

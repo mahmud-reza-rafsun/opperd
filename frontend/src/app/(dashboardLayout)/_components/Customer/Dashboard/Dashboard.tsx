@@ -46,11 +46,11 @@ function StatCard({
     return (
         <Card>
             <CardContent className="flex flex-col gap-1">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary sm:h-9 sm:w-9">
                     {icon}
                 </div>
                 <p className="mt-2 text-sm font-medium text-muted-foreground">{label}</p>
-                <p className="text-2xl font-bold">{value}</p>
+                <p className="text-lg font-semibold tracking-tight break-words sm:text-2xl">{value}</p>
                 <p className="text-xs text-muted-foreground">{hint}</p>
             </CardContent>
         </Card>
@@ -151,9 +151,9 @@ export default async function CustomerDashboard() {
                 <CardContent>
                     <div className="flex items-center gap-4 sm:gap-6">
                         <span className="shrink-0 rounded-full bg-gradient-to-tr from-blue-700 via-blue-500 to-sky-300 p-[3px]">
-                            <Avatar className="h-20 w-20 ring-4 ring-background sm:h-24 sm:w-24">
+                            <Avatar className="h-16 w-16 ring-4 ring-background min-[420px]:h-20 min-[420px]:w-20 sm:h-24 sm:w-24">
                                 {profileImage ? <AvatarImage src={profileImage} alt={profileName || "Profile"} /> : null}
-                                <AvatarFallback className="bg-blue-50 text-2xl font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                                <AvatarFallback className="bg-blue-50 text-xl font-semibold text-blue-700 sm:text-2xl dark:bg-blue-950 dark:text-blue-300">
                                     {(profileName || profileEmail || "?").charAt(0).toUpperCase()}
                                 </AvatarFallback>
                             </Avatar>
@@ -166,7 +166,7 @@ export default async function CustomerDashboard() {
                                 { label: "Earnings", value: formatMoney(sellerEarnings) },
                             ].map((stat) => (
                                 <div key={stat.label} className="min-w-0">
-                                    <dd className="truncate text-base font-bold sm:text-xl">{stat.value}</dd>
+                                    <dd className="truncate text-sm font-semibold sm:text-xl" title={stat.value}>{stat.value}</dd>
                                     <dt className="truncate text-[11px] text-muted-foreground sm:text-xs">{stat.label}</dt>
                                 </div>
                             ))}
@@ -174,7 +174,7 @@ export default async function CustomerDashboard() {
                     </div>
 
                     <div className="mt-4 min-w-0">
-                        <h1 className="flex flex-wrap items-center gap-2 text-lg font-bold break-words sm:text-xl">
+                        <h1 className="flex flex-wrap items-center gap-2 text-lg font-semibold tracking-tight break-words sm:text-xl">
                             {profileName || "My Dashboard"}
                             <StatusBadge status={profileRole} />
                         </h1>
@@ -211,7 +211,7 @@ export default async function CustomerDashboard() {
             </Card>
 
             {/* summary cards — sob value API data theke */}
-            <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
                 <StatCard
                     icon={<Package className="h-5 w-5" />}
                     label="My listings"
@@ -299,17 +299,17 @@ export default async function CustomerDashboard() {
                 </CardHeader>
                 <CardContent>
                     <div className="mb-5 grid grid-cols-1 gap-3 min-[480px]:grid-cols-3">
-                        <div className="rounded-lg bg-muted/60 p-4">
+                        <div className="rounded-lg bg-muted/60 p-3 sm:p-4">
                             <p className="text-xs font-medium text-muted-foreground">Gross sales</p>
-                            <p className="mt-1 text-xl font-bold">{formatMoney(grossSales)}</p>
+                            <p className="mt-1 text-lg font-semibold break-words sm:text-xl">{formatMoney(grossSales)}</p>
                         </div>
-                        <div className="rounded-lg bg-muted/60 p-4">
+                        <div className="rounded-lg bg-muted/60 p-3 sm:p-4">
                             <p className="text-xs font-medium text-muted-foreground">Platform commission (10%)</p>
-                            <p className="mt-1 text-xl font-bold">−{formatMoney(commission)}</p>
+                            <p className="mt-1 text-lg font-semibold break-words sm:text-xl">−{formatMoney(commission)}</p>
                         </div>
-                        <div className="rounded-lg bg-primary/10 p-4">
+                        <div className="rounded-lg bg-primary/10 p-3 sm:p-4">
                             <p className="text-xs font-medium text-muted-foreground">You receive</p>
-                            <p className="mt-1 text-xl font-bold text-primary">{formatMoney(sellerEarnings)}</p>
+                            <p className="mt-1 text-lg font-semibold break-words text-primary sm:text-xl">{formatMoney(sellerEarnings)}</p>
                         </div>
                     </div>
                     {dashboardFailed ? (

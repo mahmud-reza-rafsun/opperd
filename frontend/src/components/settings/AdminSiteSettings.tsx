@@ -98,7 +98,7 @@ export default function AdminSiteSettings() {
         <Card>
             <CardHeader>
                 <CardTitle className="flex items-center gap-2">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary sm:h-9 sm:w-9">
                         <Store className="h-5 w-5" />
                     </span>
                     Site settings
@@ -116,12 +116,12 @@ export default function AdminSiteSettings() {
                     </>
                 ) : loadError ? (
                     <div className="grid gap-3">
-                        <p className="flex items-center gap-2 text-sm text-destructive">
+                        <p className="flex items-start gap-2 text-sm break-words text-destructive">
                             <TriangleAlert className="h-4 w-4 shrink-0" />
                             {loadError}
                         </p>
                         <div>
-                            <Button variant="outline" onClick={() => void load()}>
+                            <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => void load()}>
                                 <RefreshCw className="h-4 w-4" />
                                 Try again
                             </Button>
@@ -132,7 +132,7 @@ export default function AdminSiteSettings() {
                         <div className="grid gap-4 sm:grid-cols-2">
                             <div className="grid gap-2">
                                 <Label htmlFor="site-name">Site name</Label>
-                                <Input
+                                <Input className="h-11 px-3 sm:h-9"
                                     id="site-name"
                                     value={form.siteName}
                                     onChange={(e) => setForm({ ...form, siteName: e.target.value })}
@@ -141,7 +141,7 @@ export default function AdminSiteSettings() {
                             </div>
                             <div className="grid gap-2">
                                 <Label htmlFor="site-contact-email">Contact email</Label>
-                                <Input
+                                <Input className="h-11 px-3 sm:h-9"
                                     id="site-contact-email"
                                     type="email"
                                     value={form.contactEmail}
@@ -153,7 +153,7 @@ export default function AdminSiteSettings() {
                             </div>
                             <div className="grid gap-2">
                                 <Label htmlFor="site-contact-phone">Contact phone</Label>
-                                <Input
+                                <Input className="h-11 px-3 sm:h-9"
                                     id="site-contact-phone"
                                     type="tel"
                                     value={form.contactPhone}
@@ -165,7 +165,7 @@ export default function AdminSiteSettings() {
                             </div>
                             <div className="grid gap-2">
                                 <Label htmlFor="site-commission">Commission (%)</Label>
-                                <Input
+                                <Input className="h-11 px-3 sm:h-9"
                                     id="site-commission"
                                     type="number"
                                     min={0}
@@ -179,7 +179,7 @@ export default function AdminSiteSettings() {
                             </div>
                             <div className="grid gap-2">
                                 <Label htmlFor="site-delivery-charge">Delivery charge</Label>
-                                <Input
+                                <Input className="h-11 px-3 sm:h-9"
                                     id="site-delivery-charge"
                                     type="number"
                                     min={0}
@@ -192,7 +192,7 @@ export default function AdminSiteSettings() {
                             </div>
                         </div>
                         <div>
-                            <Button onClick={() => void handleSave()} disabled={saving}>
+                            <Button onClick={() => void handleSave()} disabled={saving} className="h-11 w-full px-5 sm:h-9 sm:w-auto">
                                 {saving ? "Saving…" : "Save site settings"}
                             </Button>
                         </div>

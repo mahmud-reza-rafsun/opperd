@@ -209,7 +209,10 @@ export default function SellForm({
         <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
             {categoriesError && (
                 <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm break-words text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
-                    Categories could not be loaded ({categoriesError}). Please refresh the page
+                    Categories could not be loaded ({categoriesError}). Please{' '}
+                    <Link href="/sell" className="font-medium underline underline-offset-4">
+                        refresh the page
+                    </Link>{' '}
                     before publishing.
                 </p>
             )}
@@ -217,7 +220,7 @@ export default function SellForm({
                 <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm break-words text-red-600 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
                     {formError}{' '}
                     {formError.includes('log in') && (
-                        <Link href="/login?redirect=/sell" className="font-semibold underline underline-offset-4">
+                        <Link href="/login?redirect=/sell" className="font-medium underline underline-offset-4">
                             Log in
                         </Link>
                     )}
@@ -239,7 +242,7 @@ export default function SellForm({
                     {previews.map((preview, index) => (
                         <div
                             key={preview.id}
-                            className="relative aspect-square overflow-hidden rounded-xl border border-border/60 bg-muted"
+                            className="relative aspect-square overflow-hidden rounded-xl border border-border/40 bg-muted"
                         >
                             <Image
                                 src={preview.url}
@@ -250,7 +253,7 @@ export default function SellForm({
                                 className="object-cover"
                             />
                             {index === 0 && (
-                                <span className="absolute bottom-1.5 left-1.5 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+                                <span className="absolute bottom-1.5 left-1.5 rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white">
                                     Cover
                                 </span>
                             )}
@@ -437,7 +440,7 @@ export default function SellForm({
             <Button
                 type="submit"
                 disabled={busy || categories.length === 0}
-                className="h-11 w-full bg-blue-600 font-semibold text-white hover:bg-blue-700"
+                className="h-11 w-full bg-blue-600 font-medium text-white hover:bg-blue-700"
             >
                 {stage === 'uploading'
                     ? 'Uploading images...'

@@ -1,5 +1,6 @@
 import status from "http-status";
 import Stripe from "stripe";
+import { envVars } from "../../config/env";
 import { AppError } from "../../shared/errors/appError";
 
 // Payment env gulo optional — na thakle server boot hobe, kintu payment
@@ -22,12 +23,14 @@ const notConfigured = (missing: string[]) =>
     `payment not configured (missing: ${missing.join(", ")})`,
   );
 
+// envVars-e production fallback ache (opperd.com / deployed backend) —
+// FRONTEND_URL/APP_URL na thakleo payment redirect localhost-e jabe na.
 export const frontendUrl = (): string =>
-  (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/$/, "");
+  (process.env.FRONTEND_URL || envVars.FRONTEND_URL).replace(/\/+$/, "");
 
 export const backendUrl = (): string =>
-  (process.env.BACKEND_URL || process.env.APP_URL || "http://localhost:5000").replace(
-    /\/$/,
+  (process.env.BACKEND_URL || process.env.APP_URL || envVars.APP_URL).replace(
+    /\/+$/,
     "",
   );
 

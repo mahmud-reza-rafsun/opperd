@@ -31,8 +31,9 @@ async function startPayment(
             res.status >= 500 ||
             /env|config|secret|api.?key|not configured|missing/i.test(raw);
         return {
+            // Raw backend error-e env variable-er naam thakte pare — user-ke na.
             error: looksUnconfigured
-                ? `${gateway} payment could not be started — the payment gateway may not be configured yet. No payment was taken. Please try again later or contact support.${raw ? ` (${raw})` : ""}`
+                ? `${gateway} payment could not be started — the payment gateway may not be configured yet. No payment was taken. Please try again later or contact support.`
                 : raw || "Could not start the payment. Please try again.",
         };
     }
@@ -73,7 +74,7 @@ export async function placeOrder(payload: CreateOrderPayload): Promise<PlaceOrde
             success: false,
             error:
                 orderRes.status === 0 || orderRes.status >= 500
-                    ? `Order could not be placed — the server/payment setup may not be configured yet. No payment was taken.${raw ? ` (${raw})` : ""}`
+                    ? "Order could not be placed — the server may not be configured yet. No payment was taken. Please try again later."
                     : raw || "Could not place the order. Please try again.",
         };
     }

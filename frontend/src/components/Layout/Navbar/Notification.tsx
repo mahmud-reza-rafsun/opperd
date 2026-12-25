@@ -111,7 +111,7 @@ export default function NotificationDropdown() {
                 <Button variant="outline" className="relative h-10 w-10 shrink-0 text-zinc-700 dark:text-zinc-200 cursor-pointer" aria-label="Notifications">
                     <Bell size={20} />
                     {unreadCount > 0 && (
-                        <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-0.5 text-[10px] font-bold text-white">
+                        <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-blue-600 px-0.5 text-[10px] font-semibold text-white">
                             {unreadCount > 99 ? "99+" : unreadCount}
                         </span>
                     )}
@@ -156,7 +156,7 @@ export default function NotificationDropdown() {
                                 <>
                                     <div className="relative shrink-0 mt-0.5">
                                         <Avatar className="h-8 w-8 rounded-md">
-                                            <AvatarFallback className="text-[11px] font-bold bg-blue-600/10 text-blue-600 dark:text-blue-400 rounded-md">
+                                            <AvatarFallback className="text-[11px] font-semibold bg-blue-600/10 text-blue-600 dark:text-blue-400 rounded-md">
                                                 OP
                                             </AvatarFallback>
                                         </Avatar>

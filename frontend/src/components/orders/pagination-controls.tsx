@@ -65,11 +65,12 @@ export function PaginationControls({
                         <PaginationPrevious
                             href="#"
                             aria-disabled={page === 1}
+                            tabIndex={page === 1 ? -1 : undefined}
                             onClick={(e) => {
                                 e.preventDefault();
                                 if (page > 1) onPageChange(page - 1);
                             }}
-                            className={page === 1 ? "pointer-events-none opacity-50" : "cursor-pointer"}
+                            className={page === 1 ? "pointer-events-none h-10 opacity-50 sm:h-8" : "h-10 cursor-pointer sm:h-8"}
                         />
                     </PaginationItem>
                     {pageNumbers(page, totalPages).map((entry, index) =>
@@ -86,7 +87,7 @@ export function PaginationControls({
                                         e.preventDefault();
                                         onPageChange(entry);
                                     }}
-                                    className="cursor-pointer">
+                                    className="size-10 cursor-pointer sm:size-8">
                                     {entry}
                                 </PaginationLink>
                             </PaginationItem>
@@ -96,11 +97,12 @@ export function PaginationControls({
                         <PaginationNext
                             href="#"
                             aria-disabled={page === totalPages}
+                            tabIndex={page === totalPages ? -1 : undefined}
                             onClick={(e) => {
                                 e.preventDefault();
                                 if (page < totalPages) onPageChange(page + 1);
                             }}
-                            className={page === totalPages ? "pointer-events-none opacity-50" : "cursor-pointer"}
+                            className={page === totalPages ? "pointer-events-none h-10 opacity-50 sm:h-8" : "h-10 cursor-pointer sm:h-8"}
                         />
                     </PaginationItem>
                 </PaginationContent>

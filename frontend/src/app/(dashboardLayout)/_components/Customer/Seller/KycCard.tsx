@@ -248,7 +248,7 @@ export default function KycCard({ profile }: { profile: SellerProfile }) {
                                 hint="Required for Verified Seller. Upload now or update it here anytime."
                             />
                         </div>
-                        <Button type="submit" disabled={busy} className="h-11 w-full font-semibold sm:w-auto sm:px-8">
+                        <Button type="submit" disabled={busy} className="h-11 w-full sm:w-auto sm:px-8">
                             {busy ? "Submitting..." : "Submit KYC"}
                         </Button>
                     </form>

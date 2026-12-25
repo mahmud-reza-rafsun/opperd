@@ -12,7 +12,12 @@ const globalLimiter = rateLimit({
   max: maxRequests,
   // Visitor tracking prottek page-e hoy, tai global limit-e porbe na —
   // or nijer visitLimiter ache.
-  skip: (req) => req.path === "/api/v1/analytics/visit",
+  // Notification poll proti 15s-e hoy (auth lagbei) — global limit-e
+  // porle normal user-i 429 khabe, tai skip. Auth/payment/upload-er
+  // alada tight limiter achei.
+  skip: (req) =>
+    req.path === "/api/v1/analytics/visit" ||
+    (req.method === "GET" && req.path === "/api/v1/notifications"),
   standardHeaders: true,
   legacyHeaders: false,
   message: {

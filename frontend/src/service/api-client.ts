@@ -30,6 +30,9 @@ export async function apiFetch<T = any>(
             },
             ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
             cache: "no-store",
+            // Backend hang korle UI ononto spinner-e atke thakbe na:
+            // 15s por clear error, optimistic UI rollback korte parbe.
+            signal: AbortSignal.timeout(15_000),
         });
 
         const result = await res.json().catch(() => null);

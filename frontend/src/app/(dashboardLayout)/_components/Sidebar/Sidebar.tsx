@@ -137,7 +137,7 @@ const navConfig = {
         },
         {
             title: "Profile",
-            href: "/dashboard#profile",
+            href: "/profile",
             icon: UserCircle,
         },
         {

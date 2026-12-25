@@ -40,12 +40,12 @@ export default function Category() {
         <section aria-label="Browse by categories" className='container mx-auto min-w-0 py-6 sm:py-8'>
             <div className="flex flex-wrap items-end justify-between gap-2 px-4 sm:px-5 lg:px-0">
                 <div>
-                    <h2 className='text-xl font-bold break-words text-gray-800 lg:text-2xl dark:text-gray-100'>
+                    <h2 className='text-xl font-semibold break-words text-gray-800 lg:text-2xl dark:text-gray-100'>
                         Browse by Categories
                     </h2>
                     <p className="mt-0.5 text-sm text-muted-foreground">Today&apos;s deals, category by category</p>
                 </div>
-                <Link href="/products" className="text-sm font-semibold text-blue-600 hover:underline dark:text-blue-400">
+                <Link href="/products" className="inline-flex min-h-10 items-center text-sm font-medium text-blue-600 hover:underline dark:text-blue-400">
                     View all
                 </Link>
             </div>

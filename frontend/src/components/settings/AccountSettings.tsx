@@ -118,7 +118,7 @@ function ToggleRow({
     onCheckedChange: (next: boolean) => void;
 }) {
     return (
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex min-h-11 items-center justify-between gap-4">
             <div className="min-w-0">
                 <p className="text-sm font-medium">{label}</p>
                 {description ? (
@@ -244,7 +244,7 @@ export default function AccountSettings() {
                     <CardDescription>{loadError || "Something went wrong."}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <Button onClick={() => void load()} variant="outline">
+                    <Button onClick={() => void load()} variant="outline" className="h-11 px-4 sm:h-9">
                         <RefreshCw className="h-4 w-4" />
                         Try again
                     </Button>
@@ -442,8 +442,8 @@ export default function AccountSettings() {
                 description="This is how you appear on Opperd."
             >
                 <div className="flex flex-wrap items-center gap-4">
-                    <div className="relative">
-                        <Avatar className="h-20 w-20">
+                    <div className="relative shrink-0 rounded-full bg-gradient-to-tr from-blue-700 via-blue-500 to-sky-300 p-[3px]">
+                        <Avatar className="h-20 w-20 ring-4 ring-background">
                             <AvatarImage
                                 src={avatarPreview || data.image || undefined}
                                 alt={data.name || "Profile photo"}
@@ -455,13 +455,13 @@ export default function AccountSettings() {
                             aria-label="Change profile photo"
                             disabled={avatarBusy}
                             onClick={() => fileInputRef.current?.click()}
-                            className="absolute -right-1 -bottom-1 flex h-7 w-7 items-center justify-center rounded-full border bg-background text-foreground shadow-sm transition hover:bg-muted disabled:opacity-50"
+                            className="absolute -right-1 -bottom-1 flex h-9 w-9 items-center justify-center rounded-full border border-border/60 bg-background text-foreground shadow-sm transition hover:bg-muted disabled:opacity-50 sm:h-8 sm:w-8"
                         >
                             <Camera className="h-3.5 w-3.5" />
                         </button>
                     </div>
                     <div className="grid gap-1">
-                        <p className="text-sm font-medium break-words">
+                        <p className="text-sm font-medium break-all">
                             {data.username ? `@${data.username}` : data.name || data.email}
                         </p>
                         <div className="flex flex-wrap gap-2">
@@ -469,6 +469,7 @@ export default function AccountSettings() {
                                 type="button"
                                 size="sm"
                                 variant="outline"
+                                className="h-10 px-3 sm:h-8"
                                 disabled={avatarBusy}
                                 onClick={() => fileInputRef.current?.click()}
                             >
@@ -479,7 +480,7 @@ export default function AccountSettings() {
                                     type="button"
                                     size="sm"
                                     variant="ghost"
-                                    className="text-destructive hover:text-destructive"
+                                    className="h-10 px-3 text-destructive hover:text-destructive sm:h-8"
                                     disabled={avatarBusy}
                                     onClick={() => void handleAvatarRemove()}
                                 >
@@ -503,7 +504,7 @@ export default function AccountSettings() {
                 <div className="grid gap-4 sm:grid-cols-2">
                     <div className="grid gap-2">
                         <Label htmlFor="settings-name">Name</Label>
-                        <Input
+                        <Input className="h-11 px-3 sm:h-9"
                             id="settings-name"
                             value={form.name}
                             onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -513,7 +514,7 @@ export default function AccountSettings() {
                     </div>
                     <div className="grid gap-2">
                         <Label htmlFor="settings-username">Username</Label>
-                        <Input
+                        <Input className="h-11 px-3 sm:h-9"
                             id="settings-username"
                             value={form.username}
                             onChange={(e) =>
@@ -536,7 +537,7 @@ export default function AccountSettings() {
                             {form.bio.length}/{BIO_MAX}
                         </span>
                     </div>
-                    <Textarea
+                    <Textarea className="min-h-24 px-3 py-2.5"
                         id="settings-bio"
                         value={form.bio}
                         maxLength={BIO_MAX}
@@ -555,7 +556,7 @@ export default function AccountSettings() {
                                 value={data.email}
                                 readOnly
                                 disabled
-                                className="min-w-0"
+                                className="h-11 min-w-0 px-3 sm:h-9"
                             />
                             {data.emailVerified ? (
                                 <Badge variant="secondary" className="shrink-0 gap-1">
@@ -574,7 +575,7 @@ export default function AccountSettings() {
                     </div>
                     <div className="grid gap-2">
                         <Label htmlFor="settings-phone">Phone</Label>
-                        <Input
+                        <Input className="h-11 px-3 sm:h-9"
                             id="settings-phone"
                             type="tel"
                             value={form.phone}
@@ -590,7 +591,7 @@ export default function AccountSettings() {
                 <div className="grid gap-4 sm:grid-cols-2">
                     <div className="grid gap-2">
                         <Label htmlFor="settings-country">Country</Label>
-                        <Input
+                        <Input className="h-11 px-3 sm:h-9"
                             id="settings-country"
                             value={form.countryName}
                             onChange={(e) => setForm({ ...form, countryName: e.target.value })}
@@ -599,7 +600,7 @@ export default function AccountSettings() {
                     </div>
                     <div className="grid gap-2">
                         <Label htmlFor="settings-state">State / Division</Label>
-                        <Input
+                        <Input className="h-11 px-3 sm:h-9"
                             id="settings-state"
                             value={form.state}
                             onChange={(e) => setForm({ ...form, state: e.target.value })}
@@ -608,7 +609,7 @@ export default function AccountSettings() {
                     </div>
                     <div className="grid gap-2">
                         <Label htmlFor="settings-city">City</Label>
-                        <Input
+                        <Input className="h-11 px-3 sm:h-9"
                             id="settings-city"
                             value={form.city}
                             onChange={(e) => setForm({ ...form, city: e.target.value })}
@@ -617,7 +618,7 @@ export default function AccountSettings() {
                     </div>
                     <div className="grid gap-2">
                         <Label htmlFor="settings-postal">Postal code</Label>
-                        <Input
+                        <Input className="h-11 px-3 sm:h-9"
                             id="settings-postal"
                             value={form.postalCode}
                             onChange={(e) => setForm({ ...form, postalCode: e.target.value })}
@@ -626,7 +627,7 @@ export default function AccountSettings() {
                     </div>
                     <div className="grid gap-2 sm:col-span-2">
                         <Label htmlFor="settings-address">Address</Label>
-                        <Input
+                        <Input className="h-11 px-3 sm:h-9"
                             id="settings-address"
                             value={form.address}
                             onChange={(e) => setForm({ ...form, address: e.target.value })}
@@ -637,7 +638,7 @@ export default function AccountSettings() {
                 </div>
 
                 <div>
-                    <Button onClick={() => void handleProfileSave()} disabled={savingProfile}>
+                    <Button onClick={() => void handleProfileSave()} disabled={savingProfile} className="h-11 w-full px-5 sm:h-9 sm:w-auto">
                         {savingProfile ? "Saving…" : "Save profile"}
                     </Button>
                 </div>
@@ -761,7 +762,7 @@ export default function AccountSettings() {
                             value={data.appearance}
                             onValueChange={(value) => void handleAppearance(value as Appearance)}
                         >
-                            <SelectTrigger id="settings-appearance" className="w-full">
+                            <SelectTrigger id="settings-appearance" className="h-11 w-full px-3 sm:h-9">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -787,7 +788,7 @@ export default function AccountSettings() {
                                 })
                             }
                         >
-                            <SelectTrigger id="settings-language" className="w-full">
+                            <SelectTrigger id="settings-language" className="h-11 w-full px-3 sm:h-9">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -815,7 +816,7 @@ export default function AccountSettings() {
                         <div className="grid gap-4 sm:grid-cols-3">
                             <div className="grid gap-2">
                                 <Label htmlFor="settings-current-password">Current password</Label>
-                                <Input
+                                <Input className="h-11 px-3 sm:h-9"
                                     id="settings-current-password"
                                     type={showPasswords ? "text" : "password"}
                                     value={passwords.current}
@@ -827,7 +828,7 @@ export default function AccountSettings() {
                             </div>
                             <div className="grid gap-2">
                                 <Label htmlFor="settings-new-password">New password</Label>
-                                <Input
+                                <Input className="h-11 px-3 sm:h-9"
                                     id="settings-new-password"
                                     type={showPasswords ? "text" : "password"}
                                     value={passwords.next}
@@ -839,7 +840,7 @@ export default function AccountSettings() {
                             </div>
                             <div className="grid gap-2">
                                 <Label htmlFor="settings-confirm-password">Confirm new password</Label>
-                                <Input
+                                <Input className="h-11 px-3 sm:h-9"
                                     id="settings-confirm-password"
                                     type={showPasswords ? "text" : "password"}
                                     value={passwords.confirm}
@@ -852,6 +853,7 @@ export default function AccountSettings() {
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                             <Button
+                                className="h-11 px-5 sm:h-9"
                                 onClick={() => void handlePasswordChange()}
                                 disabled={
                                     savingPassword ||
@@ -866,6 +868,7 @@ export default function AccountSettings() {
                                 type="button"
                                 variant="ghost"
                                 size="sm"
+                                className="h-10 px-3 sm:h-8"
                                 onClick={() => setShowPasswords((prev) => !prev)}
                             >
                                 {showPasswords ? (
@@ -888,7 +891,7 @@ export default function AccountSettings() {
                             Ends every signed-in session, including this one.
                         </p>
                     </div>
-                    <Button variant="outline" onClick={() => setDialog("logoutAll")}>
+                    <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => setDialog("logoutAll")}>
                         <LogOut className="h-4 w-4" />
                         Log out everywhere
                     </Button>
@@ -909,7 +912,7 @@ export default function AccountSettings() {
                             Hide your profile and listings until you sign in again.
                         </p>
                     </div>
-                    <Button variant="outline" onClick={() => setDialog("deactivate")}>
+                    <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => setDialog("deactivate")}>
                         Deactivate
                     </Button>
                 </div>
@@ -921,7 +924,7 @@ export default function AccountSettings() {
                             Permanently delete your account and data. This cannot be undone.
                         </p>
                     </div>
-                    <Button variant="destructive" onClick={() => setDialog("delete")}>
+                    <Button variant="destructive" className="h-11 px-4 sm:h-9" onClick={() => setDialog("delete")}>
                         <Trash2 className="h-4 w-4" />
                         Delete account
                     </Button>
@@ -935,7 +938,7 @@ export default function AccountSettings() {
                     if (!open && !dangerBusy) closeDialog();
                 }}
             >
-                <AlertDialogContent>
+                <AlertDialogContent className="top-1/2 max-h-[92vh] w-[calc(100vw-2rem)] overflow-y-auto">
                     <AlertDialogHeader>
                         <AlertDialogTitle>
                             {dialog === "logoutAll"
@@ -956,9 +959,9 @@ export default function AccountSettings() {
                     {dialog === "delete" ? (
                         <div className="grid gap-2">
                             <Label htmlFor="settings-delete-confirm">
-                                Type <span className="font-semibold">DELETE</span> to confirm
+                                Type <span className="font-medium">DELETE</span> to confirm
                             </Label>
-                            <Input
+                            <Input className="h-11 px-3 sm:h-9"
                                 id="settings-delete-confirm"
                                 value={deleteConfirmText}
                                 onChange={(e) => setDeleteConfirmText(e.target.value)}
@@ -971,7 +974,7 @@ export default function AccountSettings() {
                     {dialog !== "logoutAll" && isCredentialAccount ? (
                         <div className="grid gap-2">
                             <Label htmlFor="settings-danger-password">Your password</Label>
-                            <Input
+                            <Input className="h-11 px-3 sm:h-9"
                                 id="settings-danger-password"
                                 type="password"
                                 value={dangerPassword}
@@ -982,8 +985,9 @@ export default function AccountSettings() {
                     ) : null}
 
                     <AlertDialogFooter>
-                        <AlertDialogCancel disabled={dangerBusy}>Cancel</AlertDialogCancel>
+                        <AlertDialogCancel disabled={dangerBusy} className="h-11 px-4 sm:h-9">Cancel</AlertDialogCancel>
                         <Button
+                            className="h-11 px-4 sm:h-9"
                             variant={dialog === "logoutAll" ? "default" : "destructive"}
                             disabled={
                                 dangerBusy ||

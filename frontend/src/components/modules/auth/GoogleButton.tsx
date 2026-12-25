@@ -66,7 +66,7 @@ export default function GoogleButton({ redirectTo = '/' }: { redirectTo?: string
                     type="button"
                     disabled
                     aria-disabled="true"
-                    className="inline-flex h-12 w-full cursor-not-allowed items-center justify-center gap-2 rounded-lg border border-neutral-100 bg-white px-4 text-sm font-medium text-neutral-900 opacity-60 dark:border-white/15 dark:bg-white/5 dark:text-white"
+                    className="inline-flex h-12 w-full cursor-not-allowed items-center justify-center gap-2 rounded-lg border border-neutral-200 bg-white px-4 text-sm font-medium text-neutral-900 opacity-60 dark:border-white/15 dark:bg-white/5 dark:text-white"
                 >
                     <GoogleIcon />
                     Continue with Google
@@ -82,7 +82,7 @@ export default function GoogleButton({ redirectTo = '/' }: { redirectTo?: string
         <div className="w-full">
             <div
                 ref={wrapRef}
-                className="relative inline-flex h-12 w-full items-center justify-center overflow-hidden rounded-lg border border-neutral-100 bg-white px-4 text-sm font-medium text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white"
+                className="relative inline-flex h-12 w-full items-center justify-center overflow-hidden rounded-lg border border-neutral-200 bg-white px-4 text-sm font-medium text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white"
             >
                 <span className="pointer-events-none flex items-center gap-2">
                     <GoogleIcon />

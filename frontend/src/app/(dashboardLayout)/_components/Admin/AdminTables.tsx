@@ -27,12 +27,14 @@ import { Badge } from "@/components/ui/badge";
 import { useUser } from "@/hooks/useUser";
 import { ProductManageActions } from "./ProductManageActions";
 import { StatusBadge } from "@/components/orders/order-ui";
+import { OrderProgressMini } from "@/components/orders/order-timeline";
 import { PaginationControls, usePagination } from "@/components/orders/pagination-controls";
 import { ProductThumb } from "@/components/orders/product-thumb";
 import {
     formatDate,
+    formatDateTime,
     formatMoney,
-    ORDER_STATUSES,
+    NEXT_ORDER_STATUSES,
     prettyStatus,
     type DashboardUser,
     type MyProduct,
@@ -45,29 +47,32 @@ export function AdminUsersTable({ users }: { users: DashboardUser[] }) {
 
     return (
         <div>
-            <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-                <Table className="min-w-[640px]">
+            <div className="-mx-4 overflow-x-auto overscroll-x-contain px-4 sm:mx-0 sm:px-0">
+                <Table className="min-w-[440px] sm:min-w-[640px]">
                     <TableHeader>
                         <TableRow>
                             <TableHead>Name</TableHead>
-                            <TableHead>Email</TableHead>
+                            <TableHead className="hidden sm:table-cell">Email</TableHead>
                             <TableHead>Role</TableHead>
                             <TableHead>Status</TableHead>
-                            <TableHead>Joined</TableHead>
+                            <TableHead className="hidden md:table-cell">Joined</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {pageItems.map((user) => (
                             <TableRow key={user.id || user.email}>
-                                <TableCell className="font-medium">{user.name}</TableCell>
-                                <TableCell className="break-all">{user.email}</TableCell>
+                                <TableCell className="font-medium">
+                                    {user.name}
+                                    <span className="block text-xs font-normal break-all text-muted-foreground sm:hidden">{user.email}</span>
+                                </TableCell>
+                                <TableCell className="hidden break-all sm:table-cell">{user.email}</TableCell>
                                 <TableCell>
                                     <StatusBadge status={user.role} />
                                 </TableCell>
                                 <TableCell>
                                     <StatusBadge status={user.status} />
                                 </TableCell>
-                                <TableCell className="whitespace-nowrap">{formatDate(user.createdAt)}</TableCell>
+                                <TableCell className="hidden whitespace-nowrap md:table-cell">{formatDate(user.createdAt)}</TableCell>
                             </TableRow>
                         ))}
                     </TableBody>
@@ -122,15 +127,15 @@ export function AdminProductsTable({ products }: { products: MyProduct[] }) {
 
     return (
         <div>
-            <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-                <Table className="min-w-[720px]">
+            <div className="-mx-4 overflow-x-auto overscroll-x-contain px-4 sm:mx-0 sm:px-0">
+                <Table className="min-w-[460px] sm:min-w-[720px]">
                     <TableHeader>
                         <TableRow>
                             <TableHead>Product</TableHead>
-                            <TableHead>Seller</TableHead>
+                            <TableHead className="hidden sm:table-cell">Seller</TableHead>
                             <TableHead>Price</TableHead>
                             <TableHead>Status</TableHead>
-                            <TableHead>Posted</TableHead>
+                            <TableHead className="hidden md:table-cell">Posted</TableHead>
                             <TableHead className="text-right">Action</TableHead>
                         </TableRow>
                     </TableHeader>
@@ -140,12 +145,17 @@ export function AdminProductsTable({ products }: { products: MyProduct[] }) {
                                 <TableCell className="max-w-72">
                                     <div className="flex items-center gap-3">
                                         <ProductThumb src={product.image} alt={product.title} className="h-11 w-11 sm:h-12 sm:w-12" sizes="48px" />
-                                        <Link href={`/products/${product.id}`} className="line-clamp-2 break-words font-medium hover:text-primary hover:underline">
-                                            {product.title}
-                                        </Link>
+                                        <span className="min-w-0">
+                                            <Link href={`/products/${product.id}`} className="line-clamp-2 break-words font-medium hover:text-primary hover:underline">
+                                                {product.title}
+                                            </Link>
+                                            {product.sellerName ? (
+                                                <span className="block truncate text-xs text-muted-foreground sm:hidden">{product.sellerName}</span>
+                                            ) : null}
+                                        </span>
                                     </div>
                                 </TableCell>
-                                <TableCell>
+                                <TableCell className="hidden sm:table-cell">
                                     <span className="flex flex-wrap items-center gap-1.5 font-medium">
                                         {product.sellerName || "—"}
                                         {user?.id && product.sellerId === user.id ? (
@@ -162,7 +172,7 @@ export function AdminProductsTable({ products }: { products: MyProduct[] }) {
                                 <TableCell>
                                     <StatusBadge status={product.status} />
                                 </TableCell>
-                                <TableCell className="whitespace-nowrap">{formatDate(product.createdAt)}</TableCell>
+                                <TableCell className="hidden whitespace-nowrap md:table-cell">{formatDate(product.createdAt)}</TableCell>
                                 <TableCell>
                                     <div className="flex flex-wrap items-center justify-end gap-2">
                                         <ApproveButton product={product} />
@@ -184,9 +194,9 @@ function OrderStatusSelect({ order }: { order: Order }) {
     const [status, setStatus] = useState(order.status);
     const [isPending, startTransition] = useTransition();
 
-    const options = ORDER_STATUSES.includes(status as (typeof ORDER_STATUSES)[number])
-        ? [...ORDER_STATUSES]
-        : [status, ...ORDER_STATUSES];
+    // Shudhu porer dhap select kora jabe (backend-o sequential) —
+    // timeline-er proti dhaper somoy thik thakbe.
+    const options = [status, ...(NEXT_ORDER_STATUSES[status] ?? [])];
 
     return (
         <div className="flex items-center gap-2">
@@ -207,7 +217,7 @@ function OrderStatusSelect({ order }: { order: Order }) {
                         }
                     });
                 }}>
-                <SelectTrigger className="h-10 w-44 sm:h-9" aria-label={`Status for order ${order.id}`}>
+                <SelectTrigger className="h-10 w-36 sm:h-9 sm:w-44" aria-label={`Status for order ${order.id}`}>
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -259,15 +269,15 @@ export function AdminOrdersTable({ orders }: { orders: Order[] }) {
 
     return (
         <div>
-            <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-                <Table className="min-w-[820px]">
+            <div className="-mx-4 overflow-x-auto overscroll-x-contain px-4 sm:mx-0 sm:px-0">
+                <Table className="min-w-[560px] sm:min-w-[820px]">
                     <TableHeader>
                         <TableRow>
                             <TableHead>Order</TableHead>
                             <TableHead>Customer</TableHead>
-                            <TableHead>Date</TableHead>
+                            <TableHead className="hidden md:table-cell">Date</TableHead>
                             <TableHead>Total</TableHead>
-                            <TableHead>Payment</TableHead>
+                            <TableHead className="hidden sm:table-cell">Payment</TableHead>
                             <TableHead>Tracking status</TableHead>
                             <TableHead className="text-right">View</TableHead>
                         </TableRow>
@@ -284,13 +294,26 @@ export function AdminOrdersTable({ orders }: { orders: Order[] }) {
                                         <span className="block break-all text-xs text-muted-foreground">{order.customerEmail}</span>
                                     ) : null}
                                 </TableCell>
-                                <TableCell className="whitespace-nowrap">{formatDate(order.createdAt)}</TableCell>
+                                <TableCell className="hidden whitespace-nowrap md:table-cell">{formatDate(order.createdAt)}</TableCell>
                                 <TableCell className="whitespace-nowrap font-medium">{formatMoney(order.total)}</TableCell>
-                                <TableCell>
+                                <TableCell className="hidden sm:table-cell">
                                     <StatusBadge status={order.paymentStatus} />
                                 </TableCell>
                                 <TableCell>
-                                    <OrderStatusSelect order={order} />
+                                    <div className="flex flex-col items-start gap-1.5">
+                                        <OrderStatusSelect order={order} />
+                                        <OrderProgressMini order={order} />
+                                        {order.updatedAt ? (
+                                            <span className="text-xs whitespace-nowrap text-muted-foreground">
+                                                Updated {formatDateTime(order.updatedAt)}
+                                            </span>
+                                        ) : null}
+                                        {order.trackingNumber ? (
+                                            <span className="text-xs break-all text-muted-foreground">
+                                                Tracking: {order.trackingNumber}
+                                            </span>
+                                        ) : null}
+                                    </div>
                                 </TableCell>
                                 <TableCell className="text-right">
                                     <div className="flex justify-end gap-2">

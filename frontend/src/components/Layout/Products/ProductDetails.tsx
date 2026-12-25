@@ -53,6 +53,8 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
         .slice(0, 2)
         .toUpperCase();
     const price = Number(product.price) || 0;
+    // ACTIVE chara onno status (sold/removed) hole kena jabe na
+    const unavailable = Boolean(product.status && product.status !== "ACTIVE");
 
     // Optimistic instant add; fail hole rollback + toast
     const addToCart = (): boolean => {
@@ -82,25 +84,44 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                 await navigator.clipboard.writeText(url);
                 toast.success("Product link copied");
             }
-        } catch {
-            // user share cancel korle kichu dekhai na
+        } catch (error) {
+            // user share cancel korle kichu dekhai na, onno fail hole janai
+            if (!(error instanceof DOMException && error.name === "AbortError")) {
+                toast.error("Could not share this product. Copy the link from your browser instead.");
+            }
         }
     };
 
     return (
         <div className="container mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+            <Link
+                href="/products"
+                className="mb-4 inline-flex min-h-10 items-center gap-1 text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
+            >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                Back to products
+            </Link>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
                 <div className="flex min-w-0 flex-col gap-3 lg:col-span-7">
-                    <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-border/60 bg-muted/40">
+                    <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-border/40 bg-muted/40">
                         <div className="absolute top-3 left-3 z-10 flex max-w-[calc(100%-7.5rem)] flex-wrap gap-2 sm:top-4 sm:left-4">
                             {product.category?.name && (
-                                <Badge className="max-w-full truncate rounded-full bg-blue-600 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-700">
-                                    {product.category.name}
+                                <Badge
+                                    asChild={Boolean(product.category?.id)}
+                                    className="max-w-full truncate rounded-full bg-blue-600 px-3 py-1 text-xs font-medium text-white hover:bg-blue-700"
+                                >
+                                    {product.category?.id ? (
+                                        <Link href={`/product-category/${product.category.id}`}>
+                                            {product.category.name}
+                                        </Link>
+                                    ) : (
+                                        product.category.name
+                                    )}
                                 </Badge>
                             )}
                             <Badge
                                 variant="secondary"
-                                className="max-w-full truncate rounded-full px-3 py-1 text-xs font-semibold"
+                                className="max-w-full truncate rounded-full px-3 py-1 text-xs font-medium"
                             >
                                 {conditionLabel(product.productCondition)}
                             </Badge>
@@ -111,13 +132,13 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                                 type="button"
                                 aria-label="Share product"
                                 onClick={handleShare}
-                                className="flex size-11 items-center justify-center rounded-full border border-border/50 bg-background/80 backdrop-blur-md transition hover:bg-background"
+                                className="flex size-11 items-center justify-center rounded-full border border-border/40 bg-background/80 backdrop-blur-md transition hover:bg-background"
                             >
                                 <Share2 className="h-4 w-4 text-foreground" />
                             </button>
                             <button
                                 type="button"
-                                aria-label="Add to wishlist"
+                                aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
                                 aria-pressed={wishlisted}
                                 onClick={() => {
                                     setWishlisted((value) => !value);
@@ -125,10 +146,10 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                                         wishlisted ? "Removed from wishlist" : "Added to wishlist",
                                     );
                                 }}
-                                className="flex size-11 items-center justify-center rounded-full border border-border/50 bg-background/80 backdrop-blur-md transition hover:bg-background"
+                                className="flex size-11 items-center justify-center rounded-full border border-border/40 bg-background/80 backdrop-blur-md transition hover:bg-background"
                             >
                                 <Heart
-                                    className={`h-4 w-4 ${wishlisted ? "fill-red-500 text-red-500" : "text-foreground"}`}
+                                    className={`h-4 w-4 ${wishlisted ? "fill-blue-600 text-blue-600 dark:fill-blue-400 dark:text-blue-400" : "text-foreground"}`}
                                 />
                             </button>
                         </div>
@@ -151,7 +172,7 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                                     onClick={() =>
                                         setSelected((activeIndex - 1 + gallery.length) % gallery.length)
                                     }
-                                    className="absolute top-1/2 left-3 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-border/50 bg-background/80 backdrop-blur-md transition hover:bg-background"
+                                    className="absolute top-1/2 left-3 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-border/40 bg-background/80 backdrop-blur-md transition hover:bg-background"
                                 >
                                     <ChevronLeft className="h-5 w-5" />
                                 </button>
@@ -159,7 +180,7 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                                     type="button"
                                     aria-label="Next image"
                                     onClick={() => setSelected((activeIndex + 1) % gallery.length)}
-                                    className="absolute top-1/2 right-3 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-border/50 bg-background/80 backdrop-blur-md transition hover:bg-background"
+                                    className="absolute top-1/2 right-3 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-border/40 bg-background/80 backdrop-blur-md transition hover:bg-background"
                                 >
                                     <ChevronRight className="h-5 w-5" />
                                 </button>
@@ -179,10 +200,10 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                                     aria-label={`View image ${index + 1}`}
                                     aria-current={index === activeIndex}
                                     onClick={() => setSelected(index)}
-                                    className={`relative aspect-square w-20 shrink-0 overflow-hidden rounded-xl border-2 bg-muted/40 transition sm:w-24 ${
+                                    className={`relative aspect-square w-20 shrink-0 overflow-hidden rounded-xl border bg-muted/40 transition sm:w-24 ${
                                         index === activeIndex
                                             ? "border-blue-600"
-                                            : "border-border/60 hover:border-blue-300"
+                                            : "border-border/40 hover:border-blue-300"
                                     }`}
                                 >
                                     <Image
@@ -200,11 +221,11 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
 
                 <div className="flex min-w-0 flex-col gap-5 lg:col-span-5">
                     <div>
-                        <div className="mb-1 flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400">
+                        <div className="mb-1 flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400">
                             <ShieldCheck className="h-3.5 w-3.5" />
                             <span>Verified Marketplace Listing</span>
                         </div>
-                        <h1 className="text-xl font-bold tracking-tight break-words text-foreground sm:text-2xl lg:text-3xl">
+                        <h1 className="text-xl font-semibold tracking-tight break-words text-foreground sm:text-2xl lg:text-3xl">
                             {product.productTitle}
                         </h1>
                         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -223,13 +244,13 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                         </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3">
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-border/40 bg-card p-3">
                         <div className="flex min-w-0 flex-1 items-center gap-3">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-bold text-white">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white">
                                 {sellerInitials}
                             </div>
                             <div className="min-w-0">
-                                <div className="truncate text-sm font-semibold">{sellerName}</div>
+                                <div className="truncate text-sm font-medium">{sellerName}</div>
                                 <div className="truncate text-xs text-muted-foreground">
                                     {product.seller?.email || "Seller on Opperd"}
                                 </div>
@@ -239,7 +260,7 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                             <Button
                                 asChild
                                 variant="outline"
-                                className="h-11 shrink-0 rounded-full border-blue-600 px-4 text-xs text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950"
+                                className="h-11 shrink-0 rounded-full border-blue-600/30 px-4 text-xs text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950"
                             >
                                 <a
                                     href={`mailto:${product.seller.email}?subject=${encodeURIComponent(`About: ${product.productTitle}`)}`}
@@ -250,23 +271,25 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                         )}
                     </div>
 
-                    <hr className="border-border/60" />
+                    <hr className="border-border/40" />
 
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-2xl font-extrabold break-words text-foreground sm:text-3xl">
+                        <span className="text-2xl font-semibold break-words text-foreground sm:text-3xl">
                             {formatPrice(product.price, product.currency)}
                         </span>
                         {product.status && (
-                            <div className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                                Status: {product.status}
+                            <div className={`text-xs font-medium ${unavailable ? "text-destructive" : "text-emerald-600 dark:text-emerald-400"}`}>
+                                {unavailable
+                                    ? "This product is no longer available."
+                                    : `Status: ${product.status}`}
                             </div>
                         )}
                     </div>
 
-                    <hr className="border-border/60" />
+                    <hr className="border-border/40" />
 
                     <div className="flex flex-col gap-3 text-sm">
-                        <span className="font-semibold">Description</span>
+                        <span className="font-medium">Description</span>
                         <p className="rounded-xl border border-border/40 bg-muted/40 p-3.5 text-sm leading-relaxed break-words whitespace-pre-line text-muted-foreground">
                             {product.description || "No description provided."}
                         </p>
@@ -287,16 +310,18 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
 
                     <div className="mt-4 flex flex-col gap-3">
                         <Button
+                            disabled={unavailable}
                             onClick={() => {
                                 if (addToCart()) router.push("/checkout");
                             }}
-                            className="min-h-12 w-full rounded-full bg-blue-600 py-6 text-base font-semibold whitespace-normal text-white shadow-sm hover:bg-blue-700"
+                            className="min-h-12 w-full rounded-full bg-blue-600 py-6 text-base font-medium whitespace-normal text-white shadow-sm hover:bg-blue-700"
                         >
                             Buy Now
                         </Button>
                         <div className="grid grid-cols-2 gap-3">
                             <Button
                                 variant="outline"
+                                disabled={unavailable}
                                 onClick={() => {
                                     if (!addToCart()) return;
                                     toast.success("Added to cart", {
@@ -307,7 +332,7 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                                         },
                                     });
                                 }}
-                                className="min-h-11 w-full rounded-full border-blue-600 px-2 py-5 font-semibold whitespace-normal text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950"
+                                className="min-h-11 w-full rounded-full border-blue-600/30 px-2 py-5 font-medium whitespace-normal text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950"
                             >
                                 Add to Cart
                             </Button>
@@ -315,7 +340,7 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                                 variant="outline"
                                 aria-pressed={wishlisted}
                                 onClick={() => setWishlisted((value) => !value)}
-                                className="min-h-11 w-full rounded-full border-blue-600 px-2 py-5 font-semibold whitespace-normal text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950"
+                                className="min-h-11 w-full rounded-full border-blue-600/30 px-2 py-5 font-medium whitespace-normal text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950"
                             >
                                 {wishlisted ? "Wishlisted" : "Wishlist"}
                             </Button>

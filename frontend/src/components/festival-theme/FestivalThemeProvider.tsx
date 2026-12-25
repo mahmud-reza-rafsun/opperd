@@ -14,6 +14,7 @@ import type { FestivalTheme } from "@/service/coupon.service";
 
 export const FESTIVAL_THEME_STORAGE_KEY = "opperd-festival-theme";
 const popupKey = (theme: FestivalTheme) => `opperd-festival-popup-${theme}`;
+const bannerKey = (theme: FestivalTheme) => `opperd-festival-banner-${theme}`;
 
 interface ThemeStyle {
     primary: string;
@@ -267,6 +268,7 @@ export default function FestivalThemeProvider({ children }: { children: ReactNod
     const [theme, setTheme] = useState<FestivalTheme>("NORMAL");
     const [bannerText, setBannerText] = useState<string | null>(null);
     const [showPopup, setShowPopup] = useState(false);
+    const [bannerClosed, setBannerClosed] = useState(false);
 
     const setThemeLocal = useCallback(
         (next: FestivalTheme, banner?: string | null) => {
@@ -276,6 +278,7 @@ export default function FestivalThemeProvider({ children }: { children: ReactNod
                 localStorage.setItem(FESTIVAL_THEME_STORAGE_KEY, next);
                 // Admin nije on koreche — ei browser-e popup preview dekhak
                 localStorage.removeItem(popupKey(next));
+                localStorage.removeItem(bannerKey(next));
             } catch {
                 // storage na thakleo theme apply hobe
             }
@@ -348,6 +351,14 @@ export default function FestivalThemeProvider({ children }: { children: ReactNod
             root.style.setProperty("--secondary", mix(12, "var(--background)"));
         }
 
+        // Banner close mone rakha: ei theme-er banner age close
+        // kore thakle ar dekhabe na, notun festival-e abar asbe.
+        try {
+            setBannerClosed(Boolean(localStorage.getItem(bannerKey(theme))));
+        } catch {
+            setBannerClosed(false);
+        }
+
         // Festival popup: proti theme-e visitor-ke ekbar-i
         if (theme !== "NORMAL") {
             try {
@@ -359,6 +370,13 @@ export default function FestivalThemeProvider({ children }: { children: ReactNod
             setShowPopup(false);
         }
     }, [theme]);
+
+    const closeBanner = () => {
+        setBannerClosed(true);
+        try {
+            localStorage.setItem(bannerKey(theme), "closed");
+        } catch {}
+    };
 
     const closePopup = () => {
         setShowPopup(false);
@@ -372,11 +390,19 @@ export default function FestivalThemeProvider({ children }: { children: ReactNod
 
     return (
         <FestivalThemeContext.Provider value={{ theme, bannerText, setThemeLocal }}>
-            {banner && (
-                <div className={`px-4 py-2 text-center text-sm font-medium ${style.bannerClass}`}>
+            {banner && !bannerClosed && (
+                <div className={`relative px-10 py-2 text-center text-sm font-medium ${style.bannerClass}`}>
                     {style.decoration && <span aria-hidden className="mr-2">{style.decoration}</span>}
                     {banner}
                     {style.decoration && <span aria-hidden className="ml-2">{style.decoration}</span>}
+                    <button
+                        type="button"
+                        onClick={closeBanner}
+                        aria-label="Close banner"
+                        className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full opacity-80 transition hover:bg-black/15 hover:opacity-100"
+                    >
+                        <X className="size-4" />
+                    </button>
                 </div>
             )}
             {children}

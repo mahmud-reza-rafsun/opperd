@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { BadgePercent, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,19 +38,30 @@ export default function CouponApply({ subtotal, currency = "BDT", onChange }: Pr
     }, [subtotal]);
 
     const apply = async () => {
-        if (!code.trim()) return;
+        if (!code.trim() || loading) return;
         setLoading(true);
         setError(null);
-        const res = await validateCouponAction(code.trim(), subtotal);
-        setLoading(false);
-        if (!res.success) {
+        try {
+            const res = await validateCouponAction(code.trim(), subtotal);
+            if (!res.success) {
+                setApplied(null);
+                onChange?.(null);
+                setError(
+                    res.status === 401
+                        ? "Please log in to apply a coupon."
+                        : res.error,
+                );
+                return;
+            }
+            setApplied(res.data);
+            onChange?.(res.data);
+        } catch {
             setApplied(null);
             onChange?.(null);
-            setError(res.error);
-            return;
+            setError("Coupon could not be checked. Please try again.");
+        } finally {
+            setLoading(false);
         }
-        setApplied(res.data);
-        onChange?.(res.data);
     };
 
     const remove = () => {
@@ -61,15 +73,15 @@ export default function CouponApply({ subtotal, currency = "BDT", onChange }: Pr
 
     if (applied) {
         return (
-            <div className="flex items-center justify-between rounded-lg border border-green-600/40 bg-green-50 px-3 py-2 text-sm dark:bg-green-950/30">
-                <span className="flex items-center gap-2">
-                    <BadgePercent className="size-4 text-green-700" />
-                    <span>
-                        <strong>{applied.code}</strong> applied — you save{" "}
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-green-600/40 bg-green-50 px-3 py-2 text-sm dark:bg-green-950/30">
+                <span className="flex min-w-0 items-center gap-2">
+                    <BadgePercent className="size-4 shrink-0 text-green-700" />
+                    <span className="min-w-0 break-words">
+                        <strong className="break-all">{applied.code}</strong> applied — you save{" "}
                         {applied.discountAmount.toLocaleString()} {currency}
                     </span>
                 </span>
-                <Button type="button" variant="ghost" size="icon" onClick={remove} aria-label="Remove coupon">
+                <Button type="button" variant="ghost" size="icon" className="shrink-0" onClick={remove} aria-label="Remove coupon">
                     <X className="size-4" />
                 </Button>
             </div>
@@ -85,12 +97,23 @@ export default function CouponApply({ subtotal, currency = "BDT", onChange }: Pr
                     onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), apply())}
                     placeholder="Coupon code (e.g. EID10)"
                     aria-label="Coupon code"
+                    autoComplete="off"
+                    className="h-11 min-w-0 text-base sm:text-sm"
                 />
-                <Button type="button" variant="outline" onClick={apply} disabled={loading || !code.trim()}>
+                <Button type="button" variant="outline" className="h-11 shrink-0 px-4" onClick={apply} disabled={loading || !code.trim()}>
                     {loading ? "Checking…" : "Apply"}
                 </Button>
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && (
+                <p role="alert" className="text-sm break-words text-destructive">
+                    {error}{" "}
+                    {/log in/i.test(error) && (
+                        <Link href="/login?redirect=/checkout" className="font-medium text-primary hover:underline">
+                            Log in
+                        </Link>
+                    )}
+                </p>
+            )}
         </div>
     );
 }

@@ -1,5 +1,7 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Button } from '@/components/ui/button';
 import Products from '@/components/Layout/Products/Products';
 import { productService } from '@/service/product.service';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -26,13 +28,38 @@ async function ProductContent({ params }: { params: Promise<{ id: string }> }) {
     // DB seed na howa porjonto demo product category onujayi show kore
     const products = [...realProducts, ...getDemoProductsByCategory(id, category?.name)];
 
+    // Bhul/unknown category id hole khali list na dekhiye porishkar state
+    if (!category && products.length === 0) {
+        return (
+            <div className="container mx-auto px-4 py-16 text-center break-words">
+                <h1 className="text-xl font-semibold">Category not found</h1>
+                <p className="mt-2 text-sm text-muted-foreground">
+                    {response.error
+                        ? 'We could not load this category. Please try again later.'
+                        : 'This category does not exist or has been removed.'}
+                </p>
+                <div className="mt-6 flex flex-wrap justify-center gap-2">
+                    <Button asChild className="h-11 bg-blue-600 px-5 font-medium text-white hover:bg-blue-700">
+                        <Link href="/products">Browse all products</Link>
+                    </Button>
+                    <Button asChild variant="outline" className="h-11 px-5 font-medium">
+                        <Link href="/">Back to home</Link>
+                    </Button>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <>
-            {category && (
-                <p className="container mx-auto px-4 pt-2 text-sm text-muted-foreground sm:px-6 lg:px-8">
-                    {category.name} — {products.length} product{products.length === 1 ? '' : 's'}
+            <div className="container mx-auto px-4 pt-6 sm:px-6 sm:pt-8 lg:px-8">
+                <h1 className="text-xl font-semibold break-words sm:text-2xl">
+                    {category?.name ?? 'Category products'}
+                </h1>
+                <p className="mt-1 text-sm text-muted-foreground">
+                    {products.length} product{products.length === 1 ? '' : 's'} in this category
                 </p>
-            )}
+            </div>
             <Products products={products} />
         </>
     );
@@ -41,9 +68,11 @@ async function ProductContent({ params }: { params: Promise<{ id: string }> }) {
 function ProductsSkeleton() {
     return (
         <div className='container mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8'>
+            <Skeleton className='h-7 w-48 max-w-full' />
+            <Skeleton className='mt-2 h-4 w-36 max-w-full' />
             <div className='mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6'>
                 {[...Array(3)].map((_, index) => (
-                    <div key={index} className='flex flex-col space-y-3 p-4 border border-border/60 rounded-xl'>
+                    <div key={index} className='flex flex-col space-y-3 p-4 border border-border/40 rounded-xl'>
                         <Skeleton className='aspect-[4/3] w-full rounded-xl' />
                         <div className='space-y-2 pt-2'>
                             <Skeleton className='h-4 w-full' />
@@ -65,7 +94,6 @@ function ProductsSkeleton() {
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
     return (
         <main className="min-h-screen bg-background">
-            <h1 className="container mx-auto px-4 pt-6 text-xl font-bold break-words sm:px-6 sm:pt-8 sm:text-2xl lg:px-8">Category products</h1>
             <Suspense fallback={<ProductsSkeleton />}>
                 <ProductContent params={params} />
             </Suspense>

@@ -79,11 +79,14 @@ export default function SellersAdmin({
 
     const payoutRow = (payout: PayoutRequest) => (
         <TableRow key={payout.id}>
-            <TableCell className="font-medium break-words">{payout.shopName || "—"}</TableCell>
+            <TableCell className="font-medium break-words">
+                {payout.shopName || "—"}
+                {payout.method ? <span className="block text-xs font-normal text-muted-foreground sm:hidden">{payout.method}</span> : null}
+            </TableCell>
             <TableCell className="whitespace-nowrap">{formatMoney(payout.amount)}</TableCell>
-            <TableCell className="break-words">{payout.method || "—"}</TableCell>
+            <TableCell className="hidden break-words sm:table-cell">{payout.method || "—"}</TableCell>
             <TableCell><StatusBadge status={payout.status} /></TableCell>
-            <TableCell className="whitespace-nowrap">{formatDate(payout.createdAt)}</TableCell>
+            <TableCell className="hidden whitespace-nowrap md:table-cell">{formatDate(payout.createdAt)}</TableCell>
             <TableCell>
                 <div className="flex flex-wrap gap-1.5">
                     {payout.status === "PENDING" && (
@@ -127,24 +130,23 @@ export default function SellersAdmin({
 
     return (
         <div className="flex flex-col gap-4 sm:gap-6">
-            {payoutRequests.length > 0 && (
-                <Card>
+            <Card>
                     <CardHeader>
                         <CardTitle>Payout Requests</CardTitle>
                     </CardHeader>
                     <CardContent>
                         {pendingPayouts.length === 0 && pastPayouts.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">No payout requests.</p>
+                            <EmptyState title="No payout requests yet" message="Seller payout requests will appear here for approval." />
                         ) : (
-                            <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-                                <Table className="min-w-[720px]">
+                            <div className="-mx-4 overflow-x-auto overscroll-x-contain px-4 sm:mx-0 sm:px-0">
+                                <Table className="min-w-[520px] sm:min-w-[720px]">
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>Shop</TableHead>
                                             <TableHead>Amount</TableHead>
-                                            <TableHead>Method</TableHead>
+                                            <TableHead className="hidden sm:table-cell">Method</TableHead>
                                             <TableHead>Status</TableHead>
-                                            <TableHead>Requested</TableHead>
+                                            <TableHead className="hidden md:table-cell">Requested</TableHead>
                                             <TableHead>Action</TableHead>
                                         </TableRow>
                                     </TableHeader>
@@ -156,8 +158,7 @@ export default function SellersAdmin({
                             </div>
                         )}
                     </CardContent>
-                </Card>
-            )}
+            </Card>
 
             <Card>
                 <CardHeader>
@@ -170,17 +171,17 @@ export default function SellersAdmin({
                             message="Seller accounts will appear here when customers open a shop."
                         />
                     ) : (
-                        <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-                            <Table className="min-w-[1080px]">
+                        <div className="-mx-4 overflow-x-auto overscroll-x-contain px-4 sm:mx-0 sm:px-0">
+                            <Table className="min-w-[680px] lg:min-w-[1080px]">
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>Shop</TableHead>
                                         <TableHead>Owner</TableHead>
-                                        <TableHead>Phone</TableHead>
-                                        <TableHead>Payout</TableHead>
-                                        <TableHead>Products</TableHead>
-                                        <TableHead>Earning</TableHead>
-                                        <TableHead>Pending Payouts</TableHead>
+                                        <TableHead className="hidden lg:table-cell">Phone</TableHead>
+                                        <TableHead className="hidden xl:table-cell">Payout</TableHead>
+                                        <TableHead className="hidden md:table-cell">Products</TableHead>
+                                        <TableHead className="hidden md:table-cell">Earning</TableHead>
+                                        <TableHead className="hidden lg:table-cell">Pending Payouts</TableHead>
                                         <TableHead>KYC</TableHead>
                                         <TableHead>Status</TableHead>
                                         <TableHead>Action</TableHead>
@@ -194,6 +195,9 @@ export default function SellersAdmin({
                                                 <p className="text-xs text-muted-foreground">
                                                     {[seller.city, seller.country].filter(Boolean).join(", ") || "—"}
                                                 </p>
+                                                <p className="text-xs text-muted-foreground md:hidden">
+                                                    {seller.productCount} products · {formatMoney(seller.totalEarning)}
+                                                </p>
                                             </TableCell>
                                             <TableCell>
                                                 <div className="flex items-center gap-2">
@@ -201,7 +205,7 @@ export default function SellersAdmin({
                                                         {seller.ownerImage ? (
                                                             <AvatarImage src={seller.ownerImage} alt={seller.ownerName} />
                                                         ) : null}
-                                                        <AvatarFallback className="bg-blue-50 text-xs font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                                                        <AvatarFallback className="bg-blue-50 text-xs font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
                                                             {(seller.ownerName || "?").charAt(0).toUpperCase()}
                                                         </AvatarFallback>
                                                     </Avatar>
@@ -211,15 +215,15 @@ export default function SellersAdmin({
                                                     </div>
                                                 </div>
                                             </TableCell>
-                                            <TableCell className="whitespace-nowrap">{seller.phone || "—"}</TableCell>
-                                            <TableCell className="break-words">
+                                            <TableCell className="hidden whitespace-nowrap lg:table-cell">{seller.phone || "—"}</TableCell>
+                                            <TableCell className="hidden break-words xl:table-cell">
                                                 {seller.payoutMethod === "BKASH"
                                                     ? `bKash ${seller.bkashNumber ?? ""}`.trim()
                                                     : `Bank ${seller.bankName ?? ""} ${seller.bankAccountNumber ?? ""}`.trim()}
                                             </TableCell>
-                                            <TableCell>{seller.productCount}</TableCell>
-                                            <TableCell className="whitespace-nowrap">{formatMoney(seller.totalEarning)}</TableCell>
-                                            <TableCell>{seller.pendingPayouts}</TableCell>
+                                            <TableCell className="hidden md:table-cell">{seller.productCount}</TableCell>
+                                            <TableCell className="hidden whitespace-nowrap md:table-cell">{formatMoney(seller.totalEarning)}</TableCell>
+                                            <TableCell className="hidden lg:table-cell">{seller.pendingPayouts}</TableCell>
                                             <TableCell>
                                                 <div className="flex min-w-44 flex-col items-start gap-1.5">
                                                     <KycBadge status={seller.kycStatus} />

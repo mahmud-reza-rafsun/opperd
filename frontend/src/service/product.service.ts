@@ -92,6 +92,9 @@ export const productService = {
         page?: number;
         limit?: number;
         categoryId?: string;
+        // backend list API searchTerm + categoryId + page/limit ekshathe
+        // support kore — /products infinite scroll search-eo eki path.
+        searchTerm?: string;
     }) {
         try {
             // Public list: cookie na porle Next data cache kaj kore,
@@ -100,6 +103,7 @@ export const productService = {
             if (params?.page) query.set("page", String(params.page));
             if (params?.limit) query.set("limit", String(params.limit));
             if (params?.categoryId) query.set("categoryId", params.categoryId);
+            if (params?.searchTerm) query.set("searchTerm", params.searchTerm);
             const qs = query.toString();
 
             const response = await fetch(

@@ -37,13 +37,23 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
+  poweredByHeader: false,
   experimental: {
+    // Boro icon/animation package theke shudhu used ongsho bundle-e jabe
+    optimizePackageImports: ["lucide-react", "react-icons", "motion"],
     serverActions: {
       // Sell page image upload: 6 ta image x 5MB porjonto server action diye jay
       bodySizeLimit: "32mb",
     },
   },
   images: {
+    // AVIF/WebP: eki chobi onek chhoto, mobile-e instant feel.
+    // minimumCacheTTL barale optimized chobi CDN-e beshi din thake,
+    // prottek visitor-er jonno abar optimize korte hoy na.
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 60 * 60 * 24 * 30,
+    deviceSizes: [360, 480, 640, 768, 1024, 1280, 1600],
+    imageSizes: [64, 96, 128, 256, 384],
     remotePatterns: [
       {
         protocol: "https",

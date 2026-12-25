@@ -84,7 +84,9 @@ enum PaymentMethod {
 enum OrderStatus {
   PENDING
   PAID
+  PROCESSING
   SHIPPED
+  OUT_FOR_DELIVERY
   DELIVERED
   COMPLETED
   CANCELLED

@@ -34,7 +34,9 @@ export default function MobileBottomNav() {
     // Login na thakle Sell/Profile soja login page-e (popup noy) —
     // navbar-er Sell button-er eki rule, login-er por fire ashe.
     const sellHref = !loading && !user ? "/login?redirect=/sell" : "/sell";
-    const profileHref = !loading && !user ? "/login?redirect=/dashboard" : "/dashboard";
+    // Profile icon -> nijer profile page, dashboard noy.
+    // Dashboard/Settings top menu theke alada jay.
+    const profileHref = !loading && !user ? "/login?redirect=/profile" : "/profile";
 
     const searchActive =
         searchOpen ||
@@ -116,12 +118,12 @@ export default function MobileBottomNav() {
                 </button>
                 <Link
                     href={profileHref}
-                    aria-current={pathname.startsWith("/dashboard") ? "page" : undefined}
-                    className={linkClass(pathname.startsWith("/dashboard"))}
+                    aria-current={pathname.startsWith("/profile") ? "page" : undefined}
+                    className={linkClass(pathname.startsWith("/profile"))}
                 >
                     <CircleUserRound
                         className="h-6 w-6"
-                        strokeWidth={pathname.startsWith("/dashboard") ? 2.1 : 1.6}
+                        strokeWidth={pathname.startsWith("/profile") ? 2.1 : 1.6}
                         aria-hidden="true"
                     />
                     Profile

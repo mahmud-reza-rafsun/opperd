@@ -84,7 +84,7 @@ export default function UserSession() {
 
                     <DropdownMenuItem asChild>
                         <Link
-                            href={user.role === "CUSTOMER" ? "/dashboard#profile" : "/dashboard"}
+                            href={user.role === "CUSTOMER" ? "/profile" : "/dashboard"}
                             className="cursor-pointer w-full flex items-center">
                             <UserIcon className="mr-2 h-4 w-4" />
                             <span>Profile Settings</span>
