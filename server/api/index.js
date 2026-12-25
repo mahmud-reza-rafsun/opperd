@@ -5107,7 +5107,7 @@ var app = express2();
 app.set("query parser", (str) => qs.parse(str));
 app.set("view engine", "ejs");
 app.set("views", path4.resolve(process.cwd(), `src/templates`));
-if (false) {}
+app.set("trust proxy", 1);
 app.use(helmet());
 app.use(httpLogger);
 app.use(cors);

@@ -17,9 +17,7 @@ app.set("query parser", (str: string) => qs.parse(str));
 app.set("view engine", "ejs");
 app.set("views", path.resolve(process.cwd(), `src/templates`));
 
-if (process.env.NODE_ENV === "production") {
-  app.set("trust proxy", 1);
-}
+app.set("trust proxy", 1);
 
 // Security header (helmet): X-Content-Type-Options, X-Frame-Options,
 // HSTS production-e, X-Powered-By bondho ityadi.
