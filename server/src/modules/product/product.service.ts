@@ -191,8 +191,28 @@ const getAllProducts = async (query: Record<string, unknown> = {}) => {
             ],
         };
         const nearWhere: Prisma.ProductWhereInput = { AND: [where, matchWhere] };
+        // NOT: matchWhere dile seller city null hole SQL-e puro
+        // condition NULL hoye sob row baad pore — tai far condition
+        // alada kore null-safe bhabe likhte hoy.
+        const notContains = { not: { contains: location, mode: "insensitive" as const } };
         const farWhere: Prisma.ProductWhereInput = {
-            AND: [where, { NOT: matchWhere }],
+            AND: [
+                where,
+                { location: notContains },
+                {
+                    OR: [
+                        { seller: { city: null } },
+                        { seller: { city: notContains } },
+                    ],
+                },
+                {
+                    OR: [
+                        { seller: { sellerProfile: null } },
+                        { seller: { sellerProfile: { city: null } } },
+                        { seller: { sellerProfile: { city: notContains } } },
+                    ],
+                },
+            ],
         };
         const [nearTotal, totalCount] = await Promise.all([
             prisma.product.count({ where: nearWhere }),

@@ -2490,8 +2490,25 @@ var getAllProducts = async (query = {}) => {
       ]
     };
     const nearWhere = { AND: [where, matchWhere] };
+    const notContains = { not: { contains: location, mode: "insensitive" } };
     const farWhere = {
-      AND: [where, { NOT: matchWhere }]
+      AND: [
+        where,
+        { location: notContains },
+        {
+          OR: [
+            { seller: { city: null } },
+            { seller: { city: notContains } }
+          ]
+        },
+        {
+          OR: [
+            { seller: { sellerProfile: null } },
+            { seller: { sellerProfile: { city: null } } },
+            { seller: { sellerProfile: { city: notContains } } }
+          ]
+        }
+      ]
     };
     const [nearTotal, totalCount] = await Promise.all([
       prisma.product.count({ where: nearWhere }),
