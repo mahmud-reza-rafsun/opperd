@@ -143,10 +143,10 @@ var logger = {
 };
 
 // src/routes/index.ts
-import { Router as Router12 } from "express";
+import { Router as Router13 } from "express";
 
 // src/modules/auth/auth.route.ts
-import { Role as Role4 } from "@prisma/client";
+import { Role as Role5 } from "@prisma/client";
 import { Router } from "express";
 
 // src/modules/auth/auth.controller.ts
@@ -488,7 +488,7 @@ var auth = betterAuth({
 });
 
 // src/modules/auth/auth.service.ts
-import { AuthProvider, Role as Role2, UserStatus as UserStatus2 } from "@prisma/client";
+import { AuthProvider, Role as Role3, UserStatus as UserStatus2 } from "@prisma/client";
 import path3 from "path";
 import ejs2 from "ejs";
 
@@ -508,6 +508,112 @@ var googleClient = new OAuth2Client({
   clientId: envVars.GOOGLE_CLIENT_ID
 });
 
+// src/modules/notification/notification.service.ts
+import { Role as Role2 } from "@prisma/client";
+var createNotifications = async (client, inputs) => {
+  const unique = [...new Map(inputs.map((item) => [item.dedupeKey, item])).values()];
+  if (!unique.length)
+    return;
+  await client.notification.createMany({
+    data: unique,
+    skipDuplicates: true
+  });
+};
+var notifyUsers = async (inputs) => {
+  try {
+    await createNotifications(prisma, inputs);
+  } catch (error) {
+    console.error("Notification create failed", error);
+  }
+};
+var getNotifications = async (userId, query = {}) => {
+  const rawLimit = Number(query.limit ?? 20);
+  const limit = Number.isFinite(rawLimit) ? Math.min(50, Math.max(1, Math.floor(rawLimit))) : 20;
+  const [notifications, unreadCount] = await Promise.all([
+    prisma.notification.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+      select: {
+        id: true,
+        type: true,
+        title: true,
+        message: true,
+        link: true,
+        readAt: true,
+        createdAt: true
+      }
+    }),
+    prisma.notification.count({ where: { userId, readAt: null } })
+  ]);
+  return { notifications, unreadCount };
+};
+var getUnreadCount = async (userId) => ({
+  unreadCount: await prisma.notification.count({
+    where: { userId, readAt: null }
+  })
+});
+var markRead = async (userId, id) => {
+  const result = await prisma.notification.updateMany({
+    where: { id, userId, readAt: null },
+    data: { readAt: new Date }
+  });
+  return { updated: result.count, ...await getUnreadCount(userId) };
+};
+var markAllRead = async (userId) => {
+  const result = await prisma.notification.updateMany({
+    where: { userId, readAt: null },
+    data: { readAt: new Date }
+  });
+  return { updated: result.count, unreadCount: 0 };
+};
+var notificationService = {
+  getNotifications,
+  getUnreadCount,
+  markRead,
+  markAllRead
+};
+var notifyAdmins = async (input) => {
+  try {
+    const admins = await prisma.user.findMany({
+      where: {
+        role: { in: [Role2.SUPER_ADMIN, Role2.CX_ADMIN] },
+        isDeleted: false,
+        deactivatedAt: null
+      },
+      select: { id: true }
+    });
+    await createNotifications(prisma, admins.map((admin) => ({
+      ...input,
+      userId: admin.id,
+      dedupeKey: `${input.dedupeKey}:admin:${admin.id}`
+    })));
+  } catch (error) {
+    console.error("Admin notification create failed", error);
+  }
+};
+var notifyAllUsers = async (input, options = {}) => {
+  try {
+    const users = await prisma.user.findMany({
+      where: {
+        isDeleted: false,
+        deactivatedAt: null,
+        ...options.promotionsOnly ? { notifyPromotions: true } : {}
+      },
+      select: { id: true }
+    });
+    for (let i = 0;i < users.length; i += 500) {
+      await createNotifications(prisma, users.slice(i, i + 500).map((user) => ({
+        ...input,
+        userId: user.id,
+        dedupeKey: `${input.dedupeKey}:user:${user.id}`
+      })));
+    }
+  } catch (error) {
+    console.error("Broadcast notification create failed", error);
+  }
+};
+
 // src/modules/auth/auth.service.ts
 var buildTokenPayload = (user) => ({
   userId: user.id,
@@ -519,6 +625,25 @@ var buildTokenPayload = (user) => ({
   emailVerified: user.emailVerified,
   tokenVersion: user.tokenVersion ?? 0
 });
+var notifyNewUser = async (user) => {
+  await notifyUsers([
+    {
+      userId: user.id,
+      type: "WELCOME",
+      title: "Welcome to Opperd",
+      message: "Your account is ready. Start buying and selling pre-loved products.",
+      link: "/products",
+      dedupeKey: `user:${user.id}:welcome`
+    }
+  ]);
+  await notifyAdmins({
+    type: "NEW_USER",
+    title: "New user joined",
+    message: `${user.name} just created an Opperd account.`,
+    link: "/users",
+    dedupeKey: `user:${user.id}:joined`
+  });
+};
 var registerUser = async (payload) => {
   const { name, email, password, image } = payload || {};
   if (!name?.trim()) {
@@ -550,6 +675,7 @@ var registerUser = async (payload) => {
   if (!data.user) {
     throw new AppError(status3.BAD_REQUEST, "Failed to register user");
   }
+  await notifyNewUser(data.user);
   try {
     const payload = buildTokenPayload(data.user);
     const accessToken = tokenUtils.getAccessToken(payload);
@@ -909,7 +1035,7 @@ var googleLogin = async (payload) => {
   const ifUserExistWithGoogleAuth = await prisma.user.findUnique({
     where: {
       email: googleIdTokenPayload.email,
-      role: Role2.CUSTOMER,
+      role: Role3.CUSTOMER,
       googleId: googleIdTokenPayload.sub
     }
   });
@@ -918,7 +1044,7 @@ var googleLogin = async (payload) => {
     const ifUserExistWithCredentials = await prisma.user.findUnique({
       where: {
         email: googleIdTokenPayload.email,
-        role: Role2.CUSTOMER,
+        role: Role3.CUSTOMER,
         authProvider: AuthProvider.CREDENTIAL
       }
     });
@@ -942,12 +1068,13 @@ var googleLogin = async (payload) => {
           name: googleIdTokenPayload.name,
           email: googleIdTokenPayload.email,
           image: googleIdTokenPayload.picture || "",
-          role: Role2.CUSTOMER,
+          role: Role3.CUSTOMER,
           googleId: googleIdTokenPayload.sub,
           authProvider: AuthProvider.GOOGLE,
           emailVerified: true
         }
       });
+      await notifyNewUser(user);
       const newUser = user;
       (async () => {
         try {
@@ -1471,17 +1598,17 @@ var visitLimiter = rateLimit({
 var router = Router();
 router.post("/register", authLimiter, authController.registerUser);
 router.post("/login", authLimiter, authController.loginUser);
-router.get("/me", checkAuth(Role4.SUPER_ADMIN, Role4.CX_ADMIN, Role4.CUSTOMER), authController.getMe);
-router.get("/session", checkAuth(Role4.SUPER_ADMIN, Role4.CX_ADMIN, Role4.CUSTOMER), authController.getUserSession);
+router.get("/me", checkAuth(Role5.SUPER_ADMIN, Role5.CX_ADMIN, Role5.CUSTOMER), authController.getMe);
+router.get("/session", checkAuth(Role5.SUPER_ADMIN, Role5.CX_ADMIN, Role5.CUSTOMER), authController.getUserSession);
 router.post("/refresh-token", authLimiter, authController.getNewToken);
-router.post("/change-password", checkAuth(Role4.SUPER_ADMIN, Role4.CX_ADMIN, Role4.CUSTOMER), authController.changePassword);
+router.post("/change-password", checkAuth(Role5.SUPER_ADMIN, Role5.CX_ADMIN, Role5.CUSTOMER), authController.changePassword);
 router.post("/logout", authController.logoutUser);
 router.post("/verify-email", authLimiter, authController.verifyEmail);
 router.post("/forget-password", authLimiter, authController.forgetPassword);
 router.post("/reset-password", authLimiter, authController.resetPassword);
 router.post("/resend-otp", authLimiter, authController.resendOTP);
 router.post("/google-login", authLimiter, authController.googleLogin);
-router.patch("/profile", checkAuth(Role4.SUPER_ADMIN, Role4.CX_ADMIN, Role4.CUSTOMER), authController.updateProfile);
+router.patch("/profile", checkAuth(Role5.SUPER_ADMIN, Role5.CX_ADMIN, Role5.CUSTOMER), authController.updateProfile);
 var authRoutes = router;
 
 // src/modules/product/product.route.ts
@@ -1492,7 +1619,7 @@ import { status as status7 } from "http-status";
 
 // src/modules/product/product.service.ts
 import status6 from "http-status";
-import { ProductStatus, Role as Role5 } from "@prisma/client";
+import { ProductStatus, Role as Role6 } from "@prisma/client";
 
 // src/shared/utils/pagination.ts
 function getPagination(query, defaultLimit = 10) {
@@ -1587,7 +1714,7 @@ var bumpCacheVersion = async (namespace) => {
 
 // src/modules/product/product.service.ts
 var PRODUCT_CACHE_NAMESPACE = "products";
-var isAdmin = (role) => role === Role5.SUPER_ADMIN || role === Role5.CX_ADMIN;
+var isAdmin = (role) => role === Role6.SUPER_ADMIN || role === Role6.CX_ADMIN;
 var normalizeImages = (images) => {
   if (Array.isArray(images))
     return JSON.stringify(images);
@@ -1619,6 +1746,23 @@ var createProduct = async (sellerId, payload) => {
       deliveryDays: payload.deliveryDays,
       sellerId
     }
+  });
+  await notifyUsers([
+    {
+      userId: sellerId,
+      type: "PRODUCT_POSTED",
+      title: "Product posted",
+      message: `${data.productTitle} is now listed on Opperd.`,
+      link: `/products/${data.id}`,
+      dedupeKey: `product:${data.id}:posted:seller`
+    }
+  ]);
+  await notifyAdmins({
+    type: "PRODUCT_POSTED",
+    title: "New product posted",
+    message: `${data.productTitle} was just listed by a seller.`,
+    link: "/manage-products",
+    dedupeKey: `product:${data.id}:posted`
   });
   await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
   return data;
@@ -1891,7 +2035,7 @@ var productController = {
 };
 
 // src/modules/product/product.route.ts
-import { Role as Role6 } from "@prisma/client";
+import { Role as Role7 } from "@prisma/client";
 
 // src/shared/middlewares/validateRequest.ts
 var validateRequest = (schema) => {
@@ -1959,9 +2103,9 @@ var router2 = Router2();
 router2.get("/", productController.getAllProducts);
 router2.get("/search", productController.searchProducts);
 router2.get("/:id", productController.getProductById);
-router2.post("/", checkAuth(Role6.SUPER_ADMIN, Role6.CX_ADMIN, Role6.CUSTOMER), validateRequest(productValidation.createProductSchema), productController.createProduct);
-router2.patch("/:id", checkAuth(Role6.SUPER_ADMIN, Role6.CX_ADMIN, Role6.CUSTOMER), validateRequest(productValidation.updateProductSchema), productController.updateProduct);
-router2.delete("/:id", checkAuth(Role6.SUPER_ADMIN, Role6.CX_ADMIN, Role6.CUSTOMER), productController.deleteProduct);
+router2.post("/", checkAuth(Role7.SUPER_ADMIN, Role7.CX_ADMIN, Role7.CUSTOMER), validateRequest(productValidation.createProductSchema), productController.createProduct);
+router2.patch("/:id", checkAuth(Role7.SUPER_ADMIN, Role7.CX_ADMIN, Role7.CUSTOMER), validateRequest(productValidation.updateProductSchema), productController.updateProduct);
+router2.delete("/:id", checkAuth(Role7.SUPER_ADMIN, Role7.CX_ADMIN, Role7.CUSTOMER), productController.deleteProduct);
 var productRoutes = router2;
 
 // src/modules/category/category.route.ts
@@ -2119,7 +2263,7 @@ var categoryController = {
 };
 
 // src/modules/category/category.route.ts
-import { Role as Role7 } from "@prisma/client";
+import { Role as Role8 } from "@prisma/client";
 
 // src/zod/category.validation.ts
 import { z as z2 } from "zod";
@@ -2150,16 +2294,16 @@ var router3 = Router3();
 router3.get("/", categoryController.getAllCategories);
 router3.get("/slug/:slug", categoryController.getCategoryBySlug);
 router3.get("/:id", categoryController.getCategoryById);
-router3.post("/", checkAuth(Role7.SUPER_ADMIN), validateRequest(categoryValidation.createCategorySchema), categoryController.createCategory);
-router3.patch("/:id", checkAuth(Role7.SUPER_ADMIN), validateRequest(categoryValidation.updateCategorySchema), categoryController.updateCategory);
-router3.delete("/:id", checkAuth(Role7.SUPER_ADMIN), categoryController.deleteCategory);
+router3.post("/", checkAuth(Role8.SUPER_ADMIN), validateRequest(categoryValidation.createCategorySchema), categoryController.createCategory);
+router3.patch("/:id", checkAuth(Role8.SUPER_ADMIN), validateRequest(categoryValidation.updateCategorySchema), categoryController.updateCategory);
+router3.delete("/:id", checkAuth(Role8.SUPER_ADMIN), categoryController.deleteCategory);
 var categoryRoutes = router3;
 
 // src/modules/payment/payment.route.ts
 import { Router as Router4 } from "express";
 import express from "express";
 import rateLimit2 from "express-rate-limit";
-import { Role as Role9 } from "@prisma/client";
+import { Role as Role10 } from "@prisma/client";
 
 // src/modules/payment/payment.controller.ts
 import status13 from "http-status";
@@ -2239,7 +2383,7 @@ import {
   PaymentStatus,
   Prisma as Prisma4,
   ProductStatus as ProductStatus3,
-  Role as Role8,
+  Role as Role9,
   SellerEarningStatus
 } from "@prisma/client";
 
@@ -2308,7 +2452,7 @@ var createCoupon = async (payload) => {
   const existing = await prisma.coupon.findUnique({ where: { code } });
   if (existing)
     throw new AppError(status10.CONFLICT, "A coupon with this code already exists");
-  return prisma.coupon.create({
+  const coupon = await prisma.coupon.create({
     data: {
       code,
       type: payload.type,
@@ -2319,6 +2463,16 @@ var createCoupon = async (payload) => {
       isActive: payload.isActive ?? true
     }
   });
+  if (coupon.isActive) {
+    await notifyAllUsers({
+      type: "COUPON_CREATED",
+      title: "New coupon available",
+      message: `Use code ${coupon.code} at checkout to get your discount.`,
+      link: "/products",
+      dedupeKey: `coupon:${coupon.id}:created`
+    }, { promotionsOnly: true });
+  }
+  return coupon;
 };
 var updateCoupon = async (id, payload) => {
   const existing = await prisma.coupon.findUnique({ where: { id } });
@@ -2364,7 +2518,38 @@ var getTheme = async () => {
     bannerText: setting?.bannerText ?? null
   };
 };
+var FESTIVAL_NAMES = {
+  EID: "Eid",
+  CHRISTMAS: "Christmas",
+  HALLOWEEN: "Halloween",
+  BLACK_FRIDAY: "Black Friday",
+  CYBER_MONDAY: "Cyber Monday",
+  NEW_YEAR: "New Year",
+  VALENTINES_DAY: "Valentine's Day",
+  EASTER: "Easter",
+  RAMADAN: "Ramadan",
+  DIWALI: "Diwali",
+  BOXING_DAY: "Boxing Day",
+  MOTHERS_DAY: "Mother's Day",
+  SUMMER_SALE: "Summer Sale"
+};
+var notifyFestivalLaunch = async (previous, next, bannerText) => {
+  if (!next || next === FestivalTheme.NORMAL || next === previous)
+    return;
+  const name = FESTIVAL_NAMES[next] ?? String(next).split("_").join(" ");
+  await notifyAllUsers({
+    type: "FESTIVAL_LAUNCH",
+    title: `${name} festival is live`,
+    message: bannerText?.trim() || `Our ${name} festival offer is now live on Opperd.`,
+    link: "/products",
+    dedupeKey: `festival:${next}:${Date.now()}`
+  });
+};
 var updateTheme = async (payload) => {
+  const previous = await prisma.siteSetting.findUnique({
+    where: { id: "site" },
+    select: { festivalTheme: true }
+  });
   const setting = await prisma.siteSetting.upsert({
     where: { id: "site" },
     create: {
@@ -2377,6 +2562,7 @@ var updateTheme = async (payload) => {
       ...payload.bannerText !== undefined ? { bannerText: payload.bannerText } : {}
     }
   });
+  await notifyFestivalLaunch(previous?.festivalTheme, setting.festivalTheme, setting.bannerText);
   return {
     festivalTheme: setting.festivalTheme,
     bannerText: setting.bannerText
@@ -2431,6 +2617,10 @@ var updateSiteSettings = async (payload) => {
     data.festivalTheme = payload.festivalTheme;
   if (payload.bannerText !== undefined)
     data.bannerText = payload.bannerText?.trim() || null;
+  const previous = await prisma.siteSetting.findUnique({
+    where: { id: "site" },
+    select: { festivalTheme: true }
+  });
   const setting = await prisma.siteSetting.upsert({
     where: { id: "site" },
     create: {
@@ -2445,6 +2635,7 @@ var updateSiteSettings = async (payload) => {
     },
     update: data
   });
+  await notifyFestivalLaunch(previous?.festivalTheme, setting.festivalTheme, setting.bannerText);
   return serializeSiteSettings(setting);
 };
 var getOrderPricing = async (client = prisma) => {
@@ -2474,7 +2665,7 @@ var siteSettingService = {
 };
 
 // src/modules/order/order.service.ts
-var isAdmin2 = (role) => role === Role8.SUPER_ADMIN || role === Role8.CX_ADMIN;
+var isAdmin2 = (role) => role === Role9.SUPER_ADMIN || role === Role9.CX_ADMIN;
 var orderInclude = {
   items: {
     include: {
@@ -2512,6 +2703,61 @@ var calculateCommission = (grossAmount, commissionPercent = envVars.PLATFORM_COM
     commissionAmount,
     sellerAmount
   };
+};
+var orderNotifications = (order, event) => {
+  const link = `/orders/${order.id}`;
+  const firstTitle = order.items[0]?.productTitle ?? "your order";
+  const buyerText = {
+    placed: ["Order placed", `Your order for ${firstTitle} has been placed.`],
+    paid: ["Payment successful", `Payment for ${firstTitle} is complete.`],
+    shipped: ["Order shipped", `${firstTitle} is on its way.`],
+    delivered: ["Order delivered", `${firstTitle} has been delivered.`],
+    completed: ["Order completed", `Your order for ${firstTitle} is complete.`],
+    cancelled: ["Order cancelled", `Your order for ${firstTitle} was cancelled.`]
+  }[event];
+  const inputs = [
+    {
+      userId: order.buyerId,
+      type: `ORDER_${event.toUpperCase()}`,
+      title: buyerText[0],
+      message: buyerText[1],
+      link,
+      dedupeKey: `order:${order.id}:${event}:buyer`
+    }
+  ];
+  for (const item of order.items) {
+    if (event === "placed") {
+      inputs.push({
+        userId: item.sellerId,
+        type: "PRODUCT_ORDERED",
+        title: "New order received",
+        message: `${item.productTitle} has a new order.`,
+        link,
+        dedupeKey: `order:${order.id}:placed:seller:${item.id}`
+      });
+    }
+    if (event === "paid") {
+      inputs.push({
+        userId: item.sellerId,
+        type: "PRODUCT_SOLD",
+        title: "Product sold",
+        message: `${item.productTitle} has been sold and paid for.`,
+        link,
+        dedupeKey: `order:${order.id}:paid:seller:${item.id}`
+      });
+    }
+    if (event === "cancelled") {
+      inputs.push({
+        userId: item.sellerId,
+        type: "ORDER_CANCELLED",
+        title: "Order cancelled",
+        message: `The order for ${item.productTitle} was cancelled.`,
+        link,
+        dedupeKey: `order:${order.id}:cancelled:seller:${item.id}`
+      });
+    }
+  }
+  return inputs;
 };
 var createOrder = async (buyerId, payload) => {
   const productIds = payload.items.map((item) => item.productId);
@@ -2587,6 +2833,14 @@ var createOrder = async (buyerId, payload) => {
       },
       include: orderInclude
     });
+  });
+  await notifyUsers(orderNotifications(order, "placed"));
+  await notifyAdmins({
+    type: "ORDER_PLACED",
+    title: "New order placed",
+    message: `A customer placed an order for ${order.items[0]?.productTitle ?? "a product"}.`,
+    link: "/manage-orders",
+    dedupeKey: `order:${order.id}:placed`
   });
   await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
   return serializeOrder(order);
@@ -2741,6 +2995,14 @@ var markOrderPaid = async (orderId, paymentInfo = {}) => {
       include: orderInclude
     });
   });
+  await notifyUsers(orderNotifications(result, "paid"));
+  await notifyAdmins({
+    type: "ORDER_PAID",
+    title: "Order paid",
+    message: `Payment received for ${result.items[0]?.productTitle ?? "an order"}.`,
+    link: "/manage-orders",
+    dedupeKey: `order:${result.id}:paid`
+  });
   await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
   return serializeOrder(result);
 };
@@ -2809,6 +3071,15 @@ var updateOrderStatus = async (id, payload) => {
       },
       include: orderInclude
     });
+  });
+  const event = payload.status.toLowerCase();
+  await notifyUsers(orderNotifications(updated, event));
+  await notifyAdmins({
+    type: `ORDER_${payload.status}`,
+    title: `Order ${event}`,
+    message: `Order for ${updated.items[0]?.productTitle ?? "a product"} is now ${event}.`,
+    link: "/manage-orders",
+    dedupeKey: `order:${updated.id}:${event}`
   });
   await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
   return serializeOrder(updated);
@@ -2930,10 +3201,35 @@ var markPaymentPaid = async (payment, gatewayPatch, extraData = {}) => {
   await syncOrderPaid(payment, gatewayPatch, extraData);
   return { alreadyPaid: false };
 };
+var notifyPayment = async (payment, event) => {
+  const text = {
+    FAILED: ["Payment failed", "Your payment could not be completed. You can try again from your order."],
+    CANCELLED: ["Payment cancelled", "Your payment was cancelled. You can try again from your order."],
+    REFUNDED: ["Payment refunded", "Your payment has been refunded to your original payment method."]
+  }[event];
+  await notifyUsers([
+    {
+      userId: payment.buyerId,
+      type: `PAYMENT_${event}`,
+      title: text[0],
+      message: text[1],
+      link: payment.orderId ? `/orders/${payment.orderId}` : "/orders",
+      dedupeKey: `payment:${payment.id}:${event.toLowerCase()}`
+    }
+  ]);
+  await notifyAdmins({
+    type: `PAYMENT_${event}`,
+    title: text[0],
+    message: `A customer payment was ${event.toLowerCase()}.`,
+    link: "/manage-orders",
+    dedupeKey: `payment:${payment.id}:${event.toLowerCase()}`
+  });
+};
 var markPaymentStatus = async (payment, nextStatus, gatewayPatch) => {
   if (payment.status === "COMPLETED")
     return;
   await updatePayment(payment, { status: nextStatus }, gatewayPatch);
+  await notifyPayment(payment, nextStatus);
 };
 var createStripeCheckout = async (orderId, buyer) => {
   const stripe = getStripe();
@@ -3073,6 +3369,7 @@ var handleStripeEvent = async (event) => {
     }) : null;
     if (payment && payment.gatewayResponse?.stripePaymentIntentId === intentId) {
       await updatePayment(payment, { status: "REFUNDED", refundedAt: new Date }, { gateway: "STRIPE", stripeEventId: event.id, refundedVia: "webhook" });
+      await notifyPayment(payment, "REFUNDED");
     } else {
       logPaymentInfo("stripe charge.refunded: matching payment not found", {
         eventId: event.id
@@ -3249,6 +3546,7 @@ var refundOrderPayment = async (orderId, reason) => {
       metadata: { orderId, paymentId: payment.id }
     });
     await updatePayment(payment, { status: "REFUNDED", refundedAt: new Date, refundReason: reason }, { gateway: "STRIPE", stripeRefundId: refund.id, stripeRefundStatus: refund.status });
+    await notifyPayment(payment, "REFUNDED");
     return { method: "STRIPE", amount };
   }
   if (payment.method === "BKASH") {
@@ -3268,6 +3566,7 @@ var refundOrderPayment = async (orderId, reason) => {
       throw new AppError(status12.BAD_GATEWAY, `bKash refund failed: ${data.statusMessage || data.statusCode}`);
     }
     await updatePayment(payment, { status: "REFUNDED", refundedAt: new Date, refundReason: reason }, { gateway: "BKASH", bkashRefundTrxID: data.refundTrxID });
+    await notifyPayment(payment, "REFUNDED");
     return { method: "BKASH", amount };
   }
   throw new AppError(status12.BAD_REQUEST, `Refund is not supported for payment method ${payment.method}`);
@@ -3393,13 +3692,13 @@ router4.post("/stripe/checkout", checkoutLimiter, checkAuth(), paymentController
 router4.post("/stripe/webhook", callbackLimiter, express.raw({ type: "application/json" }), paymentController.stripeWebhook);
 router4.post("/bkash/create", checkoutLimiter, checkAuth(), paymentController.createBkashPayment);
 router4.get("/bkash/callback", callbackLimiter, paymentController.bkashCallback);
-router4.post("/refund", checkoutLimiter, checkAuth(Role9.SUPER_ADMIN, Role9.CX_ADMIN), paymentController.refundOrder);
+router4.post("/refund", checkoutLimiter, checkAuth(Role10.SUPER_ADMIN, Role10.CX_ADMIN), paymentController.refundOrder);
 var paymentRoutes = router4;
 
 // src/modules/media/media.route.ts
 import { Router as Router5 } from "express";
 import multer from "multer";
-import { Role as Role10 } from "@prisma/client";
+import { Role as Role11 } from "@prisma/client";
 
 // src/modules/media/media.controller.ts
 import status16 from "http-status";
@@ -3693,8 +3992,8 @@ var mediaController = {
 
 // src/modules/media/media.route.ts
 var router5 = Router5();
-var allRoles = [Role10.SUPER_ADMIN, Role10.CX_ADMIN, Role10.CUSTOMER];
-var adminRoles = [Role10.SUPER_ADMIN, Role10.CX_ADMIN];
+var allRoles = [Role11.SUPER_ADMIN, Role11.CX_ADMIN, Role11.CUSTOMER];
+var adminRoles = [Role11.SUPER_ADMIN, Role11.CX_ADMIN];
 var upload = multer({
   storage: multer.memoryStorage(),
   limits: {
@@ -3715,7 +4014,7 @@ var mediaRoutes = router5;
 
 // src/modules/order/order.route.ts
 import { Router as Router6 } from "express";
-import { Role as Role11 } from "@prisma/client";
+import { Role as Role12 } from "@prisma/client";
 
 // src/zod/order.validation.ts
 import { z as z4 } from "zod";
@@ -3845,8 +4144,8 @@ var orderController = {
 
 // src/modules/order/order.route.ts
 var router6 = Router6();
-var allRoles2 = [Role11.SUPER_ADMIN, Role11.CX_ADMIN, Role11.CUSTOMER];
-var adminRoles2 = [Role11.SUPER_ADMIN, Role11.CX_ADMIN];
+var allRoles2 = [Role12.SUPER_ADMIN, Role12.CX_ADMIN, Role12.CUSTOMER];
+var adminRoles2 = [Role12.SUPER_ADMIN, Role12.CX_ADMIN];
 router6.post("/", checkAuth(...allRoles2), paymentLimiter, validateRequest(orderValidation.createOrderSchema), orderController.createOrder);
 router6.get("/my", checkAuth(...allRoles2), orderController.getMyOrders);
 router6.get("/", checkAuth(...adminRoles2), orderController.getAllOrders);
@@ -3856,7 +4155,7 @@ var orderRoutes = router6;
 
 // src/modules/dashboard/dashboard.route.ts
 import { Router as Router7 } from "express";
-import { Role as Role13 } from "@prisma/client";
+import { Role as Role14 } from "@prisma/client";
 
 // src/zod/dashboard.validation.ts
 import { z as z5 } from "zod";
@@ -3879,7 +4178,7 @@ import {
   OrderStatus as OrderStatus3,
   PaymentStatus as PaymentStatus2,
   ProductStatus as ProductStatus5,
-  Role as Role12,
+  Role as Role13,
   SellerEarningStatus as SellerEarningStatus2
 } from "@prisma/client";
 var decimalToNumber = (value) => value ? Number(value) : 0;
@@ -4080,7 +4379,7 @@ var getAdminDashboard = async () => {
 var getAdminUsers = async (query = {}) => {
   const { page, limit, skip, take } = getPagination(query, 20);
   const where = { isDeleted: false };
-  if (typeof query.role === "string" && Object.values(Role12).includes(query.role)) {
+  if (typeof query.role === "string" && Object.values(Role13).includes(query.role)) {
     where.role = query.role;
   }
   if (typeof query.searchTerm === "string" && query.searchTerm.trim()) {
@@ -4237,8 +4536,8 @@ var dashboardController = {
 
 // src/modules/dashboard/dashboard.route.ts
 var router7 = Router7();
-var allRoles3 = [Role13.SUPER_ADMIN, Role13.CX_ADMIN, Role13.CUSTOMER];
-var adminRoles3 = [Role13.SUPER_ADMIN, Role13.CX_ADMIN];
+var allRoles3 = [Role14.SUPER_ADMIN, Role14.CX_ADMIN, Role14.CUSTOMER];
+var adminRoles3 = [Role14.SUPER_ADMIN, Role14.CX_ADMIN];
 router7.get("/customer", checkAuth(...allRoles3), dashboardController.getCustomerDashboard);
 router7.get("/admin", checkAuth(...adminRoles3), dashboardController.getAdminDashboard);
 router7.get("/admin/users", checkAuth(...adminRoles3), dashboardController.getAdminUsers);
@@ -4248,7 +4547,7 @@ var dashboardRoutes = router7;
 
 // src/modules/coupon/coupon.route.ts
 import { Router as Router8 } from "express";
-import { Role as Role14 } from "@prisma/client";
+import { Role as Role15 } from "@prisma/client";
 
 // src/zod/coupon.validation.ts
 import { z as z6 } from "zod";
@@ -4356,8 +4655,8 @@ var couponController = {
 
 // src/modules/coupon/coupon.route.ts
 var router8 = Router8();
-var allRoles4 = [Role14.SUPER_ADMIN, Role14.CX_ADMIN, Role14.CUSTOMER];
-var adminRoles4 = [Role14.SUPER_ADMIN, Role14.CX_ADMIN];
+var allRoles4 = [Role15.SUPER_ADMIN, Role15.CX_ADMIN, Role15.CUSTOMER];
+var adminRoles4 = [Role15.SUPER_ADMIN, Role15.CX_ADMIN];
 router8.post("/validate", checkAuth(...allRoles4), validateRequest(couponValidation.validateCouponSchema), couponController.validateCoupon);
 router8.get("/", checkAuth(...adminRoles4), couponController.listCoupons);
 router8.post("/", checkAuth(...adminRoles4), validateRequest(couponValidation.createCouponSchema), couponController.createCoupon);
@@ -4367,7 +4666,7 @@ var couponRoutes = router8;
 
 // src/modules/site-setting/site-setting.route.ts
 import { Router as Router9 } from "express";
-import { Role as Role15 } from "@prisma/client";
+import { Role as Role16 } from "@prisma/client";
 
 // src/zod/site-setting.validation.ts
 import { z as z7 } from "zod";
@@ -4434,7 +4733,7 @@ var siteSettingController = {
 
 // src/modules/site-setting/site-setting.route.ts
 var router9 = Router9();
-var adminRoles5 = [Role15.SUPER_ADMIN, Role15.CX_ADMIN];
+var adminRoles5 = [Role16.SUPER_ADMIN, Role16.CX_ADMIN];
 router9.get("/", siteSettingController.getSiteSettings);
 router9.put("/", checkAuth(...adminRoles5), validateRequest(siteSettingValidation.updateSiteSettingsSchema), siteSettingController.updateSiteSettings);
 router9.get("/theme", siteSettingController.getTheme);
@@ -4443,7 +4742,7 @@ var siteSettingRoutes = router9;
 
 // src/modules/account/account.route.ts
 import { Router as Router10 } from "express";
-import { Role as Role17 } from "@prisma/client";
+import { Role as Role18 } from "@prisma/client";
 
 // src/zod/account.validation.ts
 import { z as z8 } from "zod";
@@ -4520,7 +4819,7 @@ import {
   Prisma as Prisma6,
   ProductStatus as ProductStatus6,
   ProfileVisibility as ProfileVisibility2,
-  Role as Role16,
+  Role as Role17,
   UserStatus as UserStatus4
 } from "@prisma/client";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
@@ -4708,7 +5007,7 @@ var logoutAll = async (userId) => {
 };
 var deactivateAccount = async (userId, payload) => {
   const user = await getActiveUser(userId);
-  if (user.role === Role16.SUPER_ADMIN) {
+  if (user.role === Role17.SUPER_ADMIN) {
     throw new AppError(status22.BAD_REQUEST, "Super admin account cannot be deactivated");
   }
   await verifyCurrentPassword(userId, payload.password, "deactivate your account");
@@ -4724,7 +5023,7 @@ var deactivateAccount = async (userId, payload) => {
 };
 var deleteAccount = async (userId, payload) => {
   const user = await getActiveUser(userId);
-  if (user.role === Role16.SUPER_ADMIN) {
+  if (user.role === Role17.SUPER_ADMIN) {
     throw new AppError(status22.BAD_REQUEST, "Super admin account cannot be deleted");
   }
   await verifyCurrentPassword(userId, payload.password, "delete your account");
@@ -4896,7 +5195,7 @@ var accountController = {
 
 // src/modules/account/account.route.ts
 var router10 = Router10();
-var allRoles5 = [Role17.SUPER_ADMIN, Role17.CX_ADMIN, Role17.CUSTOMER];
+var allRoles5 = [Role18.SUPER_ADMIN, Role18.CX_ADMIN, Role18.CUSTOMER];
 router10.get("/public/:username", validateRequest(accountValidation.publicProfileSchema), accountController.getPublicProfile);
 router10.get("/settings", checkAuth(...allRoles5), accountController.getSettings);
 router10.patch("/profile", checkAuth(...allRoles5), validateRequest(accountValidation.updateProfileSchema), accountController.updateProfile);
@@ -4909,7 +5208,7 @@ var accountRoutes = router10;
 
 // src/modules/analytics/analytics.route.ts
 import { Router as Router11 } from "express";
-import { Role as Role18 } from "@prisma/client";
+import { Role as Role19 } from "@prisma/client";
 
 // src/zod/analytics.validation.ts
 import { z as z9 } from "zod";
@@ -5045,33 +5344,90 @@ var analyticsController = {
 
 // src/modules/analytics/analytics.route.ts
 var router11 = Router11();
-var adminRoles6 = [Role18.SUPER_ADMIN, Role18.CX_ADMIN];
+var adminRoles6 = [Role19.SUPER_ADMIN, Role19.CX_ADMIN];
 router11.post("/visit", visitLimiter, validateRequest(analyticsValidation.trackVisitSchema), analyticsController.trackVisit);
 router11.get("/visitors", checkAuth(...adminRoles6), analyticsController.getVisitors);
 var analyticsRoutes = router11;
 
-// src/routes/index.ts
+// src/modules/notification/notification.route.ts
+import { Router as Router12 } from "express";
+
+// src/modules/notification/notification.controller.ts
+import status25 from "http-status";
+var getNotifications2 = catchAsync(async (req, res) => {
+  const data = await notificationService.getNotifications(req.user.id, req.query);
+  sendResponse(res, {
+    status: status25.OK,
+    success: true,
+    message: "Notifications fetched successfully",
+    data
+  });
+});
+var getUnreadCount2 = catchAsync(async (req, res) => {
+  const data = await notificationService.getUnreadCount(req.user.id);
+  sendResponse(res, {
+    status: status25.OK,
+    success: true,
+    message: "Unread notification count fetched successfully",
+    data
+  });
+});
+var markRead2 = catchAsync(async (req, res) => {
+  const data = await notificationService.markRead(req.user.id, req.params.id);
+  sendResponse(res, {
+    status: status25.OK,
+    success: true,
+    message: "Notification marked as read",
+    data
+  });
+});
+var markAllRead2 = catchAsync(async (req, res) => {
+  const data = await notificationService.markAllRead(req.user.id);
+  sendResponse(res, {
+    status: status25.OK,
+    success: true,
+    message: "All notifications marked as read",
+    data
+  });
+});
+var notificationController = {
+  getNotifications: getNotifications2,
+  getUnreadCount: getUnreadCount2,
+  markRead: markRead2,
+  markAllRead: markAllRead2
+};
+
+// src/modules/notification/notification.route.ts
 var router12 = Router12();
-router12.use("/auth", authRoutes);
-router12.use("/products", productRoutes);
-router12.use("/categories", categoryRoutes);
-router12.use("/payments", paymentRoutes);
-router12.use("/media", mediaRoutes);
-router12.use("/orders", orderRoutes);
-router12.use("/dashboard", dashboardRoutes);
-router12.use("/coupons", couponRoutes);
-router12.use("/site-settings", siteSettingRoutes);
-router12.use("/account", accountRoutes);
-router12.use("/analytics", analyticsRoutes);
-var apiRoutes = router12;
+router12.get("/", checkAuth(), notificationController.getNotifications);
+router12.get("/unread-count", checkAuth(), notificationController.getUnreadCount);
+router12.patch("/read-all", checkAuth(), notificationController.markAllRead);
+router12.patch("/:id/read", checkAuth(), notificationController.markRead);
+var notificationRoutes = router12;
+
+// src/routes/index.ts
+var router13 = Router13();
+router13.use("/auth", authRoutes);
+router13.use("/products", productRoutes);
+router13.use("/categories", categoryRoutes);
+router13.use("/payments", paymentRoutes);
+router13.use("/media", mediaRoutes);
+router13.use("/orders", orderRoutes);
+router13.use("/dashboard", dashboardRoutes);
+router13.use("/coupons", couponRoutes);
+router13.use("/site-settings", siteSettingRoutes);
+router13.use("/account", accountRoutes);
+router13.use("/analytics", analyticsRoutes);
+router13.use("/notifications", notificationRoutes);
+var apiRoutes = router13;
 
 // src/app.ts
 import path4 from "path";
 
 // src/shared/middlewares/notFound.ts
-import status25 from "http-status";
+import status26 from "http-status";
 function notFound(req, res) {
-  res.status(status25.NOT_FOUND).json({
+  res.status(status26.NOT_FOUND).json({
     message: `Can't find ${req.originalUrl} on this server!`,
     path: req.originalUrl,
     date: Date()
@@ -5079,12 +5435,12 @@ function notFound(req, res) {
 }
 
 // src/shared/middlewares/errorHandler.ts
-import status26 from "http-status";
+import status27 from "http-status";
 import { Prisma as Prisma7 } from "@prisma/client";
 import { ZodError } from "zod";
 var errorHandler = (err, req, res, _next) => {
   const isDevelopment = envVars.NODE_ENV === "development";
-  let statusCode = status26.INTERNAL_SERVER_ERROR;
+  let statusCode = status27.INTERNAL_SERVER_ERROR;
   let message = "Internal Server Error";
   let errors;
   let stack;
@@ -5093,7 +5449,7 @@ var errorHandler = (err, req, res, _next) => {
     message = err.message;
     stack = err.stack;
   } else if (err instanceof ZodError) {
-    statusCode = status26.BAD_REQUEST;
+    statusCode = status27.BAD_REQUEST;
     message = "Validation failed";
     errors = err.issues.map((issue) => ({
       path: issue.path.join("."),
@@ -5103,23 +5459,23 @@ var errorHandler = (err, req, res, _next) => {
   } else if (err instanceof Prisma7.PrismaClientKnownRequestError) {
     stack = err.stack;
     if (err.code === "P2025") {
-      statusCode = status26.NOT_FOUND;
+      statusCode = status27.NOT_FOUND;
       message = "Record not found";
     } else if (err.code === "P2002") {
-      statusCode = status26.CONFLICT;
+      statusCode = status27.CONFLICT;
       message = "Duplicate value: a record with this value already exists";
     } else if (err.code === "P2003") {
-      statusCode = status26.BAD_REQUEST;
+      statusCode = status27.BAD_REQUEST;
       message = "Related record not found";
     } else {
       message = isDevelopment ? err.message : "Database error";
     }
   } else if (err instanceof Error && err.name === "MulterError") {
-    statusCode = status26.BAD_REQUEST;
+    statusCode = status27.BAD_REQUEST;
     message = err.code === "LIMIT_FILE_SIZE" ? `File too large. Max ${envVars.MEDIA_MAX_FILE_SIZE_MB}MB per image.` : `Upload failed: ${err.message}`;
     stack = err.stack;
   } else if (err instanceof SyntaxError && "body" in err) {
-    statusCode = status26.BAD_REQUEST;
+    statusCode = status27.BAD_REQUEST;
     message = "Invalid JSON in request body";
     stack = err.stack;
   } else if (err instanceof Error) {

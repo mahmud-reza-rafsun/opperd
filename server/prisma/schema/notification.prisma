@@ -1,0 +1,19 @@
+// Live notification: order/payment event hole relevant user-er bell-e jabe.
+// dedupeKey unique — ek-i event duplicate callback-e abar notification hobe na.
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  link      String?
+  dedupeKey String    @unique
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@map("notification")
+}

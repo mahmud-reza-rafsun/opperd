@@ -48,6 +48,7 @@ model User {
     orders    Order[]
     soldItems OrderItem[]     @relation("OrderItemSeller")
     earnings  SellerEarning[] @relation("SellerEarningSeller")
+    notifications Notification[]
 
     @@index([role, status])
     @@index([createdAt])

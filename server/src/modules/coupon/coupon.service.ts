@@ -2,6 +2,7 @@ import status from "http-status";
 import { Coupon, CouponType, Prisma } from "@prisma/client";
 import { prisma } from "../../database/prisma";
 import { AppError } from "../../shared/errors/appError";
+import { notifyAllUsers } from "../notification/notification.service";
 
 export interface ICouponPayload {
   code: string;
@@ -109,7 +110,7 @@ const createCoupon = async (payload: ICouponPayload) => {
   const existing = await prisma.coupon.findUnique({ where: { code } });
   if (existing)
     throw new AppError(status.CONFLICT, "A coupon with this code already exists");
-  return prisma.coupon.create({
+  const coupon = await prisma.coupon.create({
     data: {
       code,
       type: payload.type,
@@ -120,6 +121,19 @@ const createCoupon = async (payload: ICouponPayload) => {
       isActive: payload.isActive ?? true,
     },
   });
+  if (coupon.isActive) {
+    await notifyAllUsers(
+      {
+        type: "COUPON_CREATED",
+        title: "New coupon available",
+        message: `Use code ${coupon.code} at checkout to get your discount.`,
+        link: "/products",
+        dedupeKey: `coupon:${coupon.id}:created`,
+      },
+      { promotionsOnly: true },
+    );
+  }
+  return coupon;
 };
 
 const updateCoupon = async (id: string, payload: Partial<ICouponPayload>) => {

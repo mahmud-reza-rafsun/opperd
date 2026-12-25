@@ -1,6 +1,7 @@
 import { FestivalTheme, Prisma } from "@prisma/client";
 import { prisma } from "../../database/prisma";
 import { envVars } from "../../config/env";
+import { notifyAllUsers } from "../notification/notification.service";
 
 // Singleton row; na thakle NORMAL default (DB thakle-i eta chole,
 // env/DB na thakle app.ts agei clear 503 dey).
@@ -14,10 +15,50 @@ const getTheme = async () => {
   };
 };
 
+
+const FESTIVAL_NAMES: Record<string, string> = {
+  EID: "Eid",
+  CHRISTMAS: "Christmas",
+  HALLOWEEN: "Halloween",
+  BLACK_FRIDAY: "Black Friday",
+  CYBER_MONDAY: "Cyber Monday",
+  NEW_YEAR: "New Year",
+  VALENTINES_DAY: "Valentine's Day",
+  EASTER: "Easter",
+  RAMADAN: "Ramadan",
+  DIWALI: "Diwali",
+  BOXING_DAY: "Boxing Day",
+  MOTHERS_DAY: "Mother's Day",
+  SUMMER_SALE: "Summer Sale",
+};
+
+// Festival launch hole sob user-er bell-e notification.
+// Ek-i theme abar save korle duplicate hobe na (previous check + dedupeKey).
+const notifyFestivalLaunch = async (
+  previous: FestivalTheme | undefined,
+  next: FestivalTheme | undefined,
+  bannerText?: string | null,
+) => {
+  if (!next || next === FestivalTheme.NORMAL || next === previous) return;
+  const name = FESTIVAL_NAMES[next] ?? String(next).split("_").join(" ");
+  await notifyAllUsers({
+    type: "FESTIVAL_LAUNCH",
+    title: `${name} festival is live`,
+    message: bannerText?.trim() || `Our ${name} festival offer is now live on Opperd.`,
+    link: "/products",
+    // Prottek launch alada: theme + somoy, tai pore abar launch holeo asbe.
+    dedupeKey: `festival:${next}:${Date.now()}`,
+  });
+};
+
 const updateTheme = async (payload: {
   festivalTheme: FestivalTheme;
   bannerText?: string | null;
 }) => {
+  const previous = await prisma.siteSetting.findUnique({
+    where: { id: "site" },
+    select: { festivalTheme: true },
+  });
   const setting = await prisma.siteSetting.upsert({
     where: { id: "site" },
     create: {
@@ -32,6 +73,7 @@ const updateTheme = async (payload: {
         : {}),
     },
   });
+  await notifyFestivalLaunch(previous?.festivalTheme, setting.festivalTheme, setting.bannerText);
   return {
     festivalTheme: setting.festivalTheme,
     bannerText: setting.bannerText,
@@ -109,6 +151,10 @@ const updateSiteSettings = async (payload: IUpdateSiteSettingsPayload) => {
   if (payload.bannerText !== undefined)
     data.bannerText = payload.bannerText?.trim() || null;
 
+  const previous = await prisma.siteSetting.findUnique({
+    where: { id: "site" },
+    select: { festivalTheme: true },
+  });
   const setting = await prisma.siteSetting.upsert({
     where: { id: "site" },
     create: {
@@ -123,6 +169,7 @@ const updateSiteSettings = async (payload: IUpdateSiteSettingsPayload) => {
     },
     update: data,
   });
+  await notifyFestivalLaunch(previous?.festivalTheme, setting.festivalTheme, setting.bannerText);
   return serializeSiteSettings(setting);
 };
 

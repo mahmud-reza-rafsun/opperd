@@ -10,6 +10,7 @@ import { couponRoutes } from "../modules/coupon/coupon.route";
 import { siteSettingRoutes } from "../modules/site-setting/site-setting.route";
 import { accountRoutes } from "../modules/account/account.route";
 import { analyticsRoutes } from "../modules/analytics/analytics.route";
+import { notificationRoutes } from "../modules/notification/notification.route";
 
 const router = Router();
 
@@ -24,5 +25,6 @@ router.use("/coupons", couponRoutes);
 router.use("/site-settings", siteSettingRoutes);
 router.use("/account", accountRoutes);
 router.use("/analytics", analyticsRoutes);
+router.use("/notifications", notificationRoutes);
 
 export const apiRoutes = router;

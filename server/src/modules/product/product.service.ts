@@ -16,6 +16,7 @@ import {
     cacheSet,
     getCacheVersion,
 } from "../../config/cache";
+import { notifyAdmins, notifyUsers } from "../notification/notification.service";
 
 export const PRODUCT_CACHE_NAMESPACE = "products";
 
@@ -57,6 +58,23 @@ const createProduct = async (sellerId: string, payload: ICreateProduct) => {
         },
     });
 
+    await notifyUsers([
+        {
+            userId: sellerId,
+            type: "PRODUCT_POSTED",
+            title: "Product posted",
+            message: `${data.productTitle} is now listed on Opperd.`,
+            link: `/products/${data.id}`,
+            dedupeKey: `product:${data.id}:posted:seller`,
+        },
+    ]);
+    await notifyAdmins({
+        type: "PRODUCT_POSTED",
+        title: "New product posted",
+        message: `${data.productTitle} was just listed by a seller.`,
+        link: "/manage-products",
+        dedupeKey: `product:${data.id}:posted`,
+    });
     await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
     return data;
 };

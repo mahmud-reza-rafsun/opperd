@@ -19,6 +19,7 @@ import { bumpCacheVersion } from "../../config/cache";
 import { PRODUCT_CACHE_NAMESPACE } from "../product/product.service";
 import { applyCouponInTransaction } from "../coupon/coupon.service";
 import { getOrderPricing } from "../site-setting/site-setting.service";
+import { notifyAdmins, notifyUsers, type NotificationInput } from "../notification/notification.service";
 import {
   ICreateOrder,
   IOrderPaymentInfo,
@@ -87,6 +88,68 @@ export const calculateCommission = (
     commissionAmount,
     sellerAmount,
   };
+};
+
+
+// Order event -> bell notification. dedupeKey diye duplicate callback-eo
+// ek-i notification dubar hobe na. Link click-e order details page.
+const orderNotifications = (
+  order: { id: string; buyerId: string; items: { id: string; sellerId: string; productTitle: string }[] },
+  event: "placed" | "paid" | "shipped" | "delivered" | "completed" | "cancelled",
+): NotificationInput[] => {
+  const link = `/orders/${order.id}`;
+  const firstTitle = order.items[0]?.productTitle ?? "your order";
+  const buyerText = {
+    placed: ["Order placed", `Your order for ${firstTitle} has been placed.`],
+    paid: ["Payment successful", `Payment for ${firstTitle} is complete.`],
+    shipped: ["Order shipped", `${firstTitle} is on its way.`],
+    delivered: ["Order delivered", `${firstTitle} has been delivered.`],
+    completed: ["Order completed", `Your order for ${firstTitle} is complete.`],
+    cancelled: ["Order cancelled", `Your order for ${firstTitle} was cancelled.`],
+  }[event];
+  const inputs: NotificationInput[] = [
+    {
+      userId: order.buyerId,
+      type: `ORDER_${event.toUpperCase()}`,
+      title: buyerText[0],
+      message: buyerText[1],
+      link,
+      dedupeKey: `order:${order.id}:${event}:buyer`,
+    },
+  ];
+  for (const item of order.items) {
+    if (event === "placed") {
+      inputs.push({
+        userId: item.sellerId,
+        type: "PRODUCT_ORDERED",
+        title: "New order received",
+        message: `${item.productTitle} has a new order.`,
+        link,
+        dedupeKey: `order:${order.id}:placed:seller:${item.id}`,
+      });
+    }
+    if (event === "paid") {
+      inputs.push({
+        userId: item.sellerId,
+        type: "PRODUCT_SOLD",
+        title: "Product sold",
+        message: `${item.productTitle} has been sold and paid for.`,
+        link,
+        dedupeKey: `order:${order.id}:paid:seller:${item.id}`,
+      });
+    }
+    if (event === "cancelled") {
+      inputs.push({
+        userId: item.sellerId,
+        type: "ORDER_CANCELLED",
+        title: "Order cancelled",
+        message: `The order for ${item.productTitle} was cancelled.`,
+        link,
+        dedupeKey: `order:${order.id}:cancelled:seller:${item.id}`,
+      });
+    }
+  }
+  return inputs;
 };
 
 const createOrder = async (buyerId: string, payload: ICreateOrder) => {
@@ -206,6 +269,14 @@ const createOrder = async (buyerId: string, payload: ICreateOrder) => {
     });
   });
 
+  await notifyUsers(orderNotifications(order, "placed"));
+  await notifyAdmins({
+    type: "ORDER_PLACED",
+    title: "New order placed",
+    message: `A customer placed an order for ${order.items[0]?.productTitle ?? "a product"}.`,
+    link: "/manage-orders",
+    dedupeKey: `order:${order.id}:placed`,
+  });
   await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
   return serializeOrder(order);
 };
@@ -419,6 +490,14 @@ export const markOrderPaid = async (
     });
   });
 
+  await notifyUsers(orderNotifications(result, "paid"));
+  await notifyAdmins({
+    type: "ORDER_PAID",
+    title: "Order paid",
+    message: `Payment received for ${result.items[0]?.productTitle ?? "an order"}.`,
+    link: "/manage-orders",
+    dedupeKey: `order:${result.id}:paid`,
+  });
   await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
   return serializeOrder(result);
 };
@@ -508,6 +587,15 @@ const updateOrderStatus = async (id: string, payload: IUpdateOrderStatus) => {
     });
   });
 
+  const event = payload.status.toLowerCase() as "shipped" | "delivered" | "completed" | "cancelled";
+  await notifyUsers(orderNotifications(updated, event));
+  await notifyAdmins({
+    type: `ORDER_${payload.status}`,
+    title: `Order ${event}`,
+    message: `Order for ${updated.items[0]?.productTitle ?? "a product"} is now ${event}.`,
+    link: "/manage-orders",
+    dedupeKey: `order:${updated.id}:${event}`,
+  });
   await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
   return serializeOrder(updated);
 };

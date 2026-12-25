@@ -21,6 +21,7 @@ import { transporter } from "../../lib/transporter";
 import { TokenPayload } from "google-auth-library";
 import { googleClient } from "../../lib/googleAuth";
 import { IGoogleLoginPayload } from "../../interface/auth.interface";
+import { notifyAdmins, notifyUsers } from "../notification/notification.service";
 
 // Account module-o (change-password-e fresh cookie) eta reuse kore.
 // tokenVersion: logout-all/deactivate/delete/change-password-e DB-te
@@ -44,6 +45,28 @@ export const buildTokenPayload = (user: {
   emailVerified: user.emailVerified,
   tokenVersion: user.tokenVersion ?? 0,
 });
+
+
+// Notun account hole welcome + admin notification.
+const notifyNewUser = async (user: { id: string; name: string }) => {
+  await notifyUsers([
+    {
+      userId: user.id,
+      type: "WELCOME",
+      title: "Welcome to Opperd",
+      message: "Your account is ready. Start buying and selling pre-loved products.",
+      link: "/products",
+      dedupeKey: `user:${user.id}:welcome`,
+    },
+  ]);
+  await notifyAdmins({
+    type: "NEW_USER",
+    title: "New user joined",
+    message: `${user.name} just created an Opperd account.`,
+    link: "/users",
+    dedupeKey: `user:${user.id}:joined`,
+  });
+};
 
 const registerUser = async (payload: IRegisterUserPayload) => {
   const { name, email, password, image } = payload || ({} as IRegisterUserPayload);
@@ -85,6 +108,7 @@ const registerUser = async (payload: IRegisterUserPayload) => {
     throw new AppError(status.BAD_REQUEST, "Failed to register user");
   }
 
+  await notifyNewUser(data.user);
   try {
     const payload = buildTokenPayload(data.user);
     const accessToken = tokenUtils.getAccessToken(payload);
@@ -579,6 +603,7 @@ const googleLogin = async (payload: IGoogleLoginPayload) => {
         },
       });
 
+      await notifyNewUser(user);
       // Welcome email fail korle login jeno 500 na dey
       const newUser = user;
       (async () => {

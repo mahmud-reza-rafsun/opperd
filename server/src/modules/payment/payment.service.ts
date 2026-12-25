@@ -4,6 +4,7 @@ import type Stripe from "stripe";
 import { Currency, PaymentMethod } from "@prisma/client";
 import { prisma } from "../../database/prisma";
 import { markOrderPaid } from "../order/order.service";
+import { notifyAdmins, notifyUsers } from "../notification/notification.service";
 import { AppError } from "../../shared/errors/appError";
 import {
   backendUrl,
@@ -237,6 +238,37 @@ const markPaymentPaid = async (
   return { alreadyPaid: false };
 };
 
+
+// Payment fail/cancel/refund -> buyer-er bell notification.
+// dedupeKey payment id diye, tai duplicate webhook-e dubar asbe na.
+const notifyPayment = async (
+  payment: PaymentLike,
+  event: "FAILED" | "CANCELLED" | "REFUNDED",
+) => {
+  const text = {
+    FAILED: ["Payment failed", "Your payment could not be completed. You can try again from your order."],
+    CANCELLED: ["Payment cancelled", "Your payment was cancelled. You can try again from your order."],
+    REFUNDED: ["Payment refunded", "Your payment has been refunded to your original payment method."],
+  }[event];
+  await notifyUsers([
+    {
+      userId: payment.buyerId,
+      type: `PAYMENT_${event}`,
+      title: text[0],
+      message: text[1],
+      link: payment.orderId ? `/orders/${payment.orderId}` : "/orders",
+      dedupeKey: `payment:${payment.id}:${event.toLowerCase()}`,
+    },
+  ]);
+  await notifyAdmins({
+    type: `PAYMENT_${event}`,
+    title: text[0],
+    message: `A customer payment was ${event.toLowerCase()}.`,
+    link: "/manage-orders",
+    dedupeKey: `payment:${payment.id}:${event.toLowerCase()}`,
+  });
+};
+
 const markPaymentStatus = async (
   payment: PaymentLike,
   nextStatus: "FAILED" | "CANCELLED",
@@ -245,6 +277,7 @@ const markPaymentStatus = async (
   // COMPLETED payment kokhono fail/cancel diye overwrite na (late callback).
   if (payment.status === "COMPLETED") return;
   await updatePayment(payment, { status: nextStatus }, gatewayPatch);
+  await notifyPayment(payment, nextStatus);
 };
 
 // ---------------------------------------------------------------------------
@@ -462,6 +495,7 @@ const handleStripeEvent = async (event: Stripe.Event): Promise<void> => {
         { status: "REFUNDED", refundedAt: new Date() },
         { gateway: "STRIPE", stripeEventId: event.id, refundedVia: "webhook" },
       );
+      await notifyPayment(payment, "REFUNDED");
     } else {
       logPaymentInfo("stripe charge.refunded: matching payment not found", {
         eventId: event.id,
@@ -735,6 +769,7 @@ const refundOrderPayment = async (
       { status: "REFUNDED", refundedAt: new Date(), refundReason: reason },
       { gateway: "STRIPE", stripeRefundId: refund.id, stripeRefundStatus: refund.status },
     );
+    await notifyPayment(payment, "REFUNDED");
     return { method: "STRIPE", amount };
   }
 
@@ -766,6 +801,7 @@ const refundOrderPayment = async (
       { status: "REFUNDED", refundedAt: new Date(), refundReason: reason },
       { gateway: "BKASH", bkashRefundTrxID: data.refundTrxID },
     );
+    await notifyPayment(payment, "REFUNDED");
     return { method: "BKASH", amount };
   }
 
