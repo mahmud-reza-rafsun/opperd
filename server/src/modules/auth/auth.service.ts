@@ -22,6 +22,10 @@ import { TokenPayload } from "google-auth-library";
 import { googleClient } from "../../lib/googleAuth";
 import { IGoogleLoginPayload } from "../../interface/auth.interface";
 import { notifyAdmins, notifyUsers } from "../notification/notification.service";
+import {
+  createSellerProfile,
+  validateSellerPayload,
+} from "../seller/seller.service";
 
 // Account module-o (change-password-e fresh cookie) eta reuse kore.
 // tokenVersion: logout-all/deactivate/delete/change-password-e DB-te
@@ -69,7 +73,13 @@ const notifyNewUser = async (user: { id: string; name: string }) => {
 };
 
 const registerUser = async (payload: IRegisterUserPayload) => {
-  const { name, email, password, image } = payload || ({} as IRegisterUserPayload);
+  const { name, email, password, image, seller } = payload || ({} as IRegisterUserPayload);
+
+  // Seller data thakle register-er agei validate: vul hole 400,
+  // ordhek account toiri hobe na
+  if (seller) {
+    validateSellerPayload(seller);
+  }
 
   if (!name?.trim()) {
     throw new AppError(status.BAD_REQUEST, "Name is required");
@@ -108,6 +118,21 @@ const registerUser = async (payload: IRegisterUserPayload) => {
     throw new AppError(status.BAD_REQUEST, "Failed to register user");
   }
 
+  // Register-er sathe seller account chaile ekhanei toiri hoy
+  // (auto ACTIVE, notify shoho). Fail korle user-o muche feli,
+  // jate ordhek account na thake.
+  let sellerProfile = null;
+  if (seller) {
+    try {
+      sellerProfile = await createSellerProfile(data.user.id, seller);
+    } catch (error) {
+      await prisma.user
+        .delete({ where: { id: data.user.id } })
+        .catch(() => undefined);
+      throw error;
+    }
+  }
+
   await notifyNewUser(data.user);
   try {
     const payload = buildTokenPayload(data.user);
@@ -119,6 +144,7 @@ const registerUser = async (payload: IRegisterUserPayload) => {
       accessToken,
       refreshToken,
       user: data.user,
+      sellerProfile,
     };
   } catch (error) {
     await prisma.user.delete({

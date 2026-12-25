@@ -7,6 +7,7 @@ import {
     from "@/lib/cookie";
 import { env } from "@/lib/env";
 import { cookies } from "next/headers";
+import type { SellerPayload } from "@/types/seller.type";
 
 const AUTH_URL = env.AUTH_URL;
 
@@ -16,16 +17,18 @@ export const authService = {
         name,
         email,
         password,
+        seller,
     }: {
         name: string;
         email: string;
         password: string;
+        seller?: SellerPayload;
     }) {
         try {
             const res = await fetch(`${AUTH_URL}/api/v1/auth/register`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name, email, password }),
+                body: JSON.stringify({ name, email, password, ...(seller ? { seller } : {}) }),
                 cache: "no-store",
             });
 

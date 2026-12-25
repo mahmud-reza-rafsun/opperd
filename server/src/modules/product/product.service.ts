@@ -1,5 +1,5 @@
 import status from "http-status";
-import { Prisma, ProductStatus, Role } from "@prisma/client";
+import { Prisma, ProductStatus, Role, SellerStatus } from "@prisma/client";
 import { prisma } from "../../database/prisma";
 import {
     ICreateProduct,
@@ -32,6 +32,25 @@ const normalizeImages = (images: unknown): string | undefined => {
 };
 
 const createProduct = async (sellerId: string, payload: ICreateProduct) => {
+    // Seller gate: admin chara sobar ACTIVE seller account lagbe
+    // (free, kintu NID diye khulte hoy). Suspended seller-o atke jabe.
+    const seller = await prisma.user.findUnique({
+        where: { id: sellerId },
+        select: {
+            role: true,
+            sellerProfile: { select: { status: true } },
+        },
+    });
+    if (
+        !isAdmin(seller?.role) &&
+        seller?.sellerProfile?.status !== SellerStatus.ACTIVE
+    ) {
+        throw new AppError(
+            status.FORBIDDEN,
+            "Create a free seller account before posting a product.",
+        );
+    }
+
     const category = await prisma.category.findFirst({
         where: { id: payload.categoryId, isActive: true },
         select: { id: true },

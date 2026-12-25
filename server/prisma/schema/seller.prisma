@@ -1,0 +1,87 @@
+// Seller account: free seller profile + payout request.
+// NID number + NID card image must — egula chara seller account hobe na.
+// Trade license optional, thakle KYC review-te jay.
+// Document field (nidNumber, nidCardUrl, tradeLicenseDocUrl) public
+// API-te kokhono jabe na — shudhu nijer profile ar admin list-e.
+
+enum SellerPayoutMethod {
+  BKASH
+  BANK
+}
+
+enum SellerStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum SellerKycStatus {
+  NOT_SUBMITTED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum PayoutRequestStatus {
+  PENDING
+  APPROVED
+  PAID
+  REJECTED
+}
+
+model SellerProfile {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  shopName String
+  phone    String
+  address  String
+  city     String?
+  country  String?
+
+  // Payout info: BKASH hole bkashNumber, BANK hole bank field gula
+  payoutMethod      SellerPayoutMethod
+  bkashNumber       String?
+  bankName          String?
+  bankAccountName   String?
+  bankAccountNumber String?
+
+  // KYC: NID must, trade license optional
+  nidNumber           String
+  nidCardUrl          String
+  tradeLicenseNumber  String?
+  tradeLicenseDocUrl  String?
+  kycStatus           SellerKycStatus @default(NOT_SUBMITTED)
+  kycNote             String? // reject reason
+
+  status SellerStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([kycStatus])
+  @@index([createdAt])
+  @@map("seller_profile")
+}
+
+model PayoutRequest {
+  id       String @id @default(uuid())
+  sellerId String
+  seller   User   @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  amount   Decimal             @db.Decimal(12, 2)
+  currency Currency            @default(BDT)
+  // Request-er somoy profile theke neya payout method snapshot —
+  // pore profile change holeo purono request-er hishab thik thakbe
+  method   String
+  status   PayoutRequestStatus @default(PENDING)
+  note     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([sellerId, createdAt])
+  @@index([status, createdAt])
+  @@map("payout_request")
+}

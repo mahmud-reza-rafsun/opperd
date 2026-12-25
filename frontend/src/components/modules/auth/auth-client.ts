@@ -1,3 +1,5 @@
+import type { SellerPayload } from "@/types/seller.type";
+
 // Auth client-side API call diye hoy (Server Action na):
 // deploy bodlale purono page thekeo login/logout kaj kore.
 async function postAuth(action: string, payload?: unknown) {
@@ -24,7 +26,14 @@ export async function LoginAction(payload: { email: string; password: string }) 
     return postAuth("login", payload);
 }
 
-export async function RegisterAction(payload: { name?: string; email: string; password: string }) {
+export async function RegisterAction(payload: {
+    name?: string;
+    email: string;
+    password: string;
+    // Seller tab theke signup korle seller object-o jay — backend
+    // user-er sathe seller account-o baniye dey.
+    seller?: SellerPayload;
+}) {
     return postAuth("register", payload);
 }
 

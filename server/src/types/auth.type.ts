@@ -1,4 +1,5 @@
 import { Role } from "@prisma/client";
+import type { ISellerProfilePayload } from "../modules/seller/seller.service";
 
 export interface IRequestUser {
   id: string;
@@ -16,6 +17,8 @@ export interface IRegisterUserPayload {
   email: string;
   password: string;
   image: string
+  // Optional: register-er somoy seller account-o khola jabe
+  seller?: ISellerProfilePayload
 }
 
 export interface IChangePasswordPayload {

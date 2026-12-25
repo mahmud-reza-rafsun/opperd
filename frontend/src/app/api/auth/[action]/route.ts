@@ -38,9 +38,15 @@ export async function POST(
                 return NextResponse.json({ success: true, data: result.data });
             }
             case "register": {
-                const { name, email, password } = body || {};
+                const { name, email, password, seller } = body || {};
                 if (!email || !password) return fail("Email and password are required.");
-                const result = await authService.registerUser({ name: name ?? "", email, password });
+                const result = await authService.registerUser({
+                    name: name ?? "",
+                    email,
+                    password,
+                    // Seller signup hole seller object backend porjonto jay.
+                    ...(seller && typeof seller === "object" ? { seller } : {}),
+                });
                 if (!result || result.error) return fail(result?.error || "Failed to register user.");
                 return NextResponse.json({ success: true, data: result.data });
             }

@@ -143,14 +143,14 @@ var logger = {
 };
 
 // src/routes/index.ts
-import { Router as Router13 } from "express";
+import { Router as Router14 } from "express";
 
 // src/modules/auth/auth.route.ts
 import { Role as Role5 } from "@prisma/client";
 import { Router } from "express";
 
 // src/modules/auth/auth.controller.ts
-import status4 from "http-status";
+import status5 from "http-status";
 
 // src/shared/utils/cookie.ts
 var setCookie = (res, key, value, options) => {
@@ -247,7 +247,7 @@ var tokenUtils = {
 };
 
 // src/modules/auth/auth.service.ts
-import status3 from "http-status";
+import status4 from "http-status";
 
 // src/database/prisma.ts
 import"dotenv/config";
@@ -614,6 +614,517 @@ var notifyAllUsers = async (input, options = {}) => {
   }
 };
 
+// src/modules/seller/seller.service.ts
+import status3 from "http-status";
+import {
+  OrderStatus,
+  PayoutRequestStatus,
+  ProductStatus,
+  SellerEarningStatus,
+  SellerKycStatus,
+  SellerPayoutMethod,
+  SellerStatus
+} from "@prisma/client";
+var clean = (value) => {
+  if (typeof value !== "string")
+    return;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : undefined;
+};
+var validateSellerPayload = (payload) => {
+  const data = {
+    shopName: clean(payload?.shopName),
+    phone: clean(payload?.phone),
+    payoutMethod: clean(payload?.payoutMethod),
+    bkashNumber: clean(payload?.bkashNumber),
+    bankName: clean(payload?.bankName),
+    bankAccountName: clean(payload?.bankAccountName),
+    bankAccountNumber: clean(payload?.bankAccountNumber),
+    address: clean(payload?.address),
+    city: clean(payload?.city),
+    country: clean(payload?.country),
+    nidNumber: clean(payload?.nidNumber),
+    nidCardUrl: clean(payload?.nidCardUrl),
+    tradeLicenseNumber: clean(payload?.tradeLicenseNumber),
+    tradeLicenseDocUrl: clean(payload?.tradeLicenseDocUrl)
+  };
+  if (!data.shopName) {
+    throw new AppError(status3.BAD_REQUEST, "Shop name is required");
+  }
+  if (!data.phone) {
+    throw new AppError(status3.BAD_REQUEST, "Phone number is required");
+  }
+  if (!data.address) {
+    throw new AppError(status3.BAD_REQUEST, "Address is required");
+  }
+  if (!data.nidNumber) {
+    throw new AppError(status3.BAD_REQUEST, "NID number is required to create a seller account");
+  }
+  if (!data.nidCardUrl) {
+    throw new AppError(status3.BAD_REQUEST, "NID card image is required to create a seller account");
+  }
+  if (data.payoutMethod !== SellerPayoutMethod.BKASH && data.payoutMethod !== SellerPayoutMethod.BANK) {
+    throw new AppError(status3.BAD_REQUEST, "Payout method must be BKASH or BANK");
+  }
+  if (data.payoutMethod === SellerPayoutMethod.BKASH && !data.bkashNumber) {
+    throw new AppError(status3.BAD_REQUEST, "bKash number is required for bKash payout");
+  }
+  if (data.payoutMethod === SellerPayoutMethod.BANK) {
+    if (!data.bankName || !data.bankAccountName || !data.bankAccountNumber) {
+      throw new AppError(status3.BAD_REQUEST, "Bank name, account name and account number are required for bank payout");
+    }
+  }
+  return data;
+};
+var notifySellerCreated = async (userId, shopName) => {
+  await notifyUsers([
+    {
+      userId,
+      type: "SELLER_CREATED",
+      title: "Seller account created",
+      message: `Your free seller account "${shopName}" is active. You can post products now.`,
+      link: "/dashboard/seller",
+      dedupeKey: `seller:${userId}:created:seller`
+    }
+  ]);
+  await notifyAdmins({
+    type: "NEW_SELLER",
+    title: "New seller",
+    message: `A new seller account "${shopName}" was just created.`,
+    link: "/sellers",
+    dedupeKey: `seller:${userId}:created`
+  });
+};
+var createSellerProfile = async (userId, payload) => {
+  const data = validateSellerPayload(payload);
+  const existing = await prisma.sellerProfile.findUnique({
+    where: { userId },
+    select: { id: true }
+  });
+  if (existing) {
+    throw new AppError(status3.CONFLICT, "Seller account already exists");
+  }
+  const profile = await prisma.sellerProfile.create({
+    data: {
+      userId,
+      ...data,
+      bkashNumber: data.payoutMethod === SellerPayoutMethod.BKASH ? data.bkashNumber : null,
+      bankName: data.payoutMethod === SellerPayoutMethod.BANK ? data.bankName : null,
+      bankAccountName: data.payoutMethod === SellerPayoutMethod.BANK ? data.bankAccountName : null,
+      bankAccountNumber: data.payoutMethod === SellerPayoutMethod.BANK ? data.bankAccountNumber : null,
+      city: data.city ?? null,
+      country: data.country ?? null,
+      tradeLicenseNumber: data.tradeLicenseNumber ?? null,
+      tradeLicenseDocUrl: data.tradeLicenseDocUrl ?? null,
+      status: SellerStatus.ACTIVE,
+      kycStatus: SellerKycStatus.PENDING
+    }
+  });
+  await notifySellerCreated(userId, profile.shopName);
+  return profile;
+};
+var getMyProfile = async (userId) => {
+  const profile = await prisma.sellerProfile.findUnique({
+    where: { userId }
+  });
+  return { profile };
+};
+var updateMyProfile = async (userId, payload) => {
+  const existing = await prisma.sellerProfile.findUnique({
+    where: { userId }
+  });
+  if (!existing) {
+    throw new AppError(status3.NOT_FOUND, "Seller account not found");
+  }
+  const merged = {
+    shopName: payload?.shopName ?? existing.shopName,
+    phone: payload?.phone ?? existing.phone,
+    payoutMethod: payload?.payoutMethod ?? existing.payoutMethod,
+    bkashNumber: payload?.bkashNumber ?? existing.bkashNumber ?? undefined,
+    bankName: payload?.bankName ?? existing.bankName ?? undefined,
+    bankAccountName: payload?.bankAccountName ?? existing.bankAccountName ?? undefined,
+    bankAccountNumber: payload?.bankAccountNumber ?? existing.bankAccountNumber ?? undefined,
+    address: payload?.address ?? existing.address,
+    city: payload?.city ?? existing.city ?? undefined,
+    country: payload?.country ?? existing.country ?? undefined,
+    nidNumber: payload?.nidNumber ?? existing.nidNumber,
+    nidCardUrl: payload?.nidCardUrl ?? existing.nidCardUrl,
+    tradeLicenseNumber: payload?.tradeLicenseNumber ?? existing.tradeLicenseNumber ?? undefined,
+    tradeLicenseDocUrl: payload?.tradeLicenseDocUrl ?? existing.tradeLicenseDocUrl ?? undefined
+  };
+  const data = validateSellerPayload(merged);
+  const documentChanged = data.nidNumber !== existing.nidNumber || data.nidCardUrl !== existing.nidCardUrl || (data.tradeLicenseNumber ?? null) !== existing.tradeLicenseNumber || (data.tradeLicenseDocUrl ?? null) !== existing.tradeLicenseDocUrl;
+  const profile = await prisma.sellerProfile.update({
+    where: { userId },
+    data: {
+      ...data,
+      bkashNumber: data.payoutMethod === SellerPayoutMethod.BKASH ? data.bkashNumber : null,
+      bankName: data.payoutMethod === SellerPayoutMethod.BANK ? data.bankName : null,
+      bankAccountName: data.payoutMethod === SellerPayoutMethod.BANK ? data.bankAccountName : null,
+      bankAccountNumber: data.payoutMethod === SellerPayoutMethod.BANK ? data.bankAccountNumber : null,
+      city: data.city ?? null,
+      country: data.country ?? null,
+      tradeLicenseNumber: data.tradeLicenseNumber ?? null,
+      tradeLicenseDocUrl: data.tradeLicenseDocUrl ?? null,
+      ...documentChanged ? { kycStatus: SellerKycStatus.PENDING, kycNote: null } : {}
+    }
+  });
+  return { profile };
+};
+var submitKyc = async (userId, payload) => {
+  const existing = await prisma.sellerProfile.findUnique({
+    where: { userId },
+    select: { id: true, shopName: true }
+  });
+  if (!existing) {
+    throw new AppError(status3.NOT_FOUND, "Create a seller account before submitting KYC");
+  }
+  const tradeLicenseNumber = clean(payload?.tradeLicenseNumber);
+  const tradeLicenseDocUrl = clean(payload?.tradeLicenseDocUrl);
+  if (!tradeLicenseNumber) {
+    throw new AppError(status3.BAD_REQUEST, "Trade license number is required");
+  }
+  if (!tradeLicenseDocUrl) {
+    throw new AppError(status3.BAD_REQUEST, "Trade license document is required");
+  }
+  const profile = await prisma.sellerProfile.update({
+    where: { userId },
+    data: {
+      tradeLicenseNumber,
+      tradeLicenseDocUrl,
+      kycStatus: SellerKycStatus.PENDING,
+      kycNote: null
+    }
+  });
+  await notifyAdmins({
+    type: "KYC_SUBMITTED",
+    title: "KYC submitted",
+    message: `Seller "${existing.shopName}" submitted trade license for KYC review.`,
+    link: "/sellers",
+    dedupeKey: `seller:${userId}:kyc:${Date.now()}`
+  });
+  return { profile };
+};
+var toNumber = (value) => value ? Number(value.toString()) : 0;
+var round2 = (value) => Math.round(value * 100) / 100;
+var getAvailableBalance = async (userId) => {
+  const [available, payouts] = await Promise.all([
+    prisma.sellerEarning.aggregate({
+      where: { sellerId: userId, status: SellerEarningStatus.AVAILABLE },
+      _sum: { sellerAmount: true }
+    }),
+    prisma.payoutRequest.aggregate({
+      where: {
+        sellerId: userId,
+        status: {
+          in: [
+            PayoutRequestStatus.PENDING,
+            PayoutRequestStatus.APPROVED,
+            PayoutRequestStatus.PAID
+          ]
+        }
+      },
+      _sum: { amount: true }
+    })
+  ]);
+  return Math.max(0, round2(toNumber(available._sum.sellerAmount) - toNumber(payouts._sum.amount)));
+};
+var getDashboard = async (userId) => {
+  const [
+    profile,
+    totalProducts,
+    activeProducts,
+    soldCount,
+    earningByStatus,
+    availableBalance,
+    products,
+    soldOrders,
+    earnings,
+    payoutRequests
+  ] = await Promise.all([
+    prisma.sellerProfile.findUnique({ where: { userId } }),
+    prisma.product.count({ where: { sellerId: userId, isDeleted: false } }),
+    prisma.product.count({
+      where: { sellerId: userId, isDeleted: false, status: ProductStatus.ACTIVE }
+    }),
+    prisma.orderItem.count({
+      where: { sellerId: userId, order: { status: { not: OrderStatus.CANCELLED } } }
+    }),
+    prisma.sellerEarning.groupBy({
+      by: ["status"],
+      where: { sellerId: userId },
+      _sum: { sellerAmount: true }
+    }),
+    getAvailableBalance(userId),
+    prisma.product.findMany({
+      where: { sellerId: userId, isDeleted: false },
+      orderBy: { createdAt: "desc" },
+      take: 50
+    }),
+    prisma.orderItem.findMany({
+      where: { sellerId: userId },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      include: {
+        order: {
+          select: { id: true, status: true, currency: true, createdAt: true }
+        }
+      }
+    }),
+    prisma.sellerEarning.findMany({
+      where: { sellerId: userId },
+      orderBy: { createdAt: "desc" },
+      take: 50
+    }),
+    prisma.payoutRequest.findMany({
+      where: { sellerId: userId },
+      orderBy: { createdAt: "desc" },
+      take: 50
+    })
+  ]);
+  const sumFor = (earningStatus) => toNumber(earningByStatus.find((row) => row.status === earningStatus)?._sum.sellerAmount);
+  const pendingEarning = sumFor(SellerEarningStatus.PENDING);
+  const availableEarning = sumFor(SellerEarningStatus.AVAILABLE);
+  const totalEarning = round2(pendingEarning + availableEarning + sumFor(SellerEarningStatus.PAID));
+  return {
+    profile,
+    stats: {
+      totalProducts,
+      activeProducts,
+      soldCount,
+      totalEarning,
+      pendingEarning: round2(pendingEarning),
+      availableEarning: round2(availableEarning),
+      availableBalance
+    },
+    products: products.map((product) => ({
+      ...product,
+      price: toNumber(product.price)
+    })),
+    soldOrders: soldOrders.map((item) => ({
+      ...item,
+      unitPrice: toNumber(item.unitPrice),
+      totalPrice: toNumber(item.totalPrice)
+    })),
+    earnings: earnings.map((earning) => ({
+      ...earning,
+      grossAmount: toNumber(earning.grossAmount),
+      commissionPercent: toNumber(earning.commissionPercent),
+      commissionAmount: toNumber(earning.commissionAmount),
+      sellerAmount: toNumber(earning.sellerAmount)
+    })),
+    payoutRequests: payoutRequests.map((request) => ({
+      ...request,
+      amount: toNumber(request.amount)
+    }))
+  };
+};
+var createPayoutRequest = async (userId, payload) => {
+  const profile = await prisma.sellerProfile.findUnique({
+    where: { userId }
+  });
+  if (!profile) {
+    throw new AppError(status3.BAD_REQUEST, "Create a seller account before requesting a payout");
+  }
+  if (profile.status !== SellerStatus.ACTIVE) {
+    throw new AppError(status3.BAD_REQUEST, "Your seller account is suspended. Payout requests are not allowed.");
+  }
+  const amount = round2(Number(payload?.amount));
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new AppError(status3.BAD_REQUEST, "Payout amount must be greater than 0");
+  }
+  const availableBalance = await getAvailableBalance(userId);
+  if (amount > availableBalance) {
+    throw new AppError(status3.BAD_REQUEST, `Payout amount exceeds your available balance of ${availableBalance}`);
+  }
+  const method = profile.payoutMethod === SellerPayoutMethod.BKASH ? `BKASH:${profile.bkashNumber}` : `BANK:${profile.bankName} - ${profile.bankAccountName} - ${profile.bankAccountNumber}`;
+  const request = await prisma.payoutRequest.create({
+    data: { sellerId: userId, amount, method }
+  });
+  await notifyUsers([
+    {
+      userId,
+      type: "PAYOUT_REQUESTED",
+      title: "Payout requested",
+      message: `Your payout request of ${amount} BDT has been submitted.`,
+      link: "/dashboard/seller",
+      dedupeKey: `payout:${request.id}:requested:seller`
+    }
+  ]);
+  await notifyAdmins({
+    type: "PAYOUT_REQUESTED",
+    title: "New payout request",
+    message: `Seller "${profile.shopName}" requested a payout of ${amount} BDT.`,
+    link: "/sellers",
+    dedupeKey: `payout:${request.id}:requested`
+  });
+  return {
+    payoutRequest: { ...request, amount: toNumber(request.amount) },
+    availableBalance: round2(availableBalance - amount)
+  };
+};
+var getAdminList = async () => {
+  const [profiles, earningTotals, pendingPayouts, payoutRequests] = await Promise.all([
+    prisma.sellerProfile.findMany({
+      orderBy: { createdAt: "desc" },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            image: true,
+            _count: {
+              select: { products: { where: { isDeleted: false } } }
+            }
+          }
+        }
+      }
+    }),
+    prisma.sellerEarning.groupBy({
+      by: ["sellerId"],
+      where: { status: { not: SellerEarningStatus.CANCELLED } },
+      _sum: { sellerAmount: true }
+    }),
+    prisma.payoutRequest.groupBy({
+      by: ["sellerId"],
+      where: { status: PayoutRequestStatus.PENDING },
+      _count: { _all: true }
+    }),
+    prisma.payoutRequest.findMany({
+      where: {
+        status: {
+          in: [PayoutRequestStatus.PENDING, PayoutRequestStatus.APPROVED]
+        }
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100
+    })
+  ]);
+  const earningMap = new Map(earningTotals.map((row) => [row.sellerId, toNumber(row._sum.sellerAmount)]));
+  const pendingMap = new Map(pendingPayouts.map((row) => [row.sellerId, row._count._all]));
+  const sellers = profiles.map((profile) => {
+    const { user, ...rest } = profile;
+    const { _count, ...userInfo } = user;
+    return {
+      ...rest,
+      user: userInfo,
+      productCount: _count.products,
+      totalEarning: round2(earningMap.get(profile.userId) ?? 0),
+      pendingPayouts: pendingMap.get(profile.userId) ?? 0,
+      payoutRequests: payoutRequests.filter((request) => request.sellerId === profile.userId).map((request) => ({ ...request, amount: toNumber(request.amount) }))
+    };
+  });
+  return { sellers };
+};
+var findProfileByIdOrUserId = async (id) => {
+  const profile = await prisma.sellerProfile.findFirst({
+    where: { OR: [{ id }, { userId: id }] }
+  });
+  if (!profile) {
+    throw new AppError(status3.NOT_FOUND, "Seller account not found");
+  }
+  return profile;
+};
+var updateSellerStatus = async (id, payload) => {
+  const nextStatus = clean(payload?.status);
+  if (nextStatus !== SellerStatus.ACTIVE && nextStatus !== SellerStatus.SUSPENDED) {
+    throw new AppError(status3.BAD_REQUEST, "Status must be ACTIVE or SUSPENDED");
+  }
+  const existing = await findProfileByIdOrUserId(id);
+  const profile = await prisma.sellerProfile.update({
+    where: { id: existing.id },
+    data: { status: nextStatus }
+  });
+  await notifyUsers([
+    {
+      userId: profile.userId,
+      type: "SELLER_STATUS",
+      title: nextStatus === SellerStatus.SUSPENDED ? "Seller account suspended" : "Seller account reactivated",
+      message: nextStatus === SellerStatus.SUSPENDED ? "Your seller account has been suspended. Contact support for details." : "Your seller account is active again. You can post products now.",
+      link: "/dashboard/seller",
+      dedupeKey: `seller:${profile.userId}:status:${nextStatus}:${Date.now()}`
+    }
+  ]);
+  return { profile };
+};
+var updateSellerKyc = async (id, payload) => {
+  const nextStatus = clean(payload?.status);
+  if (nextStatus !== SellerKycStatus.VERIFIED && nextStatus !== SellerKycStatus.REJECTED) {
+    throw new AppError(status3.BAD_REQUEST, "KYC status must be VERIFIED or REJECTED");
+  }
+  const existing = await findProfileByIdOrUserId(id);
+  const profile = await prisma.sellerProfile.update({
+    where: { id: existing.id },
+    data: {
+      kycStatus: nextStatus,
+      kycNote: clean(payload?.note) ?? null
+    }
+  });
+  await notifyUsers([
+    {
+      userId: profile.userId,
+      type: "SELLER_KYC",
+      title: nextStatus === SellerKycStatus.VERIFIED ? "KYC verified" : "KYC rejected",
+      message: nextStatus === SellerKycStatus.VERIFIED ? "Your seller KYC has been verified." : `Your seller KYC was rejected.${profile.kycNote ? ` Reason: ${profile.kycNote}` : " Please resubmit your documents."}`,
+      link: "/dashboard/seller",
+      dedupeKey: `seller:${profile.userId}:kyc:${nextStatus}:${Date.now()}`
+    }
+  ]);
+  return { profile };
+};
+var updatePayoutRequest = async (id, payload) => {
+  const nextStatus = clean(payload?.status);
+  if (nextStatus !== PayoutRequestStatus.APPROVED && nextStatus !== PayoutRequestStatus.REJECTED && nextStatus !== PayoutRequestStatus.PAID) {
+    throw new AppError(status3.BAD_REQUEST, "Payout status must be APPROVED, REJECTED or PAID");
+  }
+  const existing = await prisma.payoutRequest.findUnique({ where: { id } });
+  if (!existing) {
+    throw new AppError(status3.NOT_FOUND, "Payout request not found");
+  }
+  const request = await prisma.payoutRequest.update({
+    where: { id },
+    data: {
+      status: nextStatus,
+      ...payload?.note !== undefined ? { note: clean(payload.note) ?? null } : {}
+    }
+  });
+  const amount = toNumber(request.amount);
+  const titleByStatus = {
+    [PayoutRequestStatus.APPROVED]: "Payout approved",
+    [PayoutRequestStatus.PAID]: "Payout paid",
+    [PayoutRequestStatus.REJECTED]: "Payout rejected"
+  };
+  const messageByStatus = {
+    [PayoutRequestStatus.APPROVED]: `Your payout request of ${amount} BDT has been approved.`,
+    [PayoutRequestStatus.PAID]: `Your payout of ${amount} BDT has been paid.`,
+    [PayoutRequestStatus.REJECTED]: `Your payout request of ${amount} BDT was rejected.${request.note ? ` Reason: ${request.note}` : ""}`
+  };
+  await notifyUsers([
+    {
+      userId: request.sellerId,
+      type: "PAYOUT_STATUS",
+      title: titleByStatus[nextStatus],
+      message: messageByStatus[nextStatus],
+      link: "/dashboard/seller",
+      dedupeKey: `payout:${request.id}:status:${nextStatus}:${Date.now()}`
+    }
+  ]);
+  return { payoutRequest: { ...request, amount } };
+};
+var sellerService = {
+  getMyProfile,
+  createSellerProfile,
+  updateMyProfile,
+  submitKyc,
+  getDashboard,
+  createPayoutRequest,
+  getAdminList,
+  updateSellerStatus,
+  updateSellerKyc,
+  updatePayoutRequest
+};
+
 // src/modules/auth/auth.service.ts
 var buildTokenPayload = (user) => ({
   userId: user.id,
@@ -645,15 +1156,18 @@ var notifyNewUser = async (user) => {
   });
 };
 var registerUser = async (payload) => {
-  const { name, email, password, image } = payload || {};
+  const { name, email, password, image, seller } = payload || {};
+  if (seller) {
+    validateSellerPayload(seller);
+  }
   if (!name?.trim()) {
-    throw new AppError(status3.BAD_REQUEST, "Name is required");
+    throw new AppError(status4.BAD_REQUEST, "Name is required");
   }
   if (!email?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new AppError(status3.BAD_REQUEST, "A valid email is required");
+    throw new AppError(status4.BAD_REQUEST, "A valid email is required");
   }
   if (!password || password.length < 8) {
-    throw new AppError(status3.BAD_REQUEST, "Password must be at least 8 characters");
+    throw new AppError(status4.BAD_REQUEST, "Password must be at least 8 characters");
   }
   if (email) {
     const existingUser = await prisma.user.findUnique({
@@ -661,7 +1175,7 @@ var registerUser = async (payload) => {
       select: { id: true }
     });
     if (existingUser) {
-      throw new AppError(status3.CONFLICT, "Email already exists");
+      throw new AppError(status4.CONFLICT, "Email already exists");
     }
   }
   const data = await auth.api.signUpEmail({
@@ -673,7 +1187,18 @@ var registerUser = async (payload) => {
     }
   });
   if (!data.user) {
-    throw new AppError(status3.BAD_REQUEST, "Failed to register user");
+    throw new AppError(status4.BAD_REQUEST, "Failed to register user");
+  }
+  let sellerProfile = null;
+  if (seller) {
+    try {
+      sellerProfile = await createSellerProfile(data.user.id, seller);
+    } catch (error) {
+      await prisma.user.delete({ where: { id: data.user.id } }).catch(() => {
+        return;
+      });
+      throw error;
+    }
   }
   await notifyNewUser(data.user);
   try {
@@ -684,7 +1209,8 @@ var registerUser = async (payload) => {
       ...data,
       accessToken,
       refreshToken,
-      user: data.user
+      user: data.user,
+      sellerProfile
     };
   } catch (error) {
     await prisma.user.delete({
@@ -698,7 +1224,7 @@ var registerUser = async (payload) => {
 var loginUser = async (payload, requestHeaders) => {
   const { email, password } = payload || {};
   if (!email?.trim() || !password) {
-    throw new AppError(status3.BAD_REQUEST, "Email and password are required");
+    throw new AppError(status4.BAD_REQUEST, "Email and password are required");
   }
   let data;
   try {
@@ -727,15 +1253,15 @@ var loginUser = async (payload, requestHeaders) => {
       return needsVerification;
     }
     if (msg.toLowerCase().includes("invalid email or password") || msg.toLowerCase().includes("invalid credentials") || msg.toLowerCase().includes("user not found")) {
-      throw new AppError(status3.UNAUTHORIZED, "Invalid email or password");
+      throw new AppError(status4.UNAUTHORIZED, "Invalid email or password");
     }
     throw err;
   }
   if (data.user.status === UserStatus2.BLOCKED) {
-    throw new AppError(status3.FORBIDDEN, "User is blocked");
+    throw new AppError(status4.FORBIDDEN, "User is blocked");
   }
   if (data.user.isDeleted || data.user.status === UserStatus2.DELETED) {
-    throw new AppError(status3.NOT_FOUND, "User is deleted");
+    throw new AppError(status4.NOT_FOUND, "User is deleted");
   }
   let dbUser = await prisma.user.findUnique({
     where: { id: data.user.id },
@@ -769,10 +1295,10 @@ var loginUser = async (payload, requestHeaders) => {
 var resendOTP = async (email) => {
   const isUserExist = await prisma.user.findUnique({ where: { email } });
   if (!isUserExist) {
-    throw new AppError(status3.NOT_FOUND, "User not found");
+    throw new AppError(status4.NOT_FOUND, "User not found");
   }
   if (isUserExist.emailVerified) {
-    throw new AppError(status3.BAD_REQUEST, "Email already verified");
+    throw new AppError(status4.BAD_REQUEST, "Email already verified");
   }
   const existingVerification = await prisma.verification.findFirst({
     where: {
@@ -783,7 +1309,7 @@ var resendOTP = async (email) => {
     }
   });
   if (existingVerification) {
-    throw new AppError(status3.TOO_MANY_REQUESTS, "A verification email was already sent recently. Please check your inbox or try again later.");
+    throw new AppError(status4.TOO_MANY_REQUESTS, "A verification email was already sent recently. Please check your inbox or try again later.");
   }
   try {
     await auth.api.sendVerificationOTP({
@@ -791,7 +1317,7 @@ var resendOTP = async (email) => {
     });
   } catch (error) {
     console.error("Resend verification OTP failed:", error);
-    throw new AppError(status3.INTERNAL_SERVER_ERROR, "Failed to resend verification OTP. Please try again later.");
+    throw new AppError(status4.INTERNAL_SERVER_ERROR, "Failed to resend verification OTP. Please try again later.");
   }
 };
 var getMe = async (user) => {
@@ -801,7 +1327,7 @@ var getMe = async (user) => {
     }
   });
   if (!isUserExists) {
-    throw new AppError(status3.NOT_FOUND, "User not found");
+    throw new AppError(status4.NOT_FOUND, "User not found");
   }
   return isUserExists;
 };
@@ -812,10 +1338,10 @@ var updateProfile = async (user, payload) => {
     }
   });
   if (!isUserExists) {
-    throw new AppError(status3.NOT_FOUND, "User not found");
+    throw new AppError(status4.NOT_FOUND, "User not found");
   }
   if (isUserExists.isDeleted || isUserExists.status === UserStatus2.DELETED) {
-    throw new AppError(status3.NOT_FOUND, "User not found");
+    throw new AppError(status4.NOT_FOUND, "User not found");
   }
   const updated = await prisma.user.update({
     where: { id: user.id },
@@ -837,15 +1363,15 @@ var getNewToken = async (refreshToken, sessionToken) => {
     }
   });
   if (!isSessionTokenExists) {
-    throw new AppError(status3.UNAUTHORIZED, "Invalid session token");
+    throw new AppError(status4.UNAUTHORIZED, "Invalid session token");
   }
   const verifiedRefreshToken = jwtUtils.verifyToken(refreshToken, envVars.REFRESH_TOKEN_SECRET);
   if (!verifiedRefreshToken.success && verifiedRefreshToken.error) {
-    throw new AppError(status3.UNAUTHORIZED, "Invalid refresh token");
+    throw new AppError(status4.UNAUTHORIZED, "Invalid refresh token");
   }
   const data = verifiedRefreshToken.data;
   if (!data.userId || data.userId !== isSessionTokenExists.userId) {
-    throw new AppError(status3.UNAUTHORIZED, "Invalid refresh token");
+    throw new AppError(status4.UNAUTHORIZED, "Invalid refresh token");
   }
   const payload = buildTokenPayload(isSessionTokenExists.user);
   const newAccessToken = tokenUtils.getAccessToken(payload);
@@ -873,7 +1399,7 @@ var changePassword = async (payload, sessionToken) => {
     })
   });
   if (!session) {
-    throw new AppError(status3.UNAUTHORIZED, "Invalid session token");
+    throw new AppError(status4.UNAUTHORIZED, "Invalid session token");
   }
   const { currentPassword, newPassword } = payload;
   const result = await auth.api.changePassword({
@@ -934,7 +1460,7 @@ var verifyEmail = async (email, otp) => {
       }
     });
   } catch {
-    throw new AppError(status3.BAD_REQUEST, "Invalid or expired OTP. Please check the code or request a new one.");
+    throw new AppError(status4.BAD_REQUEST, "Invalid or expired OTP. Please check the code or request a new one.");
   }
   if (result.status && !result.user.emailVerified) {
     await prisma.user.update({
@@ -954,13 +1480,13 @@ var forgetPassword = async (email) => {
     }
   });
   if (!isUserExist) {
-    throw new AppError(status3.NOT_FOUND, "User not found");
+    throw new AppError(status4.NOT_FOUND, "User not found");
   }
   if (!isUserExist.emailVerified) {
-    throw new AppError(status3.BAD_REQUEST, "Email not verified");
+    throw new AppError(status4.BAD_REQUEST, "Email not verified");
   }
   if (isUserExist.isDeleted || isUserExist.status === "DELETED") {
-    throw new AppError(status3.NOT_FOUND, "User not found");
+    throw new AppError(status4.NOT_FOUND, "User not found");
   }
   await auth.api.requestPasswordResetEmailOTP({
     body: {
@@ -975,13 +1501,13 @@ var resetPassword = async (email, otp, newPassword) => {
     }
   });
   if (!isUserExist) {
-    throw new AppError(status3.NOT_FOUND, "User not found");
+    throw new AppError(status4.NOT_FOUND, "User not found");
   }
   if (!isUserExist.emailVerified) {
-    throw new AppError(status3.BAD_REQUEST, "Email not verified");
+    throw new AppError(status4.BAD_REQUEST, "Email not verified");
   }
   if (isUserExist.isDeleted || isUserExist.status === UserStatus2.DELETED) {
-    throw new AppError(status3.NOT_FOUND, "User not found");
+    throw new AppError(status4.NOT_FOUND, "User not found");
   }
   await auth.api.resetPasswordEmailOTP({
     body: {
@@ -1008,10 +1534,10 @@ var resetPassword = async (email, otp, newPassword) => {
 };
 var googleLogin = async (payload) => {
   if (!envVars.GOOGLE_CLIENT_ID) {
-    throw new AppError(status3.SERVICE_UNAVAILABLE, "Google login is not configured yet. Missing environment variable: GOOGLE_CLIENT_ID");
+    throw new AppError(status4.SERVICE_UNAVAILABLE, "Google login is not configured yet. Missing environment variable: GOOGLE_CLIENT_ID");
   }
   if (!payload?.idToken) {
-    throw new AppError(status3.BAD_REQUEST, "Google idToken is required");
+    throw new AppError(status4.BAD_REQUEST, "Google idToken is required");
   }
   let googleIdTokenPayload = null;
   try {
@@ -1021,16 +1547,16 @@ var googleLogin = async (payload) => {
     });
     googleIdTokenPayload = ticket.getPayload();
   } catch (error) {
-    throw new AppError(status3.UNAUTHORIZED, "Invalid Or Expired Google Id Token");
+    throw new AppError(status4.UNAUTHORIZED, "Invalid Or Expired Google Id Token");
   }
   if (!googleIdTokenPayload) {
-    throw new AppError(status3.UNAUTHORIZED, "Invalid Or Expired Google Id Token");
+    throw new AppError(status4.UNAUTHORIZED, "Invalid Or Expired Google Id Token");
   }
   if (!googleIdTokenPayload.email) {
-    throw new AppError(status3.BAD_REQUEST, "Google Email Not Found");
+    throw new AppError(status4.BAD_REQUEST, "Google Email Not Found");
   }
   if (!googleIdTokenPayload.name) {
-    throw new AppError(status3.BAD_REQUEST, "Google Email User Name Not Found");
+    throw new AppError(status4.BAD_REQUEST, "Google Email User Name Not Found");
   }
   const ifUserExistWithGoogleAuth = await prisma.user.findUnique({
     where: {
@@ -1050,13 +1576,13 @@ var googleLogin = async (payload) => {
     });
     if (ifUserExistWithCredentials) {
       if (!ifUserExistWithCredentials.emailVerified) {
-        throw new AppError(status3.FORBIDDEN, "Email Not Verified");
+        throw new AppError(status4.FORBIDDEN, "Email Not Verified");
       }
       if (ifUserExistWithCredentials.status === UserStatus2.BLOCKED) {
-        throw new AppError(status3.FORBIDDEN, "User Is Blocked");
+        throw new AppError(status4.FORBIDDEN, "User Is Blocked");
       }
       if (ifUserExistWithCredentials.isDeleted || ifUserExistWithCredentials.status === UserStatus2.DELETED) {
-        throw new AppError(status3.FORBIDDEN, "User Is Deleted");
+        throw new AppError(status4.FORBIDDEN, "User Is Deleted");
       }
       user = await prisma.user.update({
         where: { id: ifUserExistWithCredentials.id },
@@ -1095,13 +1621,13 @@ var googleLogin = async (payload) => {
     }
   }
   if (!user) {
-    throw new AppError(status3.NOT_FOUND, "User Not Found");
+    throw new AppError(status4.NOT_FOUND, "User Not Found");
   }
   if (user.status === UserStatus2.BLOCKED) {
-    throw new AppError(status3.FORBIDDEN, "User Is Blocked");
+    throw new AppError(status4.FORBIDDEN, "User Is Blocked");
   }
   if (user.isDeleted || user.status === UserStatus2.DELETED) {
-    throw new AppError(status3.FORBIDDEN, "User Is Deleted");
+    throw new AppError(status4.FORBIDDEN, "User Is Deleted");
   }
   if (user.deactivatedAt) {
     user = await prisma.user.update({
@@ -1189,7 +1715,7 @@ var registerUser2 = catchAsync(async (req, res) => {
   const { accessToken, refreshToken, token, ...rest } = result;
   tokenUtils.setAuthCookies(res, { accessToken, refreshToken, sessionToken: token });
   sendResponse(res, {
-    status: status4.CREATED,
+    status: status5.CREATED,
     success: true,
     message: "User registered successfully",
     data: {
@@ -1214,7 +1740,7 @@ var loginUser2 = catchAsync(async (req, res) => {
   if (result?.needsVerification) {
     const n = result;
     return sendResponse(res, {
-      status: status4.FORBIDDEN,
+      status: status5.FORBIDDEN,
       success: false,
       message: "Email not verified",
       data: { email: n.email }
@@ -1227,10 +1753,10 @@ var loginUser2 = catchAsync(async (req, res) => {
     ...rest
   } = result;
   if (typeof token !== "string") {
-    throw new AppError(status4.INTERNAL_SERVER_ERROR, "Session token is missing");
+    throw new AppError(status5.INTERNAL_SERVER_ERROR, "Session token is missing");
   }
   if (typeof accessToken !== "string" || typeof refreshToken !== "string") {
-    throw new AppError(status4.INTERNAL_SERVER_ERROR, "Auth tokens are missing");
+    throw new AppError(status5.INTERNAL_SERVER_ERROR, "Auth tokens are missing");
   }
   tokenUtils.setAuthCookies(res, {
     accessToken,
@@ -1238,7 +1764,7 @@ var loginUser2 = catchAsync(async (req, res) => {
     sessionToken: token
   });
   return sendResponse(res, {
-    status: status4.OK,
+    status: status5.OK,
     success: true,
     message: "User logged in successfully",
     data: {
@@ -1253,7 +1779,7 @@ var getMe2 = catchAsync(async (req, res) => {
   const user = req.user;
   const result = await authService.getMe(user);
   sendResponse(res, {
-    status: status4.OK,
+    status: status5.OK,
     success: true,
     message: "User profile fetched successfully",
     data: result
@@ -1264,7 +1790,7 @@ var updateProfile2 = catchAsync(async (req, res) => {
   const user = req.user;
   const result = await authService.updateProfile(user, { name, image });
   sendResponse(res, {
-    status: status4.OK,
+    status: status5.OK,
     success: true,
     message: "Profile updated successfully",
     data: result
@@ -1274,13 +1800,13 @@ var getNewToken2 = catchAsync(async (req, res) => {
   const refreshToken = req.cookies.refreshToken;
   const betterAuthSessionToken = req.cookies["better-auth.session_token"];
   if (!refreshToken) {
-    throw new AppError(status4.UNAUTHORIZED, "Refresh token is missing");
+    throw new AppError(status5.UNAUTHORIZED, "Refresh token is missing");
   }
   const result = await authService.getNewToken(refreshToken, betterAuthSessionToken);
   const { accessToken, refreshToken: newRefreshToken, sessionToken } = result;
   tokenUtils.setAuthCookies(res, { accessToken, refreshToken: newRefreshToken, sessionToken });
   sendResponse(res, {
-    status: status4.OK,
+    status: status5.OK,
     success: true,
     message: "New tokens generated successfully",
     data: {
@@ -1297,7 +1823,7 @@ var changePassword2 = catchAsync(async (req, res) => {
   const { accessToken, refreshToken, token } = result;
   tokenUtils.setAuthCookies(res, { accessToken, refreshToken, sessionToken: token });
   sendResponse(res, {
-    status: status4.OK,
+    status: status5.OK,
     success: true,
     message: "Password changed successfully",
     data: result
@@ -1325,7 +1851,7 @@ var logoutUser2 = catchAsync(async (req, res) => {
     path: "/"
   });
   sendResponse(res, {
-    status: status4.OK,
+    status: status5.OK,
     success: true,
     message: "User logged out successfully",
     data: result
@@ -1335,7 +1861,7 @@ var verifyEmail2 = catchAsync(async (req, res) => {
   const { email, otp } = req.body;
   await authService.verifyEmail(email, otp);
   sendResponse(res, {
-    status: status4.OK,
+    status: status5.OK,
     success: true,
     message: "Email verified successfully"
   });
@@ -1344,7 +1870,7 @@ var resendOTP2 = catchAsync(async (req, res) => {
   const { email } = req.body;
   await authService.resendOTP(email);
   sendResponse(res, {
-    status: status4.OK,
+    status: status5.OK,
     success: true,
     message: "Verification OTP resent successfully"
   });
@@ -1353,7 +1879,7 @@ var forgetPassword2 = catchAsync(async (req, res) => {
   const { email } = req.body;
   await authService.forgetPassword(email);
   sendResponse(res, {
-    status: status4.OK,
+    status: status5.OK,
     success: true,
     message: "Password reset OTP sent to email successfully"
   });
@@ -1362,7 +1888,7 @@ var resetPassword2 = catchAsync(async (req, res) => {
   const { email, otp, newPassword } = req.body;
   await authService.resetPassword(email, otp, newPassword);
   sendResponse(res, {
-    status: status4.OK,
+    status: status5.OK,
     success: true,
     message: "Password reset successfully"
   });
@@ -1382,7 +1908,7 @@ var googleLogin2 = catchAsync(async (req, res) => {
     tokenUtils.setRefreshTokenCookie(res, refreshToken);
   }
   sendResponse(res, {
-    status: status4.OK,
+    status: status5.OK,
     success: true,
     message: "Google login successful",
     data: {
@@ -1396,10 +1922,10 @@ var googleLogin2 = catchAsync(async (req, res) => {
 var getUserSession2 = catchAsync(async (req, res) => {
   const session = await authService.getUserSession(req);
   if (!session) {
-    throw new AppError(status4.UNAUTHORIZED, "No active session found");
+    throw new AppError(status5.UNAUTHORIZED, "No active session found");
   }
   sendResponse(res, {
-    status: status4.OK,
+    status: status5.OK,
     success: true,
     message: "User Session retrieved successfully",
     data: session
@@ -1422,7 +1948,7 @@ var authController = {
 };
 
 // src/shared/middlewares/checkAuth.ts
-import status5 from "http-status";
+import status6 from "http-status";
 import { UserStatus as UserStatus3 } from "@prisma/client";
 var checkAuth = (...authRoles) => async (req, res, next) => {
   try {
@@ -1453,16 +1979,16 @@ var checkAuth = (...authRoles) => async (req, res, next) => {
           res.setHeader("X-Time-Remaining", timeRemaining.toString());
         }
         if (user.status === UserStatus3.BLOCKED || user.status === UserStatus3.DELETED) {
-          throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User is not active.");
+          throw new AppError(status6.UNAUTHORIZED, "Unauthorized access! User is not active.");
         }
         if (user.isDeleted) {
-          throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User is deleted.");
+          throw new AppError(status6.UNAUTHORIZED, "Unauthorized access! User is deleted.");
         }
         if (user.deactivatedAt) {
-          throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! Account is deactivated. Log in again to reactivate it.");
+          throw new AppError(status6.UNAUTHORIZED, "Unauthorized access! Account is deactivated. Log in again to reactivate it.");
         }
         if (authRoles.length > 0 && !authRoles.includes(user.role)) {
-          throw new AppError(status5.FORBIDDEN, "Forbidden access! You do not have permission to access this resource.");
+          throw new AppError(status6.FORBIDDEN, "Forbidden access! You do not have permission to access this resource.");
         }
         req.user = {
           id: user.id,
@@ -1479,18 +2005,18 @@ var checkAuth = (...authRoles) => async (req, res, next) => {
       if (req.user?.id) {
         return next();
       }
-      throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! No access token provided.");
+      throw new AppError(status6.UNAUTHORIZED, "Unauthorized access! No access token provided.");
     }
     const verifiedToken = jwtUtils.verifyToken(accessToken, envVars.ACCESS_TOKEN_SECRET);
     if (!verifiedToken.success) {
       const message = verifiedToken.code === "TOKEN_EXPIRED" ? "Unauthorized access! Access token has expired. Please refresh your token." : "Unauthorized access! Invalid access token.";
-      throw new AppError(status5.UNAUTHORIZED, message);
+      throw new AppError(status6.UNAUTHORIZED, message);
     }
     if (!req.user) {
       const tokenData = verifiedToken.data;
       const userId = String(tokenData.userId || tokenData.id || "");
       if (!userId) {
-        throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User information is missing in the token.");
+        throw new AppError(status6.UNAUTHORIZED, "Unauthorized access! User information is missing in the token.");
       }
       const dbUser = await prisma.user.findUnique({
         where: { id: userId },
@@ -1507,19 +2033,19 @@ var checkAuth = (...authRoles) => async (req, res, next) => {
         }
       });
       if (!dbUser || dbUser.isDeleted || dbUser.status === UserStatus3.DELETED) {
-        throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User is deleted.");
+        throw new AppError(status6.UNAUTHORIZED, "Unauthorized access! User is deleted.");
       }
       if (dbUser.status === UserStatus3.BLOCKED) {
-        throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User is not active.");
+        throw new AppError(status6.UNAUTHORIZED, "Unauthorized access! User is not active.");
       }
       if (dbUser.deactivatedAt) {
-        throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! Account is deactivated. Log in again to reactivate it.");
+        throw new AppError(status6.UNAUTHORIZED, "Unauthorized access! Account is deactivated. Log in again to reactivate it.");
       }
       if ((tokenData.tokenVersion ?? 0) !== dbUser.tokenVersion) {
-        throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! Session has been revoked. Please log in again.");
+        throw new AppError(status6.UNAUTHORIZED, "Unauthorized access! Session has been revoked. Please log in again.");
       }
       if (authRoles.length > 0 && !authRoles.includes(dbUser.role)) {
-        throw new AppError(status5.FORBIDDEN, "Forbidden access! You do not have permission to access this resource.");
+        throw new AppError(status6.FORBIDDEN, "Forbidden access! You do not have permission to access this resource.");
       }
       req.user = {
         id: dbUser.id,
@@ -1530,7 +2056,7 @@ var checkAuth = (...authRoles) => async (req, res, next) => {
       };
     }
     if (!req.user?.id) {
-      throw new AppError(status5.UNAUTHORIZED, "Unauthorized access! User information is missing in the token.");
+      throw new AppError(status6.UNAUTHORIZED, "Unauthorized access! User information is missing in the token.");
     }
     next();
   } catch (error) {
@@ -1615,11 +2141,11 @@ var authRoutes = router;
 import { Router as Router2 } from "express";
 
 // src/modules/product/product.controller.ts
-import { status as status7 } from "http-status";
+import { status as status8 } from "http-status";
 
 // src/modules/product/product.service.ts
-import status6 from "http-status";
-import { ProductStatus, Role as Role6 } from "@prisma/client";
+import status7 from "http-status";
+import { ProductStatus as ProductStatus2, Role as Role6, SellerStatus as SellerStatus2 } from "@prisma/client";
 
 // src/shared/utils/pagination.ts
 function getPagination(query, defaultLimit = 10) {
@@ -1723,12 +2249,22 @@ var normalizeImages = (images) => {
   return;
 };
 var createProduct = async (sellerId, payload) => {
+  const seller = await prisma.user.findUnique({
+    where: { id: sellerId },
+    select: {
+      role: true,
+      sellerProfile: { select: { status: true } }
+    }
+  });
+  if (!isAdmin(seller?.role) && seller?.sellerProfile?.status !== SellerStatus2.ACTIVE) {
+    throw new AppError(status7.FORBIDDEN, "Create a free seller account before posting a product.");
+  }
   const category = await prisma.category.findFirst({
     where: { id: payload.categoryId, isActive: true },
     select: { id: true }
   });
   if (!category) {
-    throw new AppError(status6.BAD_REQUEST, "Category not found");
+    throw new AppError(status7.BAD_REQUEST, "Category not found");
   }
   const data = await prisma.product.create({
     data: {
@@ -1776,10 +2312,10 @@ var getAllProducts = async (query = {}) => {
   if (typeof query.categoryId === "string" && query.categoryId) {
     where.categoryId = query.categoryId;
   }
-  if (typeof query.status === "string" && Object.values(ProductStatus).includes(query.status)) {
+  if (typeof query.status === "string" && Object.values(ProductStatus2).includes(query.status)) {
     where.status = query.status;
   } else if (!where.sellerId) {
-    where.status = ProductStatus.ACTIVE;
+    where.status = ProductStatus2.ACTIVE;
   }
   if (typeof query.listingType === "string" && query.listingType) {
     where.listingType = query.listingType;
@@ -1832,7 +2368,7 @@ var searchProducts = async (query) => {
   const searchTerm = typeof query.searchTerm === "string" ? query.searchTerm.trim() : "";
   const where = {
     isDeleted: false,
-    status: ProductStatus.ACTIVE,
+    status: ProductStatus2.ACTIVE,
     ...searchTerm ? {
       OR: [
         {
@@ -1872,7 +2408,7 @@ var searchProducts = async (query) => {
 };
 var getProductById = async (id) => {
   if (!id) {
-    throw new AppError(status6.BAD_REQUEST, "Product ID is required");
+    throw new AppError(status7.BAD_REQUEST, "Product ID is required");
   }
   const data = await prisma.product.findFirst({
     where: { id, isDeleted: false },
@@ -1882,7 +2418,7 @@ var getProductById = async (id) => {
     }
   });
   if (!data) {
-    throw new AppError(status6.NOT_FOUND, "Product not found");
+    throw new AppError(status7.NOT_FOUND, "Product not found");
   }
   return data;
 };
@@ -1892,10 +2428,10 @@ var assertCanModifyProduct = async (id, user) => {
     select: { id: true, sellerId: true, status: true }
   });
   if (!product) {
-    throw new AppError(status6.NOT_FOUND, "Product not found");
+    throw new AppError(status7.NOT_FOUND, "Product not found");
   }
   if (product.sellerId !== user.id && !isAdmin(user.role)) {
-    throw new AppError(status6.FORBIDDEN, "You can only modify your own products");
+    throw new AppError(status7.FORBIDDEN, "You can only modify your own products");
   }
   return product;
 };
@@ -1930,8 +2466,8 @@ var updateProduct = async (id, user, payload) => {
   if (payload.deliveryDays !== undefined)
     data.deliveryDays = payload.deliveryDays;
   if (payload.status !== undefined) {
-    if (payload.status === ProductStatus.BANNED && !isAdmin(user.role)) {
-      throw new AppError(status6.FORBIDDEN, "Only admin can ban a product");
+    if (payload.status === ProductStatus2.BANNED && !isAdmin(user.role)) {
+      throw new AppError(status7.FORBIDDEN, "Only admin can ban a product");
     }
     data.status = payload.status;
   }
@@ -1966,7 +2502,7 @@ var createProduct2 = catchAsync(async (req, res) => {
   const payload = req.body;
   const data = await productService.createProduct(sellerId, payload);
   sendResponse(res, {
-    status: status7.CREATED,
+    status: status8.CREATED,
     success: true,
     message: `Product created successfully under category`,
     data
@@ -1976,7 +2512,7 @@ var getAllProducts2 = catchAsync(async (req, res) => {
   const { data, meta } = await productService.getAllProducts(req.query);
   res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=30");
   sendResponse(res, {
-    status: status7.OK,
+    status: status8.OK,
     success: true,
     message: "Products fetched successfully",
     data,
@@ -1987,7 +2523,7 @@ var searchProducts2 = catchAsync(async (req, res) => {
   const { data, meta } = await productService.searchProducts(req.query);
   res.setHeader("Cache-Control", "public, max-age=30, stale-while-revalidate=30");
   sendResponse(res, {
-    status: status7.OK,
+    status: status8.OK,
     success: true,
     message: "Search results fetched successfully",
     data,
@@ -1998,7 +2534,7 @@ var getProductById2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const data = await productService.getProductById(id);
   sendResponse(res, {
-    status: status7.OK,
+    status: status8.OK,
     success: true,
     message: "Product fetched successfully",
     data
@@ -2009,7 +2545,7 @@ var updateProduct2 = catchAsync(async (req, res) => {
   const payload = req.body;
   const data = await productService.updateProduct(id, req.user, payload);
   sendResponse(res, {
-    status: status7.OK,
+    status: status8.OK,
     success: true,
     message: "Product updated successfully",
     data
@@ -2019,7 +2555,7 @@ var deleteProduct2 = catchAsync(async (req, res) => {
   const { id } = req.params;
   const data = await productService.deleteProduct(id, req.user);
   sendResponse(res, {
-    status: status7.OK,
+    status: status8.OK,
     success: true,
     message: "Product deleted successfully",
     data
@@ -2051,7 +2587,7 @@ var validateRequest = (schema) => {
 
 // src/zod/product.validation.ts
 import { z } from "zod";
-import { Currency, ListingType, ProductCondition, ProductStatus as ProductStatus2 } from "@prisma/client";
+import { Currency, ListingType, ProductCondition, ProductStatus as ProductStatus3 } from "@prisma/client";
 var createProductSchema = z.object({
   body: z.object({
     productTitle: z.string().min(3, "Title must be at least 3 characters").max(255),
@@ -2069,7 +2605,7 @@ var createProductSchema = z.object({
     productCondition: z.nativeEnum(ProductCondition).optional(),
     listingType: z.nativeEnum(ListingType).optional(),
     deliveryDays: z.number().int().positive("Delivery days must be a positive number"),
-    status: z.nativeEnum(ProductStatus2).optional(),
+    status: z.nativeEnum(ProductStatus3).optional(),
     isFeatured: z.boolean().optional()
   })
 });
@@ -2088,7 +2624,7 @@ var updateProductSchema = z.object({
     listingType: z.nativeEnum(ListingType).optional(),
     deliveryDays: z.number().int().positive().optional(),
     revisions: z.number().int().positive().optional(),
-    status: z.nativeEnum(ProductStatus2).optional(),
+    status: z.nativeEnum(ProductStatus3).optional(),
     isFeatured: z.boolean().optional(),
     expiresAt: z.string().datetime().optional()
   })
@@ -2112,7 +2648,7 @@ var productRoutes = router2;
 import { Router as Router3 } from "express";
 
 // src/modules/category/category.controller.ts
-import { status as status8 } from "http-status";
+import { status as status9 } from "http-status";
 
 // src/modules/category/category.service.ts
 var CATEGORY_CACHE_NAMESPACE = "categories";
@@ -2196,7 +2732,7 @@ var createCategory2 = catchAsync(async (req, res) => {
   const payload = req.body;
   const data = await categoryService.createCategory(payload);
   sendResponse(res, {
-    status: status8.CREATED,
+    status: status9.CREATED,
     success: true,
     message: "Category created successfully",
     data
@@ -2206,7 +2742,7 @@ var getAllCategories2 = catchAsync(async (req, res) => {
   const data = await categoryService.getAllCategories();
   res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=60");
   sendResponse(res, {
-    status: status8.OK,
+    status: status9.OK,
     success: true,
     message: "Categories fetched successfully",
     data
@@ -2216,7 +2752,7 @@ var getCategoryById2 = catchAsync(async (req, res) => {
   const id = req.params.id;
   const data = await categoryService.getCategoryById(id);
   sendResponse(res, {
-    status: status8.OK,
+    status: status9.OK,
     success: true,
     message: "Category fetched successfully",
     data
@@ -2226,7 +2762,7 @@ var getCategoryBySlug2 = catchAsync(async (req, res) => {
   const { slug } = req.params;
   const data = await categoryService.getCategoryBySlug(slug);
   sendResponse(res, {
-    status: status8.OK,
+    status: status9.OK,
     success: true,
     message: "Category fetched successfully",
     data
@@ -2237,7 +2773,7 @@ var updateCategory2 = catchAsync(async (req, res) => {
   const payload = req.body;
   const data = await categoryService.updateCategory(id, payload);
   sendResponse(res, {
-    status: status8.OK,
+    status: status9.OK,
     success: true,
     message: "Category updated successfully",
     data
@@ -2247,7 +2783,7 @@ var deleteCategory2 = catchAsync(async (req, res) => {
   const id = req.params.id;
   const data = await categoryService.deleteCategory(id);
   sendResponse(res, {
-    status: status8.OK,
+    status: status9.OK,
     success: true,
     message: "Category deleted successfully",
     data
@@ -2306,10 +2842,10 @@ import rateLimit2 from "express-rate-limit";
 import { Role as Role10 } from "@prisma/client";
 
 // src/modules/payment/payment.controller.ts
-import status13 from "http-status";
+import status14 from "http-status";
 
 // src/modules/payment/payment.config.ts
-import status9 from "http-status";
+import status10 from "http-status";
 import Stripe from "stripe";
 var envValue = (name) => {
   const value = process.env[name]?.trim();
@@ -2318,7 +2854,7 @@ var envValue = (name) => {
   }
   return value;
 };
-var notConfigured = (missing) => new AppError(status9.SERVICE_UNAVAILABLE, `payment not configured (missing: ${missing.join(", ")})`);
+var notConfigured = (missing) => new AppError(status10.SERVICE_UNAVAILABLE, `payment not configured (missing: ${missing.join(", ")})`);
 var frontendUrl = () => (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/$/, "");
 var backendUrl = () => (process.env.BACKEND_URL || process.env.APP_URL || "http://localhost:5000").replace(/\/$/, "");
 var stripeClient = null;
@@ -2372,45 +2908,45 @@ var logPaymentInfo = (context, meta = {}) => {
 
 // src/modules/payment/payment.service.ts
 import { randomBytes } from "crypto";
-import status12 from "http-status";
+import status13 from "http-status";
 import { PaymentMethod as PaymentMethod2 } from "@prisma/client";
 
 // src/modules/order/order.service.ts
-import status11 from "http-status";
+import status12 from "http-status";
 import {
-  OrderStatus,
+  OrderStatus as OrderStatus2,
   PaymentMethod,
   PaymentStatus,
-  Prisma as Prisma4,
-  ProductStatus as ProductStatus3,
+  Prisma as Prisma5,
+  ProductStatus as ProductStatus4,
   Role as Role9,
-  SellerEarningStatus
+  SellerEarningStatus as SellerEarningStatus2
 } from "@prisma/client";
 
 // src/modules/coupon/coupon.service.ts
-import status10 from "http-status";
-import { CouponType, Prisma as Prisma2 } from "@prisma/client";
+import status11 from "http-status";
+import { CouponType, Prisma as Prisma3 } from "@prisma/client";
 var normalizeCode = (code) => code.trim().toUpperCase();
 var calculateDiscount = (coupon, subtotal) => {
-  const sub = new Prisma2.Decimal(subtotal);
-  const raw = coupon.type === CouponType.PERCENT ? sub.mul(coupon.value).div(100) : new Prisma2.Decimal(coupon.value);
-  return Prisma2.Decimal.min(raw, sub).toDecimalPlaces(2, Prisma2.Decimal.ROUND_HALF_UP);
+  const sub = new Prisma3.Decimal(subtotal);
+  const raw = coupon.type === CouponType.PERCENT ? sub.mul(coupon.value).div(100) : new Prisma3.Decimal(coupon.value);
+  return Prisma3.Decimal.min(raw, sub).toDecimalPlaces(2, Prisma3.Decimal.ROUND_HALF_UP);
 };
 var assertUsable = (coupon, subtotal) => {
   if (!coupon)
-    throw new AppError(status10.NOT_FOUND, "Coupon code not found");
+    throw new AppError(status11.NOT_FOUND, "Coupon code not found");
   if (!coupon.isActive)
-    throw new AppError(status10.BAD_REQUEST, "This coupon is not active");
+    throw new AppError(status11.BAD_REQUEST, "This coupon is not active");
   if (coupon.expiresAt && coupon.expiresAt.getTime() < Date.now())
-    throw new AppError(status10.BAD_REQUEST, "This coupon has expired");
+    throw new AppError(status11.BAD_REQUEST, "This coupon has expired");
   if (coupon.usageLimit !== null && coupon.usedCount >= coupon.usageLimit)
-    throw new AppError(status10.BAD_REQUEST, "This coupon usage limit is reached");
+    throw new AppError(status11.BAD_REQUEST, "This coupon usage limit is reached");
   if (subtotal.lessThan(coupon.minOrder))
-    throw new AppError(status10.BAD_REQUEST, `This coupon needs a minimum order of ${coupon.minOrder.toString()}`);
+    throw new AppError(status11.BAD_REQUEST, `This coupon needs a minimum order of ${coupon.minOrder.toString()}`);
   return coupon;
 };
 var validateCoupon = async (code, subtotal) => {
-  const sub = new Prisma2.Decimal(subtotal).toDecimalPlaces(2);
+  const sub = new Prisma3.Decimal(subtotal).toDecimalPlaces(2);
   const coupon = await prisma.coupon.findUnique({
     where: { code: normalizeCode(code) }
   });
@@ -2439,7 +2975,7 @@ var applyCouponInTransaction = async (tx, code, subtotal) => {
     data: { usedCount: { increment: 1 } }
   });
   if (claimed.count !== 1) {
-    throw new AppError(status10.CONFLICT, "This coupon usage limit is reached");
+    throw new AppError(status11.CONFLICT, "This coupon usage limit is reached");
   }
   return {
     code: coupon.code,
@@ -2451,7 +2987,7 @@ var createCoupon = async (payload) => {
   const code = normalizeCode(payload.code);
   const existing = await prisma.coupon.findUnique({ where: { code } });
   if (existing)
-    throw new AppError(status10.CONFLICT, "A coupon with this code already exists");
+    throw new AppError(status11.CONFLICT, "A coupon with this code already exists");
   const coupon = await prisma.coupon.create({
     data: {
       code,
@@ -2477,7 +3013,7 @@ var createCoupon = async (payload) => {
 var updateCoupon = async (id, payload) => {
   const existing = await prisma.coupon.findUnique({ where: { id } });
   if (!existing)
-    throw new AppError(status10.NOT_FOUND, "Coupon not found");
+    throw new AppError(status11.NOT_FOUND, "Coupon not found");
   return prisma.coupon.update({
     where: { id },
     data: {
@@ -2493,7 +3029,7 @@ var updateCoupon = async (id, payload) => {
 var deleteCoupon = async (id) => {
   const existing = await prisma.coupon.findUnique({ where: { id } });
   if (!existing)
-    throw new AppError(status10.NOT_FOUND, "Coupon not found");
+    throw new AppError(status11.NOT_FOUND, "Coupon not found");
   await prisma.coupon.delete({ where: { id } });
   return { id };
 };
@@ -2508,7 +3044,7 @@ var couponService = {
 };
 
 // src/modules/site-setting/site-setting.service.ts
-import { FestivalTheme, Prisma as Prisma3 } from "@prisma/client";
+import { FestivalTheme, Prisma as Prisma4 } from "@prisma/client";
 var getTheme = async () => {
   const setting = await prisma.siteSetting.findUnique({
     where: { id: "site" }
@@ -2646,13 +3182,13 @@ var getOrderPricing = async (client = prisma) => {
     });
     return {
       commissionPercent: setting?.commissionPercent !== null && setting?.commissionPercent !== undefined ? Number(setting.commissionPercent) : envVars.PLATFORM_COMMISSION_PERCENT,
-      deliveryCharge: new Prisma3.Decimal(setting?.deliveryCharge ?? 0).toDecimalPlaces(2)
+      deliveryCharge: new Prisma4.Decimal(setting?.deliveryCharge ?? 0).toDecimalPlaces(2)
     };
   } catch (error) {
     console.warn("[site-settings] Order pricing fallback to env:", error);
     return {
       commissionPercent: envVars.PLATFORM_COMMISSION_PERCENT,
-      deliveryCharge: new Prisma3.Decimal(0)
+      deliveryCharge: new Prisma4.Decimal(0)
     };
   }
 };
@@ -2691,15 +3227,15 @@ var orderInclude = {
 };
 var serializeOrder = (order) => ({
   ...order,
-  paymentStatus: order.status === OrderStatus.CANCELLED ? "CANCELLED" : order.paidAt || order.payments.some((p) => p.status === PaymentStatus.COMPLETED) ? "PAID" : "PENDING"
+  paymentStatus: order.status === OrderStatus2.CANCELLED ? "CANCELLED" : order.paidAt || order.payments.some((p) => p.status === PaymentStatus.COMPLETED) ? "PAID" : "PENDING"
 });
 var calculateCommission = (grossAmount, commissionPercent = envVars.PLATFORM_COMMISSION_PERCENT) => {
-  const gross = new Prisma4.Decimal(grossAmount);
-  const commissionAmount = gross.mul(commissionPercent).div(100).toDecimalPlaces(2, Prisma4.Decimal.ROUND_HALF_UP);
+  const gross = new Prisma5.Decimal(grossAmount);
+  const commissionAmount = gross.mul(commissionPercent).div(100).toDecimalPlaces(2, Prisma5.Decimal.ROUND_HALF_UP);
   const sellerAmount = gross.minus(commissionAmount).toDecimalPlaces(2);
   return {
     grossAmount: gross.toDecimalPlaces(2),
-    commissionPercent: new Prisma4.Decimal(commissionPercent),
+    commissionPercent: new Prisma5.Decimal(commissionPercent),
     commissionAmount,
     sellerAmount
   };
@@ -2767,24 +3303,24 @@ var createOrder = async (buyerId, payload) => {
       where: { id: { in: productIds }, isDeleted: false }
     });
     if (products.length !== productIds.length) {
-      throw new AppError(status11.NOT_FOUND, "One or more products not found");
+      throw new AppError(status12.NOT_FOUND, "One or more products not found");
     }
     for (const product of products) {
-      if (product.status !== ProductStatus3.ACTIVE) {
-        throw new AppError(status11.CONFLICT, `"${product.productTitle}" is not available for order (status: ${product.status})`);
+      if (product.status !== ProductStatus4.ACTIVE) {
+        throw new AppError(status12.CONFLICT, `"${product.productTitle}" is not available for order (status: ${product.status})`);
       }
       if (product.sellerId === buyerId) {
-        throw new AppError(status11.BAD_REQUEST, "You cannot order your own product");
+        throw new AppError(status12.BAD_REQUEST, "You cannot order your own product");
       }
     }
     const currencies = new Set(products.map((p) => p.currency));
     if (currencies.size > 1) {
-      throw new AppError(status11.BAD_REQUEST, "All products in one order must have the same currency");
+      throw new AppError(status12.BAD_REQUEST, "All products in one order must have the same currency");
     }
     const currency = products[0].currency;
     const items = payload.items.map((item) => {
       const product = products.find((p) => p.id === item.productId);
-      const unitPrice = new Prisma4.Decimal(product.price);
+      const unitPrice = new Prisma5.Decimal(product.price);
       return {
         productId: product.id,
         sellerId: product.sellerId,
@@ -2794,10 +3330,10 @@ var createOrder = async (buyerId, payload) => {
         totalPrice: unitPrice.mul(item.quantity).toDecimalPlaces(2)
       };
     });
-    const subtotal = items.reduce((sum, item) => sum.plus(item.totalPrice), new Prisma4.Decimal(0)).toDecimalPlaces(2);
+    const subtotal = items.reduce((sum, item) => sum.plus(item.totalPrice), new Prisma5.Decimal(0)).toDecimalPlaces(2);
     const shippingFee = pricing.deliveryCharge;
     let couponCode = null;
-    let discountAmount = new Prisma4.Decimal(0);
+    let discountAmount = new Prisma5.Decimal(0);
     if (payload.couponCode) {
       const applied = await applyCouponInTransaction(tx, payload.couponCode, subtotal);
       couponCode = applied.code;
@@ -2805,16 +3341,16 @@ var createOrder = async (buyerId, payload) => {
     }
     const totalAmount = subtotal.plus(shippingFee).minus(discountAmount).toDecimalPlaces(2);
     const reserved = await tx.product.updateMany({
-      where: { id: { in: productIds }, status: ProductStatus3.ACTIVE },
-      data: { status: ProductStatus3.RESERVED }
+      where: { id: { in: productIds }, status: ProductStatus4.ACTIVE },
+      data: { status: ProductStatus4.RESERVED }
     });
     if (reserved.count !== productIds.length) {
-      throw new AppError(status11.CONFLICT, "One or more products were just reserved by another buyer");
+      throw new AppError(status12.CONFLICT, "One or more products were just reserved by another buyer");
     }
     return tx.order.create({
       data: {
         buyerId,
-        status: OrderStatus.PENDING,
+        status: OrderStatus2.PENDING,
         paymentMethod: payload.paymentMethod ?? PaymentMethod.CASH_ON_DELIVERY,
         currency,
         subtotal,
@@ -2848,7 +3384,7 @@ var createOrder = async (buyerId, payload) => {
 var getMyOrders = async (buyerId, query = {}) => {
   const { page, limit, skip, take } = getPagination(query, 10);
   const where = { buyerId };
-  if (typeof query.status === "string" && Object.values(OrderStatus).includes(query.status)) {
+  if (typeof query.status === "string" && Object.values(OrderStatus2).includes(query.status)) {
     where.status = query.status;
   }
   const [orders, total] = await Promise.all([
@@ -2869,7 +3405,7 @@ var getMyOrders = async (buyerId, query = {}) => {
 var getAllOrders = async (query = {}) => {
   const { page, limit, skip, take } = getPagination(query, 20);
   const where = {};
-  if (typeof query.status === "string" && Object.values(OrderStatus).includes(query.status)) {
+  if (typeof query.status === "string" && Object.values(OrderStatus2).includes(query.status)) {
     where.status = query.status;
   }
   const [orders, total] = await Promise.all([
@@ -2893,12 +3429,12 @@ var getOrderById = async (id, user) => {
     include: orderInclude
   });
   if (!order) {
-    throw new AppError(status11.NOT_FOUND, "Order not found");
+    throw new AppError(status12.NOT_FOUND, "Order not found");
   }
   const isBuyer = order.buyerId === user.id;
   const isSeller = order.items.some((item) => item.sellerId === user.id);
   if (!isBuyer && !isSeller && !isAdmin2(user.role)) {
-    throw new AppError(status11.FORBIDDEN, "You cannot view this order");
+    throw new AppError(status12.FORBIDDEN, "You cannot view this order");
   }
   return serializeOrder(order);
 };
@@ -2910,22 +3446,22 @@ var markOrderPaid = async (orderId, paymentInfo = {}) => {
       include: { items: true }
     });
     if (!order) {
-      throw new AppError(status11.NOT_FOUND, "Order not found");
+      throw new AppError(status12.NOT_FOUND, "Order not found");
     }
-    if (order.status === OrderStatus.CANCELLED) {
-      throw new AppError(status11.CONFLICT, "Cannot pay for a cancelled order");
+    if (order.status === OrderStatus2.CANCELLED) {
+      throw new AppError(status12.CONFLICT, "Cannot pay for a cancelled order");
     }
     if (paymentInfo.amount !== undefined && Math.abs(paymentInfo.amount - Number(order.totalAmount)) > 0.01) {
-      throw new AppError(status11.CONFLICT, "Paid amount does not match order total");
+      throw new AppError(status12.CONFLICT, "Paid amount does not match order total");
     }
     if (paymentInfo.currency && paymentInfo.currency !== order.currency) {
-      throw new AppError(status11.CONFLICT, "Paid currency does not match order currency");
+      throw new AppError(status12.CONFLICT, "Paid currency does not match order currency");
     }
     let existingPayment = paymentInfo.transactionId ? await tx.payment.findUnique({
       where: { transactionId: paymentInfo.transactionId }
     }) : null;
     if (existingPayment && existingPayment.orderId !== orderId) {
-      throw new AppError(status11.CONFLICT, "Transaction already used for another order");
+      throw new AppError(status12.CONFLICT, "Transaction already used for another order");
     }
     if (!existingPayment) {
       existingPayment = await tx.payment.findFirst({
@@ -2960,14 +3496,14 @@ var markOrderPaid = async (orderId, paymentInfo = {}) => {
     await tx.order.update({
       where: { id: orderId },
       data: {
-        ...order.status === OrderStatus.PENDING ? { status: OrderStatus.PAID } : {},
+        ...order.status === OrderStatus2.PENDING ? { status: OrderStatus2.PAID } : {},
         ...order.paidAt ? {} : { paidAt: new Date },
         ...paymentInfo.method ? { paymentMethod: paymentInfo.method } : {}
       }
     });
     await tx.product.updateMany({
       where: { id: { in: order.items.map((item) => item.productId) } },
-      data: { status: ProductStatus3.SOLD }
+      data: { status: ProductStatus4.SOLD }
     });
     for (const item of order.items) {
       const existing = await tx.sellerEarning.findUnique({
@@ -2986,7 +3522,7 @@ var markOrderPaid = async (orderId, paymentInfo = {}) => {
           commissionAmount: commission.commissionAmount,
           sellerAmount: commission.sellerAmount,
           currency: order.currency,
-          status: SellerEarningStatus.PENDING
+          status: SellerEarningStatus2.PENDING
         }
       });
     }
@@ -3007,10 +3543,10 @@ var markOrderPaid = async (orderId, paymentInfo = {}) => {
   return serializeOrder(result);
 };
 var ALLOWED_TRANSITIONS = {
-  PENDING: [OrderStatus.PAID, OrderStatus.CANCELLED],
-  PAID: [OrderStatus.SHIPPED, OrderStatus.CANCELLED],
-  SHIPPED: [OrderStatus.DELIVERED],
-  DELIVERED: [OrderStatus.COMPLETED],
+  PENDING: [OrderStatus2.PAID, OrderStatus2.CANCELLED],
+  PAID: [OrderStatus2.SHIPPED, OrderStatus2.CANCELLED],
+  SHIPPED: [OrderStatus2.DELIVERED],
+  DELIVERED: [OrderStatus2.COMPLETED],
   COMPLETED: [],
   CANCELLED: []
 };
@@ -3020,7 +3556,7 @@ var updateOrderStatus = async (id, payload) => {
     include: { items: true }
   });
   if (!order) {
-    throw new AppError(status11.NOT_FOUND, "Order not found");
+    throw new AppError(status12.NOT_FOUND, "Order not found");
   }
   if (order.status === payload.status) {
     if (payload.trackingNumber) {
@@ -3031,36 +3567,36 @@ var updateOrderStatus = async (id, payload) => {
       });
       return serializeOrder(updated);
     }
-    throw new AppError(status11.BAD_REQUEST, `Order is already ${payload.status}`);
+    throw new AppError(status12.BAD_REQUEST, `Order is already ${payload.status}`);
   }
   if (!ALLOWED_TRANSITIONS[order.status].includes(payload.status)) {
-    throw new AppError(status11.BAD_REQUEST, `Cannot change order status from ${order.status} to ${payload.status}`);
+    throw new AppError(status12.BAD_REQUEST, `Cannot change order status from ${order.status} to ${payload.status}`);
   }
-  if (payload.status === OrderStatus.PAID) {
+  if (payload.status === OrderStatus2.PAID) {
     return markOrderPaid(id, { method: order.paymentMethod });
   }
   const updated = await prisma.$transaction(async (tx) => {
-    if (payload.status === OrderStatus.CANCELLED) {
+    if (payload.status === OrderStatus2.CANCELLED) {
       await tx.product.updateMany({
         where: {
           id: { in: order.items.map((item) => item.productId) },
-          status: { in: [ProductStatus3.RESERVED, ProductStatus3.SOLD] }
+          status: { in: [ProductStatus4.RESERVED, ProductStatus4.SOLD] }
         },
-        data: { status: ProductStatus3.ACTIVE }
+        data: { status: ProductStatus4.ACTIVE }
       });
       await tx.sellerEarning.updateMany({
-        where: { orderId: id, status: { not: SellerEarningStatus.PAID } },
-        data: { status: SellerEarningStatus.CANCELLED }
+        where: { orderId: id, status: { not: SellerEarningStatus2.PAID } },
+        data: { status: SellerEarningStatus2.CANCELLED }
       });
       await tx.payment.updateMany({
         where: { orderId: id, status: PaymentStatus.COMPLETED },
         data: { status: PaymentStatus.REFUNDED, refundedAt: new Date }
       });
     }
-    if (payload.status === OrderStatus.COMPLETED) {
+    if (payload.status === OrderStatus2.COMPLETED) {
       await tx.sellerEarning.updateMany({
-        where: { orderId: id, status: SellerEarningStatus.PENDING },
-        data: { status: SellerEarningStatus.AVAILABLE }
+        where: { orderId: id, status: SellerEarningStatus2.PENDING },
+        data: { status: SellerEarningStatus2.AVAILABLE }
       });
     }
     return tx.order.update({
@@ -3116,26 +3652,26 @@ var orderBuyerId = (order) => order.buyerId ?? order.userId ?? order.customerId;
 var getPayableOrder = async (orderId, buyerId) => {
   const order = await db.order.findUnique({ where: { id: orderId } });
   if (!order)
-    throw new AppError(status12.NOT_FOUND, "Order not found");
+    throw new AppError(status13.NOT_FOUND, "Order not found");
   const ownerId = orderBuyerId(order);
   if (ownerId && ownerId !== buyerId) {
-    throw new AppError(status12.FORBIDDEN, "This order does not belong to you");
+    throw new AppError(status13.FORBIDDEN, "This order does not belong to you");
   }
   if (order.status === "CANCELLED") {
-    throw new AppError(status12.CONFLICT, "Cancelled order cannot be paid");
+    throw new AppError(status13.CONFLICT, "Cancelled order cannot be paid");
   }
   if (order.paymentStatus === "PAID" || order.status === "PAID") {
-    throw new AppError(status12.CONFLICT, "Order is already paid");
+    throw new AppError(status13.CONFLICT, "Order is already paid");
   }
   const total = orderTotal(order);
   if (!Number.isFinite(total) || total <= 0) {
-    throw new AppError(status12.BAD_REQUEST, "Order total is invalid");
+    throw new AppError(status13.BAD_REQUEST, "Order total is invalid");
   }
   const completed = await db.payment.findFirst({
     where: { orderId, status: "COMPLETED" }
   });
   if (completed) {
-    throw new AppError(status12.CONFLICT, "Order is already paid");
+    throw new AppError(status13.CONFLICT, "Order is already paid");
   }
   return { order, total };
 };
@@ -3236,7 +3772,7 @@ var createStripeCheckout = async (orderId, buyer) => {
   const { order, total } = await getPayableOrder(orderId, buyer.id);
   const currency = (order.currency || "USD").toUpperCase();
   if (currency === "BDT") {
-    throw new AppError(status12.BAD_REQUEST, "Stripe does not support BDT orders, please pay with bKash");
+    throw new AppError(status13.BAD_REQUEST, "Stripe does not support BDT orders, please pay with bKash");
   }
   const payment = await createPendingPayment({
     orderId,
@@ -3278,7 +3814,7 @@ var createStripeCheckout = async (orderId, buyer) => {
     });
     if (error instanceof AppError)
       throw error;
-    throw new AppError(status12.BAD_GATEWAY, "Could not create Stripe checkout session");
+    throw new AppError(status13.BAD_GATEWAY, "Could not create Stripe checkout session");
   }
 };
 var findPaymentForStripeSession = async (session) => {
@@ -3397,7 +3933,7 @@ var bkashGrantToken = async () => {
   });
   const data = await response.json().catch(() => null);
   if (!response.ok || !data?.id_token) {
-    throw new AppError(status12.BAD_GATEWAY, `bKash token grant failed: ${data?.statusMessage || `HTTP ${response.status}`}`);
+    throw new AppError(status13.BAD_GATEWAY, `bKash token grant failed: ${data?.statusMessage || `HTTP ${response.status}`}`);
   }
   bkashTokenCache = { token: data.id_token, expiresAt: Date.now() + 50 * 60 * 1000 };
   return data.id_token;
@@ -3417,7 +3953,7 @@ var bkashPost = async (path, body) => {
   });
   const data = await response.json().catch(() => null);
   if (!data) {
-    throw new AppError(status12.BAD_GATEWAY, `bKash request failed: HTTP ${response.status}`);
+    throw new AppError(status13.BAD_GATEWAY, `bKash request failed: HTTP ${response.status}`);
   }
   return data;
 };
@@ -3426,10 +3962,10 @@ var createBkashPayment = async (orderId, buyer) => {
   const { order, total } = await getPayableOrder(orderId, buyer.id);
   const currency = (order.currency || "BDT").toUpperCase();
   if (currency !== "BDT") {
-    throw new AppError(status12.BAD_REQUEST, "bKash only supports BDT orders, please pay with Stripe");
+    throw new AppError(status13.BAD_REQUEST, "bKash only supports BDT orders, please pay with Stripe");
   }
   if (total < 1) {
-    throw new AppError(status12.BAD_REQUEST, "bKash payment amount is too small");
+    throw new AppError(status13.BAD_REQUEST, "bKash payment amount is too small");
   }
   const invoiceNumber = `OPP${Date.now()}${randomBytes(3).toString("hex").toUpperCase()}`;
   const payment = await createPendingPayment({
@@ -3464,10 +4000,10 @@ var createBkashPayment = async (orderId, buyer) => {
       return;
     });
     logPaymentError("bkash create failed", error, { orderId, paymentId: payment.id });
-    if (error instanceof AppError && error.statusCode === status12.SERVICE_UNAVAILABLE) {
+    if (error instanceof AppError && error.statusCode === status13.SERVICE_UNAVAILABLE) {
       throw error;
     }
-    throw new AppError(status12.BAD_GATEWAY, "Could not create bKash payment");
+    throw new AppError(status13.BAD_GATEWAY, "Could not create bKash payment");
   }
 };
 var findPaymentForBkash = async (bkashPaymentID) => {
@@ -3526,7 +4062,7 @@ var refundOrderPayment = async (orderId, reason) => {
     orderBy: { createdAt: "desc" }
   });
   if (!payment) {
-    throw new AppError(status12.NOT_FOUND, "No completed payment found for this order");
+    throw new AppError(status13.NOT_FOUND, "No completed payment found for this order");
   }
   const gateway = payment.gatewayResponse ?? {};
   const amount = Number(payment.amount);
@@ -3538,7 +4074,7 @@ var refundOrderPayment = async (orderId, reason) => {
       paymentIntentId = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
     }
     if (!paymentIntentId) {
-      throw new AppError(status12.BAD_REQUEST, "Stripe payment intent not found for refund");
+      throw new AppError(status13.BAD_REQUEST, "Stripe payment intent not found for refund");
     }
     const refund = await stripe.refunds.create({
       payment_intent: paymentIntentId,
@@ -3553,7 +4089,7 @@ var refundOrderPayment = async (orderId, reason) => {
     const bkashPaymentID = typeof gateway.bkashPaymentID === "string" ? gateway.bkashPaymentID : undefined;
     const trxID = typeof gateway.bkashTrxID === "string" ? gateway.bkashTrxID : payment.transactionId || undefined;
     if (!bkashPaymentID || !trxID) {
-      throw new AppError(status12.BAD_REQUEST, "bKash payment/trx ID not found for refund");
+      throw new AppError(status13.BAD_REQUEST, "bKash payment/trx ID not found for refund");
     }
     const data = await bkashPost("/tokenized/checkout/payment/refund", {
       paymentID: bkashPaymentID,
@@ -3563,13 +4099,13 @@ var refundOrderPayment = async (orderId, reason) => {
       reason: reason || "Order refund"
     });
     if (data.statusCode !== "0000") {
-      throw new AppError(status12.BAD_GATEWAY, `bKash refund failed: ${data.statusMessage || data.statusCode}`);
+      throw new AppError(status13.BAD_GATEWAY, `bKash refund failed: ${data.statusMessage || data.statusCode}`);
     }
     await updatePayment(payment, { status: "REFUNDED", refundedAt: new Date, refundReason: reason }, { gateway: "BKASH", bkashRefundTrxID: data.refundTrxID });
     await notifyPayment(payment, "REFUNDED");
     return { method: "BKASH", amount };
   }
-  throw new AppError(status12.BAD_REQUEST, `Refund is not supported for payment method ${payment.method}`);
+  throw new AppError(status13.BAD_REQUEST, `Refund is not supported for payment method ${payment.method}`);
 };
 var paymentService = {
   createStripeCheckout,
@@ -3583,7 +4119,7 @@ var paymentService = {
 var requireOrderId = (req) => {
   const orderId = req.body?.orderId;
   if (typeof orderId !== "string" || orderId.trim() === "") {
-    throw new AppError(status13.BAD_REQUEST, "orderId is required");
+    throw new AppError(status14.BAD_REQUEST, "orderId is required");
   }
   return orderId.trim();
 };
@@ -3596,7 +4132,7 @@ var createStripeCheckout2 = catchAsync(async (req, res) => {
   getStripe();
   const orderId = requireOrderId(req);
   const { url, paymentId } = await paymentService.createStripeCheckout(orderId, buyerOf(req));
-  res.status(status13.OK).json({
+  res.status(status14.OK).json({
     success: true,
     message: "Stripe checkout session created",
     url,
@@ -3608,7 +4144,7 @@ var stripeWebhook = catchAsync(async (req, res) => {
   const webhookSecret = getStripeWebhookSecret();
   const signature = req.headers["stripe-signature"];
   if (typeof signature !== "string" || signature === "") {
-    throw new AppError(status13.BAD_REQUEST, "Missing stripe-signature header");
+    throw new AppError(status14.BAD_REQUEST, "Missing stripe-signature header");
   }
   const rawBody = Buffer.isBuffer(req.body) ? req.body : JSON.stringify(req.body ?? {});
   let event;
@@ -3616,16 +4152,16 @@ var stripeWebhook = catchAsync(async (req, res) => {
     event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
   } catch (error) {
     logPaymentError("stripe webhook signature verification failed", error);
-    throw new AppError(status13.BAD_REQUEST, "Invalid Stripe webhook signature");
+    throw new AppError(status14.BAD_REQUEST, "Invalid Stripe webhook signature");
   }
   await paymentService.handleStripeEvent(event);
-  res.status(status13.OK).json({ received: true });
+  res.status(status14.OK).json({ received: true });
 });
 var createBkashPayment2 = catchAsync(async (req, res) => {
   getBkashConfig();
   const orderId = requireOrderId(req);
   const { gatewayUrl, paymentId } = await paymentService.createBkashPayment(orderId, buyerOf(req));
-  res.status(status13.OK).json({
+  res.status(status14.OK).json({
     success: true,
     message: "bKash payment created",
     gatewayUrl,
@@ -3634,7 +4170,7 @@ var createBkashPayment2 = catchAsync(async (req, res) => {
 });
 var redirectToOrder = (res, orderId, payment) => {
   const target = orderId ? `${frontendUrl()}/orders/${encodeURIComponent(orderId)}?payment=${payment}` : `${frontendUrl()}/orders?payment=${payment}`;
-  res.redirect(status13.SEE_OTHER, target);
+  res.redirect(status14.SEE_OTHER, target);
 };
 var bkashCallback = catchAsync(async (req, res) => {
   const bkashPaymentID = typeof req.query.paymentID === "string" ? req.query.paymentID : "";
@@ -3655,7 +4191,7 @@ var refundOrder = catchAsync(async (req, res) => {
   const orderId = requireOrderId(req);
   const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() || undefined : undefined;
   const result = await paymentService.refundOrderPayment(orderId, reason);
-  res.status(status13.OK).json({
+  res.status(status14.OK).json({
     success: true,
     message: "Refund processed",
     data: result
@@ -3701,14 +4237,14 @@ import multer from "multer";
 import { Role as Role11 } from "@prisma/client";
 
 // src/modules/media/media.controller.ts
-import status16 from "http-status";
+import status17 from "http-status";
 
 // src/modules/media/media.service.ts
-import status15 from "http-status";
+import status16 from "http-status";
 
 // src/config/media.ts
 import { v2 as cloudinary } from "cloudinary";
-import status14 from "http-status";
+import status15 from "http-status";
 cloudinary.config({
   cloud_name: envVars.CLOUDINARY.CLOUDINARY_CLOUD_NAME,
   api_key: envVars.CLOUDINARY.CLOUDINARY_API_KEY,
@@ -3719,14 +4255,14 @@ var isPlaceholder2 = (value) => !value || value.startsWith("your_") || value.sta
 var isCloudinaryConfigured = () => !isPlaceholder2(envVars.CLOUDINARY.CLOUDINARY_CLOUD_NAME) && !isPlaceholder2(envVars.CLOUDINARY.CLOUDINARY_API_KEY) && !isPlaceholder2(envVars.CLOUDINARY.CLOUDINARY_API_SECRET);
 var assertCloudinaryConfigured = () => {
   if (!isCloudinaryConfigured()) {
-    throw new AppError(status14.INTERNAL_SERVER_ERROR, "Cloudinary is not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in server .env.");
+    throw new AppError(status15.INTERNAL_SERVER_ERROR, "Cloudinary is not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in server .env.");
   }
 };
 var buildOptimizedUrl = (secureUrl, width = 1200) => secureUrl.replace("/image/upload/", `/image/upload/f_auto,q_auto,w_${width},c_limit/`);
 var uploadFileToCloudinary = async (buffer, fileName, folderName) => {
   assertCloudinaryConfigured();
   if (!buffer || !fileName) {
-    throw new AppError(status14.BAD_REQUEST, "File buffer and file name are required for upload");
+    throw new AppError(status15.BAD_REQUEST, "File buffer and file name are required for upload");
   }
   const extension = fileName.split(".").pop()?.toLocaleLowerCase();
   const fileNameWithoutExtension = fileName.split(".").slice(0, -1).join(".").toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9\-]/g, "");
@@ -3741,7 +4277,7 @@ var uploadFileToCloudinary = async (buffer, fileName, folderName) => {
     }, (error, result) => {
       if (error) {
         console.error("Cloudinary upload error:", error.message);
-        return reject(new AppError(status14.INTERNAL_SERVER_ERROR, "Failed to upload file to Cloudinary. Check Cloudinary credentials."));
+        return reject(new AppError(status15.INTERNAL_SERVER_ERROR, "Failed to upload file to Cloudinary. Check Cloudinary credentials."));
       }
       resolve(result);
     }).end(buffer);
@@ -3767,7 +4303,7 @@ var deleteFileFromCloudinary = async (url) => {
     }
   } catch (error) {
     console.error("Error deleting file from Cloudinary:", error);
-    throw new AppError(status14.INTERNAL_SERVER_ERROR, "Failed to delete file from Cloudinary");
+    throw new AppError(status15.INTERNAL_SERVER_ERROR, "Failed to delete file from Cloudinary");
   }
 };
 var cloudinaryUpload = cloudinary;
@@ -3783,18 +4319,18 @@ var ALLOWED_IMAGE_TYPES = [
 var uploadImages = async (files, folder = "opperd/products") => {
   assertCloudinaryConfigured();
   if (!files || files.length === 0) {
-    throw new AppError(status15.BAD_REQUEST, "No image file provided. Send multipart form-data with field name 'files'.");
+    throw new AppError(status16.BAD_REQUEST, "No image file provided. Send multipart form-data with field name 'files'.");
   }
   if (files.length > envVars.MEDIA_MAX_FILES) {
-    throw new AppError(status15.BAD_REQUEST, `You can upload up to ${envVars.MEDIA_MAX_FILES} images at a time.`);
+    throw new AppError(status16.BAD_REQUEST, `You can upload up to ${envVars.MEDIA_MAX_FILES} images at a time.`);
   }
   const maxBytes = envVars.MEDIA_MAX_FILE_SIZE_MB * 1024 * 1024;
   for (const file of files) {
     if (!ALLOWED_IMAGE_TYPES.includes(file.mimetype)) {
-      throw new AppError(status15.BAD_REQUEST, `"${file.originalname}" is not a supported image. Allowed: JPG, PNG, WEBP, GIF, AVIF.`);
+      throw new AppError(status16.BAD_REQUEST, `"${file.originalname}" is not a supported image. Allowed: JPG, PNG, WEBP, GIF, AVIF.`);
     }
     if (file.size > maxBytes) {
-      throw new AppError(status15.BAD_REQUEST, `"${file.originalname}" is larger than ${envVars.MEDIA_MAX_FILE_SIZE_MB}MB.`);
+      throw new AppError(status16.BAD_REQUEST, `"${file.originalname}" is larger than ${envVars.MEDIA_MAX_FILE_SIZE_MB}MB.`);
     }
   }
   const uploaded = [];
@@ -3942,7 +4478,7 @@ var uploadImages2 = catchAsync(async (req, res) => {
   const folder = typeof req.body?.folder === "string" && req.body.folder.trim() ? req.body.folder.trim() : "opperd/products";
   const result = await mediaService.uploadImages(files, folder);
   sendResponse(res, {
-    status: status16.CREATED,
+    status: status17.CREATED,
     success: true,
     message: "Images uploaded successfully",
     data: result
@@ -3957,7 +4493,7 @@ var signMedia2 = catchAsync(async (req, res) => {
   });
   const result = await mediaService.signMedia(payload);
   sendResponse(res, {
-    status: status16.OK,
+    status: status17.OK,
     success: true,
     message: "Cloudinary URL generated",
     data: result
@@ -3967,7 +4503,7 @@ var createPresign = catchAsync(async (req, res) => {
   const payload = mediaUploadPresignSchema.parse(req.body);
   const result = await mediaService.createMediaPresign(payload);
   sendResponse(res, {
-    status: status16.OK,
+    status: status17.OK,
     success: true,
     message: "Presigned upload created",
     data: result
@@ -3977,7 +4513,7 @@ var deleteUploads = catchAsync(async (req, res) => {
   const payload = mediaUploadDeleteSchema.parse(req.body);
   const result = await mediaService.deleteMediaUploads(payload);
   sendResponse(res, {
-    status: status16.OK,
+    status: status17.OK,
     success: true,
     message: "Uploads deleted",
     data: result
@@ -4018,7 +4554,7 @@ import { Role as Role12 } from "@prisma/client";
 
 // src/zod/order.validation.ts
 import { z as z4 } from "zod";
-import { OrderStatus as OrderStatus2, PaymentMethod as PaymentMethod3 } from "@prisma/client";
+import { OrderStatus as OrderStatus3, PaymentMethod as PaymentMethod3 } from "@prisma/client";
 var createOrderSchema = z4.object({
   body: z4.object({
     items: z4.array(z4.object({
@@ -4063,7 +4599,7 @@ var createOrderSchema = z4.object({
 });
 var updateOrderStatusSchema = z4.object({
   body: z4.object({
-    status: z4.nativeEnum(OrderStatus2),
+    status: z4.nativeEnum(OrderStatus3),
     trackingNumber: z4.string().min(1).max(100).optional()
   })
 });
@@ -4073,7 +4609,7 @@ var orderValidation = {
 };
 
 // src/modules/order/order.controller.ts
-import status17 from "http-status";
+import status18 from "http-status";
 var createOrder2 = catchAsync(async (req, res) => {
   const body = req.body;
   const payload = {
@@ -4090,7 +4626,7 @@ var createOrder2 = catchAsync(async (req, res) => {
   };
   const data = await orderService.createOrder(req.user.id, payload);
   sendResponse(res, {
-    status: status17.CREATED,
+    status: status18.CREATED,
     success: true,
     message: "Order placed successfully",
     data
@@ -4099,7 +4635,7 @@ var createOrder2 = catchAsync(async (req, res) => {
 var getMyOrders2 = catchAsync(async (req, res) => {
   const { data, meta } = await orderService.getMyOrders(req.user.id, req.query);
   sendResponse(res, {
-    status: status17.OK,
+    status: status18.OK,
     success: true,
     message: "My orders fetched successfully",
     data,
@@ -4109,7 +4645,7 @@ var getMyOrders2 = catchAsync(async (req, res) => {
 var getAllOrders2 = catchAsync(async (req, res) => {
   const { data, meta } = await orderService.getAllOrders(req.query);
   sendResponse(res, {
-    status: status17.OK,
+    status: status18.OK,
     success: true,
     message: "Orders fetched successfully",
     data,
@@ -4119,7 +4655,7 @@ var getAllOrders2 = catchAsync(async (req, res) => {
 var getOrderById2 = catchAsync(async (req, res) => {
   const data = await orderService.getOrderById(req.params.id, req.user);
   sendResponse(res, {
-    status: status17.OK,
+    status: status18.OK,
     success: true,
     message: "Order fetched successfully",
     data
@@ -4128,7 +4664,7 @@ var getOrderById2 = catchAsync(async (req, res) => {
 var updateOrderStatus2 = catchAsync(async (req, res) => {
   const data = await orderService.updateOrderStatus(req.params.id, req.body);
   sendResponse(res, {
-    status: status17.OK,
+    status: status18.OK,
     success: true,
     message: "Order status updated successfully",
     data
@@ -4159,10 +4695,10 @@ import { Role as Role14 } from "@prisma/client";
 
 // src/zod/dashboard.validation.ts
 import { z as z5 } from "zod";
-import { ProductStatus as ProductStatus4 } from "@prisma/client";
+import { ProductStatus as ProductStatus5 } from "@prisma/client";
 var approveProductSchema = z5.object({
   body: z5.object({
-    status: z5.enum([ProductStatus4.ACTIVE, ProductStatus4.BANNED]).optional()
+    status: z5.enum([ProductStatus5.ACTIVE, ProductStatus5.BANNED]).optional()
   }).optional().default({})
 });
 var dashboardValidation = {
@@ -4170,16 +4706,16 @@ var dashboardValidation = {
 };
 
 // src/modules/dashboard/dashboard.controller.ts
-import status19 from "http-status";
+import status20 from "http-status";
 
 // src/modules/dashboard/dashboard.service.ts
-import status18 from "http-status";
+import status19 from "http-status";
 import {
-  OrderStatus as OrderStatus3,
+  OrderStatus as OrderStatus4,
   PaymentStatus as PaymentStatus2,
-  ProductStatus as ProductStatus5,
+  ProductStatus as ProductStatus6,
   Role as Role13,
-  SellerEarningStatus as SellerEarningStatus2
+  SellerEarningStatus as SellerEarningStatus3
 } from "@prisma/client";
 var decimalToNumber = (value) => value ? Number(value) : 0;
 var getCustomerDashboard = async (userId, query = {}) => {
@@ -4200,28 +4736,28 @@ var getCustomerDashboard = async (userId, query = {}) => {
   ] = await Promise.all([
     prisma.product.count({ where: { sellerId: userId, isDeleted: false } }),
     prisma.product.count({
-      where: { sellerId: userId, isDeleted: false, status: ProductStatus5.ACTIVE }
+      where: { sellerId: userId, isDeleted: false, status: ProductStatus6.ACTIVE }
     }),
     prisma.product.count({
-      where: { sellerId: userId, isDeleted: false, status: ProductStatus5.SOLD }
+      where: { sellerId: userId, isDeleted: false, status: ProductStatus6.SOLD }
     }),
     prisma.order.count({ where: { buyerId: userId } }),
     prisma.orderItem.count({
       where: {
         sellerId: userId,
-        order: { status: { not: OrderStatus3.CANCELLED } }
+        order: { status: { not: OrderStatus4.CANCELLED } }
       }
     }),
     prisma.sellerEarning.aggregate({
-      where: { sellerId: userId, status: { not: SellerEarningStatus2.CANCELLED } },
+      where: { sellerId: userId, status: { not: SellerEarningStatus3.CANCELLED } },
       _sum: { grossAmount: true, commissionAmount: true, sellerAmount: true }
     }),
     prisma.sellerEarning.aggregate({
-      where: { sellerId: userId, status: SellerEarningStatus2.PENDING },
+      where: { sellerId: userId, status: SellerEarningStatus3.PENDING },
       _sum: { sellerAmount: true }
     }),
     prisma.sellerEarning.aggregate({
-      where: { sellerId: userId, status: SellerEarningStatus2.AVAILABLE },
+      where: { sellerId: userId, status: SellerEarningStatus3.AVAILABLE },
       _sum: { sellerAmount: true }
     }),
     prisma.product.findMany({
@@ -4312,10 +4848,10 @@ var getAdminDashboard = async () => {
     prisma.user.count({ where: { isDeleted: false } }),
     prisma.product.count({ where: { isDeleted: false } }),
     prisma.product.count({
-      where: { isDeleted: false, status: ProductStatus5.ACTIVE }
+      where: { isDeleted: false, status: ProductStatus6.ACTIVE }
     }),
     prisma.product.count({
-      where: { isDeleted: false, status: ProductStatus5.SOLD }
+      where: { isDeleted: false, status: ProductStatus6.SOLD }
     }),
     prisma.order.count(),
     prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
@@ -4324,7 +4860,7 @@ var getAdminDashboard = async () => {
       _sum: { amount: true }
     }),
     prisma.sellerEarning.aggregate({
-      where: { status: { not: SellerEarningStatus2.CANCELLED } },
+      where: { status: { not: SellerEarningStatus3.CANCELLED } },
       _sum: { grossAmount: true, commissionAmount: true, sellerAmount: true }
     }),
     prisma.order.findMany({
@@ -4355,7 +4891,7 @@ var getAdminDashboard = async () => {
       take: 10
     })
   ]);
-  const orderStatusCounts = Object.fromEntries(Object.values(OrderStatus3).map((orderStatus) => [
+  const orderStatusCounts = Object.fromEntries(Object.values(OrderStatus4).map((orderStatus) => [
     orderStatus,
     ordersByStatus.find((row) => row.status === orderStatus)?._count._all ?? 0
   ]));
@@ -4416,7 +4952,7 @@ var getAdminUsers = async (query = {}) => {
 var getAdminProducts = async (query = {}) => {
   const { page, limit, skip, take } = getPagination(query, 20);
   const where = { isDeleted: false };
-  if (typeof query.status === "string" && Object.values(ProductStatus5).includes(query.status)) {
+  if (typeof query.status === "string" && Object.values(ProductStatus6).includes(query.status)) {
     where.status = query.status;
   }
   if (typeof query.categoryId === "string" && query.categoryId) {
@@ -4445,19 +4981,19 @@ var getAdminProducts = async (query = {}) => {
   return { data, meta: buildPaginationMeta(total, page, limit) };
 };
 var approveProduct = async (id, payload = {}) => {
-  const targetStatus = payload.status ?? ProductStatus5.ACTIVE;
-  if (targetStatus !== ProductStatus5.ACTIVE && targetStatus !== ProductStatus5.BANNED) {
-    throw new AppError(status18.BAD_REQUEST, "Approve status must be ACTIVE or BANNED");
+  const targetStatus = payload.status ?? ProductStatus6.ACTIVE;
+  if (targetStatus !== ProductStatus6.ACTIVE && targetStatus !== ProductStatus6.BANNED) {
+    throw new AppError(status19.BAD_REQUEST, "Approve status must be ACTIVE or BANNED");
   }
   const product = await prisma.product.findFirst({
     where: { id, isDeleted: false },
     select: { id: true, status: true }
   });
   if (!product) {
-    throw new AppError(status18.NOT_FOUND, "Product not found");
+    throw new AppError(status19.NOT_FOUND, "Product not found");
   }
-  if (targetStatus === ProductStatus5.ACTIVE && (product.status === ProductStatus5.SOLD || product.status === ProductStatus5.RESERVED)) {
-    throw new AppError(status18.CONFLICT, `Cannot approve a ${product.status} product`);
+  if (targetStatus === ProductStatus6.ACTIVE && (product.status === ProductStatus6.SOLD || product.status === ProductStatus6.RESERVED)) {
+    throw new AppError(status19.CONFLICT, `Cannot approve a ${product.status} product`);
   }
   const updated = await prisma.product.update({
     where: { id },
@@ -4482,7 +5018,7 @@ var dashboardService = {
 var getCustomerDashboard2 = catchAsync(async (req, res) => {
   const data = await dashboardService.getCustomerDashboard(req.user.id, req.query);
   sendResponse(res, {
-    status: status19.OK,
+    status: status20.OK,
     success: true,
     message: "Customer dashboard fetched successfully",
     data
@@ -4491,7 +5027,7 @@ var getCustomerDashboard2 = catchAsync(async (req, res) => {
 var getAdminDashboard2 = catchAsync(async (_req, res) => {
   const data = await dashboardService.getAdminDashboard();
   sendResponse(res, {
-    status: status19.OK,
+    status: status20.OK,
     success: true,
     message: "Admin dashboard fetched successfully",
     data
@@ -4500,7 +5036,7 @@ var getAdminDashboard2 = catchAsync(async (_req, res) => {
 var getAdminUsers2 = catchAsync(async (req, res) => {
   const { data, meta } = await dashboardService.getAdminUsers(req.query);
   sendResponse(res, {
-    status: status19.OK,
+    status: status20.OK,
     success: true,
     message: "Users fetched successfully",
     data,
@@ -4510,7 +5046,7 @@ var getAdminUsers2 = catchAsync(async (req, res) => {
 var getAdminProducts2 = catchAsync(async (req, res) => {
   const { data, meta } = await dashboardService.getAdminProducts(req.query);
   sendResponse(res, {
-    status: status19.OK,
+    status: status20.OK,
     success: true,
     message: "Products fetched successfully",
     data,
@@ -4520,7 +5056,7 @@ var getAdminProducts2 = catchAsync(async (req, res) => {
 var approveProduct2 = catchAsync(async (req, res) => {
   const data = await dashboardService.approveProduct(req.params.id, req.body ?? {});
   sendResponse(res, {
-    status: status19.OK,
+    status: status20.OK,
     success: true,
     message: data.status === "BANNED" ? "Product banned successfully" : "Product approved successfully",
     data
@@ -4599,11 +5135,11 @@ var couponValidation = {
 };
 
 // src/modules/coupon/coupon.controller.ts
-import status20 from "http-status";
+import status21 from "http-status";
 var validateCoupon2 = catchAsync(async (req, res) => {
   const data = await couponService.validateCoupon(req.body.code, req.body.subtotal);
   sendResponse(res, {
-    status: status20.OK,
+    status: status21.OK,
     success: true,
     message: "Coupon applied successfully",
     data
@@ -4612,7 +5148,7 @@ var validateCoupon2 = catchAsync(async (req, res) => {
 var listCoupons2 = catchAsync(async (_req, res) => {
   const data = await couponService.listCoupons();
   sendResponse(res, {
-    status: status20.OK,
+    status: status21.OK,
     success: true,
     message: "Coupons fetched successfully",
     data
@@ -4621,7 +5157,7 @@ var listCoupons2 = catchAsync(async (_req, res) => {
 var createCoupon2 = catchAsync(async (req, res) => {
   const data = await couponService.createCoupon(req.body);
   sendResponse(res, {
-    status: status20.CREATED,
+    status: status21.CREATED,
     success: true,
     message: "Coupon created successfully",
     data
@@ -4630,7 +5166,7 @@ var createCoupon2 = catchAsync(async (req, res) => {
 var updateCoupon2 = catchAsync(async (req, res) => {
   const data = await couponService.updateCoupon(req.params.id, req.body);
   sendResponse(res, {
-    status: status20.OK,
+    status: status21.OK,
     success: true,
     message: "Coupon updated successfully",
     data
@@ -4639,7 +5175,7 @@ var updateCoupon2 = catchAsync(async (req, res) => {
 var deleteCoupon2 = catchAsync(async (req, res) => {
   const data = await couponService.deleteCoupon(req.params.id);
   sendResponse(res, {
-    status: status20.OK,
+    status: status21.OK,
     success: true,
     message: "Coupon deleted successfully",
     data
@@ -4687,11 +5223,11 @@ var siteSettingValidation = {
 };
 
 // src/modules/site-setting/site-setting.controller.ts
-import status21 from "http-status";
+import status22 from "http-status";
 var getTheme2 = catchAsync(async (_req, res) => {
   const data = await siteSettingService.getTheme();
   sendResponse(res, {
-    status: status21.OK,
+    status: status22.OK,
     success: true,
     message: "Site theme fetched successfully",
     data
@@ -4700,7 +5236,7 @@ var getTheme2 = catchAsync(async (_req, res) => {
 var updateTheme2 = catchAsync(async (req, res) => {
   const data = await siteSettingService.updateTheme(req.body);
   sendResponse(res, {
-    status: status21.OK,
+    status: status22.OK,
     success: true,
     message: "Site theme updated successfully",
     data
@@ -4709,7 +5245,7 @@ var updateTheme2 = catchAsync(async (req, res) => {
 var getSiteSettings2 = catchAsync(async (_req, res) => {
   const data = await siteSettingService.getSiteSettings();
   sendResponse(res, {
-    status: status21.OK,
+    status: status22.OK,
     success: true,
     message: "Site settings fetched successfully",
     data
@@ -4718,7 +5254,7 @@ var getSiteSettings2 = catchAsync(async (_req, res) => {
 var updateSiteSettings2 = catchAsync(async (req, res) => {
   const data = await siteSettingService.updateSiteSettings(req.body);
   sendResponse(res, {
-    status: status21.OK,
+    status: status22.OK,
     success: true,
     message: "Site settings updated successfully",
     data
@@ -4811,13 +5347,13 @@ var accountValidation = {
 };
 
 // src/modules/account/account.controller.ts
-import status23 from "http-status";
+import status24 from "http-status";
 
 // src/modules/account/account.service.ts
-import status22 from "http-status";
+import status23 from "http-status";
 import {
-  Prisma as Prisma6,
-  ProductStatus as ProductStatus6,
+  Prisma as Prisma7,
+  ProductStatus as ProductStatus7,
   ProfileVisibility as ProfileVisibility2,
   Role as Role17,
   UserStatus as UserStatus4
@@ -4854,13 +5390,13 @@ var serializeSettings = (user) => ({
 var getActiveUser = async (userId) => {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user || user.isDeleted || user.status === UserStatus4.DELETED) {
-    throw new AppError(status22.NOT_FOUND, "User not found");
+    throw new AppError(status23.NOT_FOUND, "User not found");
   }
   if (user.status === UserStatus4.BLOCKED) {
-    throw new AppError(status22.FORBIDDEN, "User is blocked");
+    throw new AppError(status23.FORBIDDEN, "User is blocked");
   }
   if (user.deactivatedAt) {
-    throw new AppError(status22.FORBIDDEN, "Account is deactivated. Log in again to reactivate it.");
+    throw new AppError(status23.FORBIDDEN, "Account is deactivated. Log in again to reactivate it.");
   }
   return user;
 };
@@ -4898,7 +5434,7 @@ var updateProfile3 = async (userId, payload) => {
           select: { id: true }
         });
         if (taken && taken.id !== userId) {
-          throw new AppError(status22.CONFLICT, "This username is already taken. Please choose another one.");
+          throw new AppError(status23.CONFLICT, "This username is already taken. Please choose another one.");
         }
       }
       data.username = username;
@@ -4911,8 +5447,8 @@ var updateProfile3 = async (userId, payload) => {
     });
     return serializeSettings(updated);
   } catch (error) {
-    if (error instanceof Prisma6.PrismaClientKnownRequestError && error.code === "P2002") {
-      throw new AppError(status22.CONFLICT, "This username is already taken. Please choose another one.");
+    if (error instanceof Prisma7.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new AppError(status23.CONFLICT, "This username is already taken. Please choose another one.");
     }
     throw error;
   }
@@ -4949,7 +5485,7 @@ var verifyCurrentPassword = async (userId, password, action) => {
   if (!account?.password)
     return null;
   if (!password) {
-    throw new AppError(status22.BAD_REQUEST, `Password is required to ${action}`);
+    throw new AppError(status23.BAD_REQUEST, `Password is required to ${action}`);
   }
   let matches = false;
   try {
@@ -4958,7 +5494,7 @@ var verifyCurrentPassword = async (userId, password, action) => {
     matches = false;
   }
   if (!matches) {
-    throw new AppError(status22.UNAUTHORIZED, "Current password is incorrect");
+    throw new AppError(status23.UNAUTHORIZED, "Current password is incorrect");
   }
   return account;
 };
@@ -4966,10 +5502,10 @@ var changePassword3 = async (userId, payload, currentSessionToken) => {
   await getActiveUser(userId);
   const account = await getCredentialAccount(userId);
   if (!account?.password) {
-    throw new AppError(status22.BAD_REQUEST, "This account uses Google sign-in and has no password to change.");
+    throw new AppError(status23.BAD_REQUEST, "This account uses Google sign-in and has no password to change.");
   }
   if (payload.newPassword === payload.currentPassword) {
-    throw new AppError(status22.BAD_REQUEST, "New password must be different from the current password");
+    throw new AppError(status23.BAD_REQUEST, "New password must be different from the current password");
   }
   await verifyCurrentPassword(userId, payload.currentPassword, "change your password");
   const hashed = await hashPassword(payload.newPassword);
@@ -5008,7 +5544,7 @@ var logoutAll = async (userId) => {
 var deactivateAccount = async (userId, payload) => {
   const user = await getActiveUser(userId);
   if (user.role === Role17.SUPER_ADMIN) {
-    throw new AppError(status22.BAD_REQUEST, "Super admin account cannot be deactivated");
+    throw new AppError(status23.BAD_REQUEST, "Super admin account cannot be deactivated");
   }
   await verifyCurrentPassword(userId, payload.password, "deactivate your account");
   const deactivatedAt = new Date;
@@ -5024,7 +5560,7 @@ var deactivateAccount = async (userId, payload) => {
 var deleteAccount = async (userId, payload) => {
   const user = await getActiveUser(userId);
   if (user.role === Role17.SUPER_ADMIN) {
-    throw new AppError(status22.BAD_REQUEST, "Super admin account cannot be deleted");
+    throw new AppError(status23.BAD_REQUEST, "Super admin account cannot be deleted");
   }
   await verifyCurrentPassword(userId, payload.password, "delete your account");
   const deletedAt = new Date;
@@ -5039,8 +5575,8 @@ var deleteAccount = async (userId, payload) => {
       }
     }),
     prisma.product.updateMany({
-      where: { sellerId: userId, status: ProductStatus6.ACTIVE },
-      data: { status: ProductStatus6.DRAFT }
+      where: { sellerId: userId, status: ProductStatus7.ACTIVE },
+      data: { status: ProductStatus7.DRAFT }
     }),
     prisma.session.deleteMany({ where: { userId } })
   ]);
@@ -5050,7 +5586,7 @@ var getPublicProfile = async (rawUsername) => {
   const username = rawUsername.trim().toLowerCase();
   const user = await prisma.user.findUnique({ where: { username } });
   if (!user || user.isDeleted || user.status === UserStatus4.DELETED || user.deactivatedAt) {
-    throw new AppError(status22.NOT_FOUND, "Profile not found");
+    throw new AppError(status23.NOT_FOUND, "Profile not found");
   }
   if (user.profileVisibility === ProfileVisibility2.PRIVATE) {
     return {
@@ -5063,7 +5599,7 @@ var getPublicProfile = async (rawUsername) => {
   const activeProductCount = await prisma.product.count({
     where: {
       sellerId: user.id,
-      status: ProductStatus6.ACTIVE,
+      status: ProductStatus7.ACTIVE,
       isDeleted: false
     }
   });
@@ -5106,7 +5642,7 @@ var clearAuthCookies = (res) => {
 var getSettings2 = catchAsync(async (req, res) => {
   const data = await accountService.getSettings(req.user.id);
   sendResponse(res, {
-    status: status23.OK,
+    status: status24.OK,
     success: true,
     message: "Account settings fetched successfully",
     data
@@ -5115,7 +5651,7 @@ var getSettings2 = catchAsync(async (req, res) => {
 var updateProfile4 = catchAsync(async (req, res) => {
   const data = await accountService.updateProfile(req.user.id, req.body);
   sendResponse(res, {
-    status: status23.OK,
+    status: status24.OK,
     success: true,
     message: "Profile updated successfully",
     data
@@ -5124,7 +5660,7 @@ var updateProfile4 = catchAsync(async (req, res) => {
 var updatePreferences2 = catchAsync(async (req, res) => {
   const data = await accountService.updatePreferences(req.user.id, req.body);
   sendResponse(res, {
-    status: status23.OK,
+    status: status24.OK,
     success: true,
     message: "Preferences updated successfully",
     data
@@ -5137,7 +5673,7 @@ var changePassword4 = catchAsync(async (req, res) => {
   tokenUtils.setAccessTokenCookie(res, tokenUtils.getAccessToken(payload));
   tokenUtils.setRefreshTokenCookie(res, tokenUtils.getRefreshToken(payload));
   sendResponse(res, {
-    status: status23.OK,
+    status: status24.OK,
     success: true,
     message: "Password changed successfully. Other sessions have been logged out.",
     data: { passwordChanged: true }
@@ -5147,7 +5683,7 @@ var logoutAll2 = catchAsync(async (req, res) => {
   const data = await accountService.logoutAll(req.user.id);
   clearAuthCookies(res);
   sendResponse(res, {
-    status: status23.OK,
+    status: status24.OK,
     success: true,
     message: "Logged out from all devices successfully",
     data
@@ -5157,7 +5693,7 @@ var deactivateAccount2 = catchAsync(async (req, res) => {
   const data = await accountService.deactivateAccount(req.user.id, req.body ?? {});
   clearAuthCookies(res);
   sendResponse(res, {
-    status: status23.OK,
+    status: status24.OK,
     success: true,
     message: "Account deactivated successfully. Log in again to reactivate it.",
     data
@@ -5167,7 +5703,7 @@ var deleteAccount2 = catchAsync(async (req, res) => {
   const data = await accountService.deleteAccount(req.user.id, req.body);
   clearAuthCookies(res);
   sendResponse(res, {
-    status: status23.OK,
+    status: status24.OK,
     success: true,
     message: "Account deleted successfully",
     data
@@ -5176,7 +5712,7 @@ var deleteAccount2 = catchAsync(async (req, res) => {
 var getPublicProfile2 = catchAsync(async (req, res) => {
   const data = await accountService.getPublicProfile(String(req.params.username));
   sendResponse(res, {
-    status: status23.OK,
+    status: status24.OK,
     success: true,
     message: "Profile fetched successfully",
     data
@@ -5226,7 +5762,7 @@ var analyticsValidation = {
 };
 
 // src/modules/analytics/analytics.controller.ts
-import status24 from "http-status";
+import status25 from "http-status";
 
 // src/modules/analytics/analytics.service.ts
 var trackVisit = async (input) => {
@@ -5322,7 +5858,7 @@ var analyticsService = {
 var trackVisit2 = catchAsync(async (req, res) => {
   const data = await analyticsService.trackVisit(req.body);
   sendResponse(res, {
-    status: status24.CREATED,
+    status: status25.CREATED,
     success: true,
     message: "Visit tracked",
     data
@@ -5331,7 +5867,7 @@ var trackVisit2 = catchAsync(async (req, res) => {
 var getVisitors = catchAsync(async (req, res) => {
   const data = await analyticsService.getVisitorsAnalytics(req.query);
   sendResponse(res, {
-    status: status24.OK,
+    status: status25.OK,
     success: true,
     message: "Visitors analytics fetched successfully",
     data
@@ -5353,11 +5889,11 @@ var analyticsRoutes = router11;
 import { Router as Router12 } from "express";
 
 // src/modules/notification/notification.controller.ts
-import status25 from "http-status";
+import status26 from "http-status";
 var getNotifications2 = catchAsync(async (req, res) => {
   const data = await notificationService.getNotifications(req.user.id, req.query);
   sendResponse(res, {
-    status: status25.OK,
+    status: status26.OK,
     success: true,
     message: "Notifications fetched successfully",
     data
@@ -5366,7 +5902,7 @@ var getNotifications2 = catchAsync(async (req, res) => {
 var getUnreadCount2 = catchAsync(async (req, res) => {
   const data = await notificationService.getUnreadCount(req.user.id);
   sendResponse(res, {
-    status: status25.OK,
+    status: status26.OK,
     success: true,
     message: "Unread notification count fetched successfully",
     data
@@ -5375,7 +5911,7 @@ var getUnreadCount2 = catchAsync(async (req, res) => {
 var markRead2 = catchAsync(async (req, res) => {
   const data = await notificationService.markRead(req.user.id, req.params.id);
   sendResponse(res, {
-    status: status25.OK,
+    status: status26.OK,
     success: true,
     message: "Notification marked as read",
     data
@@ -5384,7 +5920,7 @@ var markRead2 = catchAsync(async (req, res) => {
 var markAllRead2 = catchAsync(async (req, res) => {
   const data = await notificationService.markAllRead(req.user.id);
   sendResponse(res, {
-    status: status25.OK,
+    status: status26.OK,
     success: true,
     message: "All notifications marked as read",
     data
@@ -5405,29 +5941,153 @@ router12.patch("/read-all", checkAuth(), notificationController.markAllRead);
 router12.patch("/:id/read", checkAuth(), notificationController.markRead);
 var notificationRoutes = router12;
 
-// src/routes/index.ts
+// src/modules/seller/seller.route.ts
+import { Role as Role20 } from "@prisma/client";
+import { Router as Router13 } from "express";
+
+// src/modules/seller/seller.controller.ts
+import status27 from "http-status";
+var getMyProfile2 = catchAsync(async (req, res) => {
+  const data = await sellerService.getMyProfile(req.user.id);
+  sendResponse(res, {
+    status: status27.OK,
+    success: true,
+    message: "Seller profile fetched successfully",
+    data
+  });
+});
+var createSellerProfile2 = catchAsync(async (req, res) => {
+  const profile = await sellerService.createSellerProfile(req.user.id, req.body);
+  sendResponse(res, {
+    status: status27.CREATED,
+    success: true,
+    message: "Seller account created successfully",
+    data: { profile }
+  });
+});
+var updateMyProfile2 = catchAsync(async (req, res) => {
+  const data = await sellerService.updateMyProfile(req.user.id, req.body);
+  sendResponse(res, {
+    status: status27.OK,
+    success: true,
+    message: "Seller profile updated successfully",
+    data
+  });
+});
+var submitKyc2 = catchAsync(async (req, res) => {
+  const data = await sellerService.submitKyc(req.user.id, req.body);
+  sendResponse(res, {
+    status: status27.OK,
+    success: true,
+    message: "KYC submitted successfully",
+    data
+  });
+});
+var getDashboard2 = catchAsync(async (req, res) => {
+  const data = await sellerService.getDashboard(req.user.id);
+  sendResponse(res, {
+    status: status27.OK,
+    success: true,
+    message: "Seller dashboard fetched successfully",
+    data
+  });
+});
+var createPayoutRequest2 = catchAsync(async (req, res) => {
+  const data = await sellerService.createPayoutRequest(req.user.id, req.body);
+  sendResponse(res, {
+    status: status27.CREATED,
+    success: true,
+    message: "Payout request submitted successfully",
+    data
+  });
+});
+var getAdminList2 = catchAsync(async (req, res) => {
+  const data = await sellerService.getAdminList();
+  sendResponse(res, {
+    status: status27.OK,
+    success: true,
+    message: "Sellers fetched successfully",
+    data
+  });
+});
+var updateSellerStatus2 = catchAsync(async (req, res) => {
+  const data = await sellerService.updateSellerStatus(req.params.id, req.body);
+  sendResponse(res, {
+    status: status27.OK,
+    success: true,
+    message: "Seller status updated successfully",
+    data
+  });
+});
+var updateSellerKyc2 = catchAsync(async (req, res) => {
+  const data = await sellerService.updateSellerKyc(req.params.id, req.body);
+  sendResponse(res, {
+    status: status27.OK,
+    success: true,
+    message: "Seller KYC updated successfully",
+    data
+  });
+});
+var updatePayoutRequest2 = catchAsync(async (req, res) => {
+  const data = await sellerService.updatePayoutRequest(req.params.id, req.body);
+  sendResponse(res, {
+    status: status27.OK,
+    success: true,
+    message: "Payout request updated successfully",
+    data
+  });
+});
+var sellerController = {
+  getMyProfile: getMyProfile2,
+  createSellerProfile: createSellerProfile2,
+  updateMyProfile: updateMyProfile2,
+  submitKyc: submitKyc2,
+  getDashboard: getDashboard2,
+  createPayoutRequest: createPayoutRequest2,
+  getAdminList: getAdminList2,
+  updateSellerStatus: updateSellerStatus2,
+  updateSellerKyc: updateSellerKyc2,
+  updatePayoutRequest: updatePayoutRequest2
+};
+
+// src/modules/seller/seller.route.ts
 var router13 = Router13();
-router13.use("/auth", authRoutes);
-router13.use("/products", productRoutes);
-router13.use("/categories", categoryRoutes);
-router13.use("/payments", paymentRoutes);
-router13.use("/media", mediaRoutes);
-router13.use("/orders", orderRoutes);
-router13.use("/dashboard", dashboardRoutes);
-router13.use("/coupons", couponRoutes);
-router13.use("/site-settings", siteSettingRoutes);
-router13.use("/account", accountRoutes);
-router13.use("/analytics", analyticsRoutes);
-router13.use("/notifications", notificationRoutes);
-var apiRoutes = router13;
+router13.get("/me", checkAuth(), sellerController.getMyProfile);
+router13.post("/", checkAuth(), sellerController.createSellerProfile);
+router13.patch("/me", checkAuth(), sellerController.updateMyProfile);
+router13.post("/kyc", checkAuth(), sellerController.submitKyc);
+router13.get("/dashboard", checkAuth(), sellerController.getDashboard);
+router13.post("/payout-requests", checkAuth(), sellerController.createPayoutRequest);
+router13.get("/admin/list", checkAuth(Role20.SUPER_ADMIN, Role20.CX_ADMIN), sellerController.getAdminList);
+router13.patch("/admin/payout-requests/:id", checkAuth(Role20.SUPER_ADMIN, Role20.CX_ADMIN), sellerController.updatePayoutRequest);
+router13.patch("/admin/:id/status", checkAuth(Role20.SUPER_ADMIN, Role20.CX_ADMIN), sellerController.updateSellerStatus);
+router13.patch("/admin/:id/kyc", checkAuth(Role20.SUPER_ADMIN, Role20.CX_ADMIN), sellerController.updateSellerKyc);
+var sellerRoutes = router13;
+
+// src/routes/index.ts
+var router14 = Router14();
+router14.use("/auth", authRoutes);
+router14.use("/products", productRoutes);
+router14.use("/categories", categoryRoutes);
+router14.use("/payments", paymentRoutes);
+router14.use("/media", mediaRoutes);
+router14.use("/orders", orderRoutes);
+router14.use("/dashboard", dashboardRoutes);
+router14.use("/coupons", couponRoutes);
+router14.use("/site-settings", siteSettingRoutes);
+router14.use("/account", accountRoutes);
+router14.use("/analytics", analyticsRoutes);
+router14.use("/notifications", notificationRoutes);
+router14.use("/seller", sellerRoutes);
+var apiRoutes = router14;
 
 // src/app.ts
 import path4 from "path";
 
 // src/shared/middlewares/notFound.ts
-import status26 from "http-status";
+import status28 from "http-status";
 function notFound(req, res) {
-  res.status(status26.NOT_FOUND).json({
+  res.status(status28.NOT_FOUND).json({
     message: `Can't find ${req.originalUrl} on this server!`,
     path: req.originalUrl,
     date: Date()
@@ -5435,12 +6095,12 @@ function notFound(req, res) {
 }
 
 // src/shared/middlewares/errorHandler.ts
-import status27 from "http-status";
-import { Prisma as Prisma7 } from "@prisma/client";
+import status29 from "http-status";
+import { Prisma as Prisma8 } from "@prisma/client";
 import { ZodError } from "zod";
 var errorHandler = (err, req, res, _next) => {
   const isDevelopment = envVars.NODE_ENV === "development";
-  let statusCode = status27.INTERNAL_SERVER_ERROR;
+  let statusCode = status29.INTERNAL_SERVER_ERROR;
   let message = "Internal Server Error";
   let errors;
   let stack;
@@ -5449,33 +6109,33 @@ var errorHandler = (err, req, res, _next) => {
     message = err.message;
     stack = err.stack;
   } else if (err instanceof ZodError) {
-    statusCode = status27.BAD_REQUEST;
+    statusCode = status29.BAD_REQUEST;
     message = "Validation failed";
     errors = err.issues.map((issue) => ({
       path: issue.path.join("."),
       message: issue.message
     }));
     stack = err.stack;
-  } else if (err instanceof Prisma7.PrismaClientKnownRequestError) {
+  } else if (err instanceof Prisma8.PrismaClientKnownRequestError) {
     stack = err.stack;
     if (err.code === "P2025") {
-      statusCode = status27.NOT_FOUND;
+      statusCode = status29.NOT_FOUND;
       message = "Record not found";
     } else if (err.code === "P2002") {
-      statusCode = status27.CONFLICT;
+      statusCode = status29.CONFLICT;
       message = "Duplicate value: a record with this value already exists";
     } else if (err.code === "P2003") {
-      statusCode = status27.BAD_REQUEST;
+      statusCode = status29.BAD_REQUEST;
       message = "Related record not found";
     } else {
       message = isDevelopment ? err.message : "Database error";
     }
   } else if (err instanceof Error && err.name === "MulterError") {
-    statusCode = status27.BAD_REQUEST;
+    statusCode = status29.BAD_REQUEST;
     message = err.code === "LIMIT_FILE_SIZE" ? `File too large. Max ${envVars.MEDIA_MAX_FILE_SIZE_MB}MB per image.` : `Upload failed: ${err.message}`;
     stack = err.stack;
   } else if (err instanceof SyntaxError && "body" in err) {
-    statusCode = status27.BAD_REQUEST;
+    statusCode = status29.BAD_REQUEST;
     message = "Invalid JSON in request body";
     stack = err.stack;
   } else if (err instanceof Error) {

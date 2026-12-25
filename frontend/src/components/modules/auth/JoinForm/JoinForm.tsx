@@ -9,6 +9,19 @@ import { ResendOtpAction, VerifyOtpAction } from '../auth-client';
 import { Button } from '@/components/ui/button';
 import GoogleButton from '../GoogleButton';
 import AuthShell, { AuthDivider, AuthField } from '../AuthShell';
+import { Landmark, MapPin, Phone, ShieldCheck, Store, Wallet } from 'lucide-react';
+import DocumentUpload from '@/components/seller/DocumentUpload';
+import {
+    createSellerAction,
+    uploadSellerDocumentAction,
+} from '@/components/actions/seller.action';
+import {
+    emptySellerFormValues,
+    sellerPayloadFromValues,
+    validateSellerForm,
+    type PayoutMethod,
+    type SellerFormValues,
+} from '@/types/seller.type';
 
 const OTP_LENGTH = 6;
 const RESEND_SECONDS = 60;
@@ -70,14 +83,45 @@ const JoinForm: React.FC = () => {
         redirectParam.startsWith('/') && !redirectParam.startsWith('//')
             ? redirectParam
             : '/dashboard';
+    const hasRedirectParam = redirectTo !== '/dashboard' || redirectParam === '/dashboard';
+
+    // Uporer tab: Customer Account | Seller Account.
+    // ?tab=seller ele seller tab khola thakbe.
+    const [tab, setTab] = useState<'customer' | 'seller'>(
+        searchParams.get('tab') === 'seller' ? 'seller' : 'customer',
+    );
+    const isSeller = tab === 'seller';
+    // Redirect param thakle setai age, na thakle seller hole
+    // seller dashboard, customer hole normal dashboard.
+    const finalRedirect = hasRedirectParam
+        ? redirectTo
+        : isSeller
+          ? '/dashboard/seller'
+          : '/dashboard';
+
+    const [sellerValues, setSellerValues] = useState<SellerFormValues>(emptySellerFormValues);
+    const [nidCardFile, setNidCardFile] = useState<File | null>(null);
+    const [tradeLicenseFile, setTradeLicenseFile] = useState<File | null>(null);
+    const setSellerField = (field: keyof SellerFormValues, value: string) =>
+        setSellerValues((current) => ({ ...current, [field]: value }));
+
+    const switchTab = (next: 'customer' | 'seller') => {
+        setTab(next);
+        setFormError('');
+        const params = new URLSearchParams(searchParams.toString());
+        if (next === 'seller') params.set('tab', 'seller');
+        else params.delete('tab');
+        const qs = params.toString();
+        window.history.replaceState(null, '', qs ? `/join?${qs}` : '/join');
+    };
 
     const [step, setStep] = useState<'register' | 'otp'>('register');
+    const [formError, setFormError] = useState<string>('');
     const [showPassword, setShowPassword] = useState<boolean>(false);
     const [email, setEmail] = useState<string>('');
     const [password, setPassword] = useState<string>('');
     const [fullName, setFullName] = useState<string>('');
     const [isLoading, setIsLoading] = useState<boolean>(false);
-    const [formError, setFormError] = useState<string>('');
 
     const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(''));
     const [isVerifying, setIsVerifying] = useState<boolean>(false);
@@ -117,10 +161,23 @@ const JoinForm: React.FC = () => {
             setFormError('Password must be at least 8 characters.');
             return;
         }
+        if (isSeller) {
+            // NID number + NID card image must, trade license optional.
+            const sellerError = validateSellerForm(sellerValues, { nidCardFile });
+            if (sellerError) {
+                setFormError(sellerError);
+                return;
+            }
+        }
         setFormError('');
         setEmail(cleanEmail);
         setIsLoading(true);
         try {
+            // Seller tab holeo register normal user hishebei hoy:
+            // backend register-e seller object dile nidCardUrl-o chay,
+            // kintu NID card image upload-e login lage (media upload
+            // auth chara hoy na). Tai OTP verify-er por document upload
+            // kore seller account toiri kori (createSellerAccount).
             const result = await RegisterAction({
                 name: cleanName,
                 email: cleanEmail,
@@ -145,6 +202,36 @@ const JoinForm: React.FC = () => {
         }
     };
 
+    // OTP verify-er por login hoye jay, tokhon NID card (must) ar
+    // trade license document (optional) upload kore seller account
+    // toiri kori. Fail hole user account thakbei — seller dashboard
+    // theke setup form diye abar khola jabe.
+    const createSellerAccount = async () => {
+        try {
+            if (!nidCardFile) throw new Error('NID card image is required.');
+            const uploadDocument = async (file: File): Promise<string> => {
+                const formData = new FormData();
+                formData.append('file', file);
+                const upload = await uploadSellerDocumentAction(formData);
+                if (!upload.success) throw new Error(upload.error);
+                return upload.url;
+            };
+            const nidCardUrl = await uploadDocument(nidCardFile);
+            const tradeLicenseDocUrl = tradeLicenseFile
+                ? await uploadDocument(tradeLicenseFile)
+                : undefined;
+            const created = await createSellerAction(
+                sellerPayloadFromValues(sellerValues, { nidCardUrl, tradeLicenseDocUrl }),
+            );
+            if (!created.success) throw new Error(created.error);
+            toast.success('Your seller account is ready! KYC is pending verification.');
+        } catch {
+            toast.warning(
+                'Account created, but your seller account could not be opened. Please complete it from your Seller dashboard.',
+            );
+        }
+    };
+
     const verifyOtp = async (code: string) => {
         if (code.length !== OTP_LENGTH || isVerifying) return;
         setIsVerifying(true);
@@ -154,7 +241,10 @@ const JoinForm: React.FC = () => {
 
             if (result?.success) {
                 toast.success("Email verified! Logging you in...");
-                router.push(redirectTo);
+                if (isSeller) {
+                    await createSellerAccount();
+                }
+                router.push(finalRedirect);
                 router.refresh();
             } else {
                 toast.error(result?.error || "Invalid OTP. Please try again.");
@@ -247,13 +337,43 @@ const JoinForm: React.FC = () => {
             `}</style>
             {step === 'register' ? (
                 <div key="register" style={{ animation: 'stepInLeft 0.35s ease-out' }}>
+                    {/* Customer / Seller tab — click korle niche form change hoy */}
+                    <div
+                        role="tablist"
+                        aria-label="Account type"
+                        className="mb-8 grid grid-cols-2 gap-1 rounded-xl border border-neutral-200 bg-neutral-50 p-1 dark:border-white/10 dark:bg-white/5"
+                    >
+                        {(
+                            [
+                                { key: 'customer', label: 'Customer Account' },
+                                { key: 'seller', label: 'Seller Account' },
+                            ] as const
+                        ).map((item) => (
+                            <button
+                                key={item.key}
+                                type="button"
+                                role="tab"
+                                aria-selected={tab === item.key}
+                                onClick={() => switchTab(item.key)}
+                                className={
+                                    tab === item.key
+                                        ? 'h-11 cursor-pointer rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground shadow-sm transition'
+                                        : 'h-11 cursor-pointer rounded-lg px-3 text-sm font-medium text-neutral-600 transition hover:text-neutral-950 dark:text-neutral-300 dark:hover:text-white'
+                                }
+                            >
+                                {item.label}
+                            </button>
+                        ))}
+                    </div>
+
                     <div className="mb-8">
                         <h1 className="text-3xl font-semibold tracking-tight text-neutral-950 dark:text-white">
-                            Create your account
+                            {isSeller ? 'Create your seller account' : 'Create your account'}
                         </h1>
                         <p className="mt-2 text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">
-                            Join Opperd to buy quality pre-loved products and
-                            sell what you no longer need.
+                            {isSeller
+                                ? 'Open your free shop on Opperd, list products and receive payout by bKash or bank.'
+                                : 'Join Opperd to buy quality pre-loved products and sell what you no longer need.'}
                         </p>
                     </div>
 
@@ -303,6 +423,156 @@ const JoinForm: React.FC = () => {
                             rightIconLabel={showPassword ? "Hide password" : "Show password"}
                         />
 
+
+                        {isSeller && (
+                            <>
+                                <AuthField
+                                    id="shopName"
+                                    label="Shop Name"
+                                    type="text"
+                                    name="shopName"
+                                    autoComplete="organization"
+                                    value={sellerValues.shopName}
+                                    onChange={(e) => setSellerField('shopName', e.target.value)}
+                                    placeholder="Enter your shop name"
+                                    icon={<Store className="h-4 w-4" />}
+                                />
+                                <AuthField
+                                    id="phone"
+                                    label="Phone"
+                                    type="tel"
+                                    name="phone"
+                                    autoComplete="tel"
+                                    value={sellerValues.phone}
+                                    onChange={(e) => setSellerField('phone', e.target.value)}
+                                    placeholder="Enter your phone number"
+                                    icon={<Phone className="h-4 w-4" />}
+                                />
+                                <div className="space-y-2">
+                                    <label htmlFor="payoutMethod" className="block text-sm font-medium text-neutral-900 dark:text-white">
+                                        Payout Method
+                                    </label>
+                                    <select
+                                        id="payoutMethod"
+                                        name="payoutMethod"
+                                        value={sellerValues.payoutMethod}
+                                        onChange={(e) =>
+                                            setSellerValues((current) => ({
+                                                ...current,
+                                                payoutMethod: e.target.value as PayoutMethod,
+                                            }))
+                                        }
+                                        className="flex h-12 w-full cursor-pointer rounded-lg border border-neutral-200 bg-white px-3.5 text-base text-neutral-900 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/25 dark:border-white/15 dark:bg-white/5 dark:text-white sm:text-sm"
+                                    >
+                                        <option value="BKASH">bKash</option>
+                                        <option value="BANK">Bank</option>
+                                    </select>
+                                </div>
+                                {sellerValues.payoutMethod === 'BKASH' ? (
+                                    <AuthField
+                                        id="bkashNumber"
+                                        label="bKash Number"
+                                        type="tel"
+                                        name="bkashNumber"
+                                        value={sellerValues.bkashNumber}
+                                        onChange={(e) => setSellerField('bkashNumber', e.target.value)}
+                                        placeholder="Enter your bKash number"
+                                        icon={<Wallet className="h-4 w-4" />}
+                                    />
+                                ) : (
+                                    <>
+                                        <AuthField
+                                            id="bankName"
+                                            label="Bank Name"
+                                            type="text"
+                                            name="bankName"
+                                            value={sellerValues.bankName}
+                                            onChange={(e) => setSellerField('bankName', e.target.value)}
+                                            placeholder="Enter your bank name"
+                                            icon={<Landmark className="h-4 w-4" />}
+                                        />
+                                        <AuthField
+                                            id="bankAccountName"
+                                            label="Bank Account Name"
+                                            type="text"
+                                            name="bankAccountName"
+                                            value={sellerValues.bankAccountName}
+                                            onChange={(e) => setSellerField('bankAccountName', e.target.value)}
+                                            placeholder="Enter the account holder name"
+                                            icon={<UserIcon />}
+                                        />
+                                        <AuthField
+                                            id="bankAccountNumber"
+                                            label="Bank Account Number"
+                                            type="text"
+                                            name="bankAccountNumber"
+                                            value={sellerValues.bankAccountNumber}
+                                            onChange={(e) => setSellerField('bankAccountNumber', e.target.value)}
+                                            placeholder="Enter the account number"
+                                            icon={<Wallet className="h-4 w-4" />}
+                                        />
+                                    </>
+                                )}
+                                <AuthField
+                                    id="address"
+                                    label="Address"
+                                    type="text"
+                                    name="address"
+                                    autoComplete="street-address"
+                                    value={sellerValues.address}
+                                    onChange={(e) => setSellerField('address', e.target.value)}
+                                    placeholder="Enter your shop address"
+                                    icon={<MapPin className="h-4 w-4" />}
+                                />
+                                <AuthField
+                                    id="city"
+                                    label="City"
+                                    type="text"
+                                    name="city"
+                                    autoComplete="address-level2"
+                                    value={sellerValues.city}
+                                    onChange={(e) => setSellerField('city', e.target.value)}
+                                    placeholder="Enter your city"
+                                    icon={<MapPin className="h-4 w-4" />}
+                                />
+                                <AuthField
+                                    id="nidNumber"
+                                    label="NID Number *"
+                                    type="text"
+                                    name="nidNumber"
+                                    value={sellerValues.nidNumber}
+                                    onChange={(e) => setSellerField('nidNumber', e.target.value)}
+                                    placeholder="Enter your NID number"
+                                    icon={<ShieldCheck className="h-4 w-4" />}
+                                />
+                                <DocumentUpload
+                                    id="nidCard"
+                                    label="NID Card Image"
+                                    required
+                                    file={nidCardFile}
+                                    onChange={setNidCardFile}
+                                    hint="Required for seller verification (KYC). Only Opperd admin can see it."
+                                />
+                                <AuthField
+                                    id="tradeLicenseNumber"
+                                    label="Trade License Number (optional)"
+                                    type="text"
+                                    name="tradeLicenseNumber"
+                                    value={sellerValues.tradeLicenseNumber}
+                                    onChange={(e) => setSellerField('tradeLicenseNumber', e.target.value)}
+                                    placeholder="Enter trade license number (optional)"
+                                    icon={<Store className="h-4 w-4" />}
+                                />
+                                <DocumentUpload
+                                    id="tradeLicenseDoc"
+                                    label="Trade License Document"
+                                    file={tradeLicenseFile}
+                                    onChange={setTradeLicenseFile}
+                                    hint="Optional — you can become a seller without a trade license."
+                                />
+                            </>
+                        )}
+
                         {formError && (
                             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm break-words text-red-600 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
                                 {formError}
@@ -314,13 +584,13 @@ const JoinForm: React.FC = () => {
                             disabled={isLoading}
                             className="inline-flex h-12 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-(--brand-700)"
                         >
-                            {isLoading ? "Creating Account..." : "Create Account"}
+                            {isLoading ? "Creating Account..." : isSeller ? "Create Seller Account" : "Create Account"}
                         </Button>
                     </form>
 
                     <AuthDivider />
 
-                    <GoogleButton redirectTo={redirectTo} />
+                    <GoogleButton redirectTo={finalRedirect} />
 
                     <p className="mt-8 text-center text-sm text-neutral-600 dark:text-neutral-300">
                         Already have an account?{' '}

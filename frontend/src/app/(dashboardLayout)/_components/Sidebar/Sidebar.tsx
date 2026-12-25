@@ -60,6 +60,11 @@ const navConfig = {
             icon: ShoppingBag,
         },
         {
+            title: "Sellers",
+            href: "/sellers",
+            icon: Store,
+        },
+        {
             title: "Settings",
             href: "/settings",
             icon: Settings,
@@ -94,6 +99,11 @@ const navConfig = {
             icon: ShoppingBag,
         },
         {
+            title: "Sellers",
+            href: "/sellers",
+            icon: Store,
+        },
+        {
             title: "Settings",
             href: "/settings",
             icon: Settings,
@@ -119,6 +129,11 @@ const navConfig = {
             title: "Sales & Earnings",
             href: "/dashboard#sales-earnings",
             icon: Wallet,
+        },
+        {
+            title: "Seller",
+            href: "/dashboard/seller",
+            icon: Store,
         },
         {
             title: "Profile",
