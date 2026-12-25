@@ -44,9 +44,9 @@ export default function Navbar() {
                         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
                             {/* Location icon — click korle location list */}
                             <DesktopLocationMenu />
+                            <span className="hidden shrink-0 sm:flex"><Theme /></span>
                             <CartDrawer />
                             {user && <NotificationDropdown />}
-                            <span className="hidden shrink-0 sm:flex"><Theme /></span>
                         </div>
                         <div className="mx-1 hidden h-6 w-px bg-zinc-100 dark:bg-zinc-800/60 sm:block" />
 

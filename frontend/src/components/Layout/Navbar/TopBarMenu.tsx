@@ -93,7 +93,7 @@ export function DesktopLocationMenu({ mobile = false }: { mobile?: boolean } = {
             <DropdownMenuTrigger
                 aria-label="Select location"
                 title={currentCity ? `${currentCity}, ${currentCountry}` : "Select location"}
-                className={`${mobile ? "flex" : "hidden sm:flex"} h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-50`}
+                className={`${mobile ? "flex" : "hidden sm:flex"} h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-background p-2 text-zinc-500 transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:text-zinc-200 dark:hover:bg-input/50 dark:hover:text-zinc-100`}
             >
                 {currentCode ? (
                     <span className="text-lg leading-none">{flag(currentCode)}</span>
