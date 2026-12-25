@@ -50,8 +50,7 @@ export default function GoogleButton({ redirectTo = '/' }: { redirectTo?: string
                 return;
             }
             toast.success('Logged in successfully!');
-            router.push(redirectTo);
-            router.refresh();
+            window.location.assign(redirectTo);
         } catch {
             setError('Google login failed. Please try again.');
         } finally {

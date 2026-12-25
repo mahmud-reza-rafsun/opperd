@@ -83,8 +83,11 @@ const LoginForm: React.FC = () => {
             const result = await LoginAction({ email: cleanEmail, password });
             if (result?.success) {
                 toast.success("Logged in successfully!");
-                router.push(redirectTo);
-                router.refresh();
+                // Full navigation: router.push + refresh-e navigation
+                // cancel hoye login page-ei theke jeto, ar logged-out
+                // obosthay prefetch kora /checkout redirect cache theke
+                // fire asto. Hard navigation-e cookie shoho fresh load hoy.
+                window.location.assign(redirectTo);
             } else {
                 const message = result?.error || "Login failed. Please try again.";
                 setFormError(message);

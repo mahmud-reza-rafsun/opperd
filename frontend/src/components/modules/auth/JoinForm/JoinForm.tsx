@@ -260,8 +260,7 @@ const JoinForm: React.FC = () => {
                 if (isSeller) {
                     await createSellerAccount();
                 }
-                router.push(finalRedirect);
-                router.refresh();
+                window.location.assign(finalRedirect);
             } else {
                 const message = result?.error || "Invalid OTP. Please try again.";
                 setOtpError(message);
