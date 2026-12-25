@@ -143,7 +143,7 @@ const LoginForm: React.FC = () => {
                     <div className="mt-2 flex justify-end text-sm">
                         <Link
                             href="/forgot-password"
-                            className="py-1 font-medium text-[#0074E8] transition-colors hover:text-[#005FBF]"
+                            className="py-1 font-medium text-primary transition-colors hover:text-(--brand-700)"
                         >
                             Forgot Password?
                         </Link>
@@ -159,7 +159,7 @@ const LoginForm: React.FC = () => {
                     variant="default"
                     type="submit"
                     disabled={isLoading}
-                    className="inline-flex h-12 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-lg bg-[#0074E8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#005FBF]"
+                    className="inline-flex h-12 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-(--brand-700)"
                 >
                     {isLoading ? "Signing In..." : "Sign In"}
                 </Button>
@@ -173,7 +173,7 @@ const LoginForm: React.FC = () => {
                 Don&apos;t have an account?{' '}
                 <Link
                     href={redirectParam ? `/join?redirect=${encodeURIComponent(redirectTo)}` : '/join'}
-                    className="font-medium text-[#0074E8] transition-colors hover:text-[#005FBF]"
+                    className="font-medium text-primary transition-colors hover:text-(--brand-700)"
                 >
                     Sign Up
                 </Link>

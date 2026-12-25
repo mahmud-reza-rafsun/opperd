@@ -6,19 +6,19 @@
 
 @theme inline {
   /* Brand blue #0074E8 — site-er sob blue utility ei family theke ashe */
-  --color-blue-50: #E6F1FD;
-  --color-blue-100: #CCE3FB;
-  --color-blue-200: #99C7F7;
-  --color-blue-300: #66ABF3;
-  --color-blue-400: #338FEF;
-  --color-blue-500: #0074E8;
-  --color-blue-600: #0074E8;
-  --color-blue-700: #005FBF;
-  --color-blue-800: #004C99;
-  --color-blue-900: #003973;
-  --color-blue-950: #00264D;
-  --color-sky-300: #66ABF3;
-  --color-sky-400: #338FEF;
+  --color-blue-50: var(--brand-50);
+  --color-blue-100: var(--brand-100);
+  --color-blue-200: var(--brand-200);
+  --color-blue-300: var(--brand-300);
+  --color-blue-400: var(--brand-400);
+  --color-blue-500: var(--brand-500);
+  --color-blue-600: var(--brand-600);
+  --color-blue-700: var(--brand-700);
+  --color-blue-800: var(--brand-800);
+  --color-blue-900: var(--brand-900);
+  --color-blue-950: var(--brand-950);
+  --color-sky-300: var(--brand-300);
+  --color-sky-400: var(--brand-400);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
@@ -107,6 +107,18 @@ body {
 }
 
 :root {
+  /* Brand scale — festival theme runtime-e bodlay, normal-e #0074E8 family */
+  --brand-50: #E6F1FD;
+  --brand-100: #CCE3FB;
+  --brand-200: #99C7F7;
+  --brand-300: #66ABF3;
+  --brand-400: #338FEF;
+  --brand-500: #0074E8;
+  --brand-600: #0074E8;
+  --brand-700: #005FBF;
+  --brand-800: #004C99;
+  --brand-900: #003973;
+  --brand-950: #00264D;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -337,7 +349,7 @@ body {
     text-rendering: optimizeLegibility;
   }
   ::selection {
-    background: rgb(0 116 232 / 18%);
+    background: color-mix(in oklab, var(--primary) 18%, transparent);
   }
   html {
     @apply font-sans;

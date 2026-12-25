@@ -312,7 +312,7 @@ const JoinForm: React.FC = () => {
                             variant="default"
                             type="submit"
                             disabled={isLoading}
-                            className="inline-flex h-12 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-lg bg-[#0074E8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#005FBF]"
+                            className="inline-flex h-12 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-(--brand-700)"
                         >
                             {isLoading ? "Creating Account..." : "Create Account"}
                         </Button>
@@ -326,7 +326,7 @@ const JoinForm: React.FC = () => {
                         Already have an account?{' '}
                         <Link
                             href={redirectParam ? `/login?redirect=${encodeURIComponent(redirectTo)}` : '/login'}
-                            className="font-medium text-[#0074E8] transition-colors hover:text-[#005FBF]"
+                            className="font-medium text-primary transition-colors hover:text-(--brand-700)"
                         >
                             Sign In
                         </Link>
@@ -363,7 +363,7 @@ const JoinForm: React.FC = () => {
                                 onKeyDown={(e) => handleOtpKeyDown(index, e)}
                                 onPaste={handleOtpPaste}
                                 onFocus={(e) => e.target.select()}
-                                className="h-12 w-full min-w-0 rounded-lg border border-neutral-200 bg-white text-center text-lg font-semibold text-neutral-900 outline-none transition focus:border-[#0074E8] focus:ring-2 focus:ring-[#0074E8]/25 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:bg-white/5 dark:text-white"
+                                className="h-12 w-full min-w-0 rounded-lg border border-neutral-200 bg-white text-center text-lg font-semibold text-neutral-900 outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:bg-white/5 dark:text-white"
                             />
                         ))}
                     </div>
@@ -372,7 +372,7 @@ const JoinForm: React.FC = () => {
                         type="button"
                         disabled={isVerifying || otp.some((d) => d === '')}
                         onClick={() => verifyOtp(otp.join(''))}
-                        className="inline-flex h-12 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-lg bg-[#0074E8] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#005FBF] disabled:cursor-not-allowed disabled:opacity-60"
+                        className="inline-flex h-12 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-(--brand-700) disabled:cursor-not-allowed disabled:opacity-60"
                     >
                         {isVerifying ? "Verifying..." : "Verify & Continue"}
                     </button>
@@ -384,7 +384,7 @@ const JoinForm: React.FC = () => {
                                 type="button"
                                 onClick={handleResend}
                                 disabled={resendTimer > 0}
-                                className="cursor-pointer font-medium text-[#0074E8] transition-colors hover:text-[#005FBF] disabled:cursor-not-allowed disabled:opacity-50"
+                                className="cursor-pointer font-medium text-primary transition-colors hover:text-(--brand-700) disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {resendTimer > 0 ? `Resend in ${resendTimer}s` : "Resend"}
                             </button>

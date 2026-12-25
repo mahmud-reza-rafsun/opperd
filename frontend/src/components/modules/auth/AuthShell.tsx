@@ -14,7 +14,7 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
                 <div className="flex flex-col px-5 py-8 sm:px-10 lg:px-16 xl:px-24">
                     <Link
                         href="/"
-                        className="text-2xl font-bold tracking-tight text-[#0074E8]"
+                        className="text-2xl font-bold tracking-tight text-primary"
                     >
                         Opperd
                     </Link>
@@ -24,7 +24,7 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
                 </div>
 
                 {/* Right — brand panel (desktop only) */}
-                <aside className="relative hidden overflow-hidden bg-[#0074E8] text-white lg:flex lg:flex-col lg:justify-center lg:px-16 xl:px-20">
+                <aside className="relative hidden overflow-hidden bg-primary text-primary-foreground lg:flex lg:flex-col lg:justify-center lg:px-16 xl:px-20">
                     {/* soft light glow, screenshot-er moto */}
                     <div
                         aria-hidden="true"
@@ -92,7 +92,7 @@ export const AuthField: React.FC<{
             {label}
         </label>
         <div className="group relative">
-            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-neutral-500 transition-colors group-focus-within:text-[#0074E8] dark:text-neutral-400">
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-neutral-500 transition-colors group-focus-within:text-primary dark:text-neutral-400">
                 {icon}
             </div>
             <input
@@ -103,7 +103,7 @@ export const AuthField: React.FC<{
                 autoComplete={autoComplete}
                 onChange={onChange}
                 placeholder={placeholder}
-                className="flex h-12 w-full rounded-lg border border-neutral-200 bg-white py-2 pl-10 pr-11 text-base text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-[#0074E8] focus:ring-2 focus:ring-[#0074E8]/25 dark:border-white/15 dark:bg-white/5 dark:text-white dark:placeholder:text-neutral-500 sm:text-sm"
+                className="flex h-12 w-full rounded-lg border border-neutral-200 bg-white py-2 pl-10 pr-11 text-base text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-primary focus:ring-2 focus:ring-primary/25 dark:border-white/15 dark:bg-white/5 dark:text-white dark:placeholder:text-neutral-500 sm:text-sm"
             />
             {rightIcon && (
                 <button
