@@ -37,6 +37,7 @@ export const checkAuth = (...authRoles: Role[]) =>
                 status: true,
                 isDeleted: true,
                 deactivatedAt: true,
+                emailVerified: true,
               },
             },
           },
@@ -77,6 +78,16 @@ export const checkAuth = (...authRoles: Role[]) =>
             throw new AppError(
               status.UNAUTHORIZED,
               "Unauthorized access! Account is deactivated. Log in again to reactivate it.",
+            );
+          }
+
+          // Email verify na hole register-er token/session diye
+          // kono authenticated API cholbe na. OTP verify-er por
+          // DB-te emailVerified true hole ekই token kaj korbe.
+          if (!user.emailVerified) {
+            throw new AppError(
+              status.FORBIDDEN,
+              "Email not verified. Please verify your email first.",
             );
           }
 
@@ -155,6 +166,7 @@ export const checkAuth = (...authRoles: Role[]) =>
             isDeleted: true,
             deactivatedAt: true,
             tokenVersion: true,
+            emailVerified: true,
           },
         });
 
@@ -178,6 +190,12 @@ export const checkAuth = (...authRoles: Role[]) =>
           throw new AppError(
             status.UNAUTHORIZED,
             "Unauthorized access! Account is deactivated. Log in again to reactivate it.",
+          );
+        }
+        if (!dbUser.emailVerified) {
+          throw new AppError(
+            status.FORBIDDEN,
+            "Email not verified. Please verify your email first.",
           );
         }
         if ((tokenData.tokenVersion ?? 0) !== dbUser.tokenVersion) {

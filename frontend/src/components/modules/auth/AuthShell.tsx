@@ -18,8 +18,7 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
                         aria-label="Opperd home"
                         className="flex items-center gap-2 text-2xl font-bold tracking-tight text-primary"
                     >
-                        <LogoMark className="h-9 w-9" />
-                        Opperd
+                        <LogoMark className="h-11 w-11" />
                     </Link>
                     <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
                         {children}

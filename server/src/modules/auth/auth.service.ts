@@ -105,14 +105,31 @@ const registerUser = async (payload: IRegisterUserPayload) => {
     }
   }
 
-  const data = await auth.api.signUpEmail({
-    body: {
-      name,
-      email,
-      password,
-      image
-    },
-  });
+  let data;
+  try {
+    data = await auth.api.signUpEmail({
+      body: {
+        name,
+        email,
+        password,
+        image
+      },
+    });
+  } catch (err: unknown) {
+    // Better-auth validation error (invalid email/password)
+    // 500 na diye clear 400 dite hobe.
+    const msg = err instanceof Error ? err.message : "";
+    if (/invalid email/i.test(msg)) {
+      throw new AppError(status.BAD_REQUEST, "A valid email is required");
+    }
+    if (/password/i.test(msg)) {
+      throw new AppError(status.BAD_REQUEST, msg);
+    }
+    if (/already exists|already registered/i.test(msg)) {
+      throw new AppError(status.CONFLICT, "Email already exists");
+    }
+    throw err;
+  }
 
   if (!data.user) {
     throw new AppError(status.BAD_REQUEST, "Failed to register user");
@@ -162,6 +179,9 @@ const loginUser = async (payload: ILoginUserPayload, requestHeaders: Headers,) =
   if (!email?.trim() || !password) {
     throw new AppError(status.BAD_REQUEST, "Email and password are required");
   }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    throw new AppError(status.BAD_REQUEST, "A valid email is required");
+  }
 
   let data;
   try {
@@ -191,6 +211,9 @@ const loginUser = async (payload: ILoginUserPayload, requestHeaders: Headers,) =
     ) {
       const needsVerification = { needsVerification: true, email };
       return needsVerification as NeedsVerification;
+    }
+    if (/^invalid email$/i.test(msg.trim()) || /invalid email format/i.test(msg)) {
+      throw new AppError(status.BAD_REQUEST, "A valid email is required");
     }
     if (
       msg.toLowerCase().includes("invalid email or password") ||
@@ -346,6 +369,13 @@ const getNewToken = async (refreshToken: string, sessionToken: string) => {
 
   if (!data.userId || data.userId !== isSessionTokenExists.userId) {
     throw new AppError(status.UNAUTHORIZED, "Invalid refresh token");
+  }
+
+  if (!isSessionTokenExists.user.emailVerified) {
+    throw new AppError(
+      status.FORBIDDEN,
+      "Email not verified. Please verify your email first.",
+    );
   }
 
   const payload = buildTokenPayload(isSessionTokenExists.user);

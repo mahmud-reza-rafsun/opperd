@@ -9,7 +9,6 @@ import { COMPANY_DATA } from "@/components/data/company";
 import { SUPPORT_DATA } from "@/components/data/support";
 import LogoMark from "@/components/Layout/Logo";
 
-const BRAND = "Opperd";
 const ADDRESS = "Dhaka, Bangladesh";
 const PHONE = "+880 162-87455220";
 const EMAIL = "support.opperd@gmail.com";
@@ -85,10 +84,7 @@ export default function Footer() {
                         {/* Brand + contact */}
                         <div>
                             <Link href="/" aria-label="Opperd home" className="inline-flex min-h-10 items-center gap-2">
-                                <LogoMark className="h-9 w-9" />
-                                <span className="text-xl font-semibold tracking-tight text-primary sm:text-2xl">
-                                    {BRAND}
-                                </span>
+                                <LogoMark className="h-11 w-11" />
                             </Link>
 
                             <div className="mt-3">

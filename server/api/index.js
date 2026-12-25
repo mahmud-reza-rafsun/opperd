@@ -1228,14 +1228,29 @@ var registerUser = async (payload) => {
       throw new AppError(status4.CONFLICT, "Email already exists");
     }
   }
-  const data = await auth.api.signUpEmail({
-    body: {
-      name,
-      email,
-      password,
-      image
+  let data;
+  try {
+    data = await auth.api.signUpEmail({
+      body: {
+        name,
+        email,
+        password,
+        image
+      }
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (/invalid email/i.test(msg)) {
+      throw new AppError(status4.BAD_REQUEST, "A valid email is required");
     }
-  });
+    if (/password/i.test(msg)) {
+      throw new AppError(status4.BAD_REQUEST, msg);
+    }
+    if (/already exists|already registered/i.test(msg)) {
+      throw new AppError(status4.CONFLICT, "Email already exists");
+    }
+    throw err;
+  }
   if (!data.user) {
     throw new AppError(status4.BAD_REQUEST, "Failed to register user");
   }
@@ -1276,6 +1291,9 @@ var loginUser = async (payload, requestHeaders) => {
   if (!email?.trim() || !password) {
     throw new AppError(status4.BAD_REQUEST, "Email and password are required");
   }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    throw new AppError(status4.BAD_REQUEST, "A valid email is required");
+  }
   let data;
   try {
     data = await auth.api.signInEmail({
@@ -1301,6 +1319,9 @@ var loginUser = async (payload, requestHeaders) => {
     if (msg.includes("Email not verified") || msg.toLowerCase().includes("email not verified")) {
       const needsVerification = { needsVerification: true, email };
       return needsVerification;
+    }
+    if (/^invalid email$/i.test(msg.trim()) || /invalid email format/i.test(msg)) {
+      throw new AppError(status4.BAD_REQUEST, "A valid email is required");
     }
     if (msg.toLowerCase().includes("invalid email or password") || msg.toLowerCase().includes("invalid credentials") || msg.toLowerCase().includes("user not found")) {
       throw new AppError(status4.UNAUTHORIZED, "Invalid email or password");
@@ -1422,6 +1443,9 @@ var getNewToken = async (refreshToken, sessionToken) => {
   const data = verifiedRefreshToken.data;
   if (!data.userId || data.userId !== isSessionTokenExists.userId) {
     throw new AppError(status4.UNAUTHORIZED, "Invalid refresh token");
+  }
+  if (!isSessionTokenExists.user.emailVerified) {
+    throw new AppError(status4.FORBIDDEN, "Email not verified. Please verify your email first.");
   }
   const payload = buildTokenPayload(isSessionTokenExists.user);
   const newAccessToken = tokenUtils.getAccessToken(payload);
@@ -2023,7 +2047,8 @@ var checkAuth = (...authRoles) => async (req, res, next) => {
               image: true,
               status: true,
               isDeleted: true,
-              deactivatedAt: true
+              deactivatedAt: true,
+              emailVerified: true
             }
           }
         }
@@ -2049,6 +2074,9 @@ var checkAuth = (...authRoles) => async (req, res, next) => {
         }
         if (user.deactivatedAt) {
           throw new AppError(status6.UNAUTHORIZED, "Unauthorized access! Account is deactivated. Log in again to reactivate it.");
+        }
+        if (!user.emailVerified) {
+          throw new AppError(status6.FORBIDDEN, "Email not verified. Please verify your email first.");
         }
         if (authRoles.length > 0 && !authRoles.includes(user.role)) {
           throw new AppError(status6.FORBIDDEN, "Forbidden access! You do not have permission to access this resource.");
@@ -2092,7 +2120,8 @@ var checkAuth = (...authRoles) => async (req, res, next) => {
           status: true,
           isDeleted: true,
           deactivatedAt: true,
-          tokenVersion: true
+          tokenVersion: true,
+          emailVerified: true
         }
       });
       if (!dbUser || dbUser.isDeleted || dbUser.status === UserStatus3.DELETED) {
@@ -2103,6 +2132,9 @@ var checkAuth = (...authRoles) => async (req, res, next) => {
       }
       if (dbUser.deactivatedAt) {
         throw new AppError(status6.UNAUTHORIZED, "Unauthorized access! Account is deactivated. Log in again to reactivate it.");
+      }
+      if (!dbUser.emailVerified) {
+        throw new AppError(status6.FORBIDDEN, "Email not verified. Please verify your email first.");
       }
       if ((tokenData.tokenVersion ?? 0) !== dbUser.tokenVersion) {
         throw new AppError(status6.UNAUTHORIZED, "Unauthorized access! Session has been revoked. Please log in again.");
@@ -6300,7 +6332,13 @@ var errorHandler = (err, req, res, _next) => {
     message = "Invalid JSON in request body";
     stack = err.stack;
   } else if (err instanceof Error) {
-    message = isDevelopment ? err.message : "Internal Server Error";
+    const code = err.statusCode ?? err.status;
+    if (typeof code === "number" && code >= 400 && code < 500) {
+      statusCode = code;
+      message = /invalid email/i.test(err.message) ? "A valid email is required" : err.message;
+    } else {
+      message = isDevelopment ? err.message : "Internal Server Error";
+    }
     stack = err.stack;
   }
   if (statusCode >= 500) {

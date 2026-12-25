@@ -169,8 +169,7 @@ export default function DashboardSidebar({ userRole }: SidebarProps) {
                     className="flex items-center gap-3 overflow-hidden px-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
                 >
                     <Link href="/" aria-label="Opperd home" className="flex items-center gap-2 text-xl font-bold tracking-tight text-primary">
-                        <LogoMark className="h-8 w-8" />
-                        <span className="truncate group-data-[collapsible=icon]:hidden">Opperd</span>
+                        <LogoMark className="h-10 w-10" />
                     </Link>
 
 

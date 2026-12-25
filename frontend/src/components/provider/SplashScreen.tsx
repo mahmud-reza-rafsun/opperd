@@ -29,8 +29,7 @@ export default function SplashScreen() {
             }`}
         >
             <span className="flex animate-[splash-logo_0.9s_ease-out_both] items-center gap-3 text-5xl font-bold tracking-tight text-primary">
-                <LogoMark className="h-16 w-16" />
-                Opperd
+                <LogoMark className="h-20 w-20" />
             </span>
             <span className="h-1 w-28 overflow-hidden rounded-full bg-primary/15">
                 <span className="block h-full w-full origin-left animate-[splash-bar_1s_ease-out_both] rounded-full bg-primary" />

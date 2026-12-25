@@ -65,7 +65,19 @@ const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     message = "Invalid JSON in request body";
     stack = err.stack;
   } else if (err instanceof Error) {
-    message = isDevelopment ? err.message : "Internal Server Error";
+    // Better-auth APIError-er moto 4xx error 500 hobe na:
+    // status/statusCode thakle setai, message clear thakbe.
+    const code =
+      (err as Error & { statusCode?: unknown }).statusCode ??
+      (err as Error & { status?: unknown }).status;
+    if (typeof code === "number" && code >= 400 && code < 500) {
+      statusCode = code;
+      message = /invalid email/i.test(err.message)
+        ? "A valid email is required"
+        : err.message;
+    } else {
+      message = isDevelopment ? err.message : "Internal Server Error";
+    }
     stack = err.stack;
   }
 
