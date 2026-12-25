@@ -782,12 +782,13 @@ export default function AccountSettings() {
                         <Select
                             value={data.language || "en"}
                             onValueChange={(value) => {
-                                useLanguage.getState().setCode(value);
+                                // Age account-e save, tarpor setCode page
+                                // auto-reload korbe notun language-e.
                                 void savePreference({ language: value }, (prev) => ({
                                     ...prev,
                                     language: value,
-                                })).then((ok) => {
-                                    if (ok) toast.success("Language saved.");
+                                })).then(() => {
+                                    useLanguage.getState().setCode(value);
                                 });
                             }}
                         >

@@ -1,7 +1,8 @@
 "use client";
 
-// Language choice — localStorage-e save, sathe sathe UI bodlay.
-// Arabic hole dir=rtl, bakigula ltr.
+// Language choice — localStorage-e save, tarpor page auto-reload
+// hoy jate puro UI ekbare notun language-e ashe, dhire dhire text
+// bodlano dekhe user bibhranto na hoy. Arabic hole dir=rtl.
 import { create } from "zustand";
 import { KEYS, LANGUAGES, TRANSLATIONS, type TranslationKey } from "@/lib/i18n-data";
 
@@ -35,6 +36,8 @@ export const useLanguage = create<LanguageStore>()((set, get) => ({
     code: loadSaved(),
     setCode: (code) => {
         if (!TRANSLATIONS[code]) return;
+        // Eki language abar select korle reload na
+        if (code === get().code) return;
         try {
             window.localStorage.setItem(STORAGE_KEY, code);
         } catch {
@@ -42,6 +45,9 @@ export const useLanguage = create<LanguageStore>()((set, get) => ({
         }
         applyDocument(code);
         set({ code });
+        // Save hoye geche, ekhon reload — eki page/query-tei thakbe,
+        // puro UI ekbare notun language-e render hobe.
+        window.location.reload();
     },
     t: (key) => {
         const index = KEYS.indexOf(key);
