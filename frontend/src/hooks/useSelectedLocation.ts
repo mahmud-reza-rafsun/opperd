@@ -1,21 +1,20 @@
 // hooks/useSelectedLocation.ts
 import { create } from "zustand";
 import { useDisplayCurrency } from "@/lib/currency";
+import type { SelectedLocation } from "@/lib/locations";
 
-// User three-dot menu theke location select kore — localStorage-e save
-// thake, porer bar-eo oita-i dekhay. Select na korle detected location.
-export interface SelectedLocation {
-    country: string;
-    countryCode: string;
-    city: string;
-}
+export type { SelectedLocation };
 
-const STORAGE_KEY = "opperd-location";
+// Manual location localStorage-e save thake, porer bar-eo oita-i.
+// Manual na thakle IP diye auto-detect kora location (scoped desh
+// hole) — manual choice kokhono auto diye overwrite hobe na.
+const MANUAL_KEY = "opperd-location";
+const AUTO_KEY = "opperd-location-auto";
 
-function loadSaved(): SelectedLocation | null {
+function loadSaved(key: string): SelectedLocation | null {
     if (typeof window === "undefined") return null;
     try {
-        const raw = window.localStorage.getItem(STORAGE_KEY);
+        const raw = window.localStorage.getItem(key);
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         if (parsed?.country && parsed?.countryCode && parsed?.city) return parsed;
@@ -25,28 +24,53 @@ function loadSaved(): SelectedLocation | null {
     return null;
 }
 
-interface SelectedLocationStore {
-    selected: SelectedLocation | null;
-    setSelected: (location: SelectedLocation | null) => void;
+function save(key: string, location: SelectedLocation | null) {
+    try {
+        if (location) {
+            window.localStorage.setItem(key, JSON.stringify(location));
+        } else {
+            window.localStorage.removeItem(key);
+        }
+    } catch {
+        // storage na thakle shudhu state-e thakbe
+    }
 }
 
-export const useSelectedLocation = create<SelectedLocationStore>()((set) => ({
-    selected: loadSaved(),
+interface SelectedLocationStore {
+    // Effective location — manual thakle manual, na hole auto.
+    selected: SelectedLocation | null;
+    manual: SelectedLocation | null;
+    auto: SelectedLocation | null;
+    setSelected: (location: SelectedLocation | null) => void;
+    setAuto: (location: SelectedLocation | null) => void;
+}
+
+function applyCurrency(location: SelectedLocation | null) {
+    // Location-er desh onujayi display currency — Bangladesh hole
+    // ৳, onno desh hole oi desher currency.
+    useDisplayCurrency
+        .getState()
+        .setFromCountry(location?.countryCode ?? null);
+}
+
+const initialManual = loadSaved(MANUAL_KEY);
+const initialAuto = loadSaved(AUTO_KEY);
+
+export const useSelectedLocation = create<SelectedLocationStore>()((set, get) => ({
+    selected: initialManual ?? initialAuto,
+    manual: initialManual,
+    auto: initialAuto,
     setSelected: (location) => {
-        try {
-            if (location) {
-                window.localStorage.setItem(STORAGE_KEY, JSON.stringify(location));
-            } else {
-                window.localStorage.removeItem(STORAGE_KEY);
-            }
-        } catch {
-            // storage na thakle shudhu state-e thakbe
-        }
-        set({ selected: location });
-        // Location-er desh onujayi display currency bodle jabe —
-        // Bangladesh hole ৳, onno desh hole oi desher currency.
-        useDisplayCurrency
-            .getState()
-            .setFromCountry(location?.countryCode ?? null);
+        save(MANUAL_KEY, location);
+        const effective = location ?? get().auto;
+        set({ manual: location, selected: effective });
+        applyCurrency(effective);
+    },
+    setAuto: (location) => {
+        save(AUTO_KEY, location);
+        const { manual } = get();
+        const effective = manual ?? location;
+        set({ auto: location, selected: effective });
+        applyCurrency(effective);
     },
 }));

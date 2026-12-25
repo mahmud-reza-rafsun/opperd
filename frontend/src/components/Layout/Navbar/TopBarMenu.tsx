@@ -11,27 +11,11 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useLocation } from "@/hooks/useLocation";
-import { useSelectedLocation, type SelectedLocation } from "@/hooks/useSelectedLocation";
+import { detectLocation, useLocation } from "@/hooks/useLocation";
+import { LOCATIONS } from "@/lib/locations";
+import { useSelectedLocation } from "@/hooks/useSelectedLocation";
 import { useLanguage } from "@/hooks/useLanguage";
 
-const LOCATIONS: SelectedLocation[] = [
-    { country: "Bangladesh", countryCode: "BD", city: "Pabna" },
-    { country: "Bangladesh", countryCode: "BD", city: "Dhaka" },
-    { country: "Bangladesh", countryCode: "BD", city: "Chattogram" },
-    { country: "Bangladesh", countryCode: "BD", city: "Khulna" },
-    { country: "Bangladesh", countryCode: "BD", city: "Rajshahi" },
-    { country: "Bangladesh", countryCode: "BD", city: "Sylhet" },
-    { country: "Germany", countryCode: "DE", city: "Berlin" },
-    { country: "Germany", countryCode: "DE", city: "Munich" },
-    { country: "Germany", countryCode: "DE", city: "Hamburg" },
-    { country: "United Kingdom", countryCode: "GB", city: "London" },
-    { country: "United States", countryCode: "US", city: "New York" },
-    { country: "Canada", countryCode: "CA", city: "Toronto" },
-    { country: "Australia", countryCode: "AU", city: "Sydney" },
-    { country: "United Arab Emirates", countryCode: "AE", city: "Dubai" },
-    { country: "India", countryCode: "IN", city: "Kolkata" },
-];
 
 function flag(countryCode: string) {
     return countryCode
@@ -42,7 +26,7 @@ function flag(countryCode: string) {
 // Location list — mobile menu ar desktop location icon, duijayga thekei
 // eki list, eki select/save.
 function LocationList({ indent = true }: { indent?: boolean }) {
-    const { selected, setSelected } = useSelectedLocation();
+    const { selected, manual, setSelected } = useSelectedLocation();
     const itemClass = indent ? "cursor-pointer pl-7" : "cursor-pointer";
 
     return (
@@ -65,12 +49,15 @@ function LocationList({ indent = true }: { indent?: boolean }) {
                     </DropdownMenuItem>
                 );
             })}
-            {selected && (
+            {manual && (
                 <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                         className={itemClass}
-                        onSelect={() => setSelected(null)}
+                        onSelect={() => {
+                            setSelected(null);
+                            detectLocation(true);
+                        }}
                     >
                         Use detected location
                     </DropdownMenuItem>
@@ -85,12 +72,12 @@ function LocationList({ indent = true }: { indent?: boolean }) {
 export function DesktopLocationMenu({ mobile = false }: { mobile?: boolean } = {}) {
     const t = useLanguage((state) => state.t);
     useLanguage((state) => state.code);
-    const { location: detected } = useLocation();
+    useLocation();
     const { selected } = useSelectedLocation();
 
-    const currentCity = selected?.city ?? detected?.city;
-    const currentCountry = selected?.country ?? detected?.country;
-    const currentCode = selected?.countryCode ?? detected?.countryCode;
+    const currentCity = selected?.city;
+    const currentCountry = selected?.country;
+    const currentCode = selected?.countryCode;
 
     return (
         <DropdownMenu>

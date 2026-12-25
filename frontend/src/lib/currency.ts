@@ -23,6 +23,30 @@ export const COUNTRY_CURRENCY: Record<string, string> = {
     SA: "SAR",
     QA: "QAR",
     KW: "KWD",
+    OM: "OMR",
+    BH: "BHD",
+    JO: "JOD",
+    LB: "LBP",
+    IQ: "IQD",
+    IL: "ILS",
+    PS: "ILS",
+    YE: "YER",
+    SY: "SYP",
+    AL: "ALL",
+    MK: "MKD",
+    RS: "RSD",
+    BA: "BAM",
+    BY: "BYN",
+    MD: "MDL",
+    IS: "ISK",
+    ME: "EUR",
+    AD: "EUR",
+    MC: "EUR",
+    SM: "EUR",
+    VA: "EUR",
+    LI: "CHF",
+    TW: "TWD",
+    HK: "HKD",
     IN: "INR",
     PK: "PKR",
     LK: "LKR",
@@ -66,6 +90,9 @@ const FALLBACK_RATES: Record<string, number> = {
     HUF: 330, RON: 4.7, BGN: 1.82, UAH: 42, RUB: 79, ZAR: 16.7,
     NGN: 1450, KES: 129, EGP: 47.5, BRL: 5.5, MXN: 18, NZD: 1.72,
     SAR: 3.75, QAR: 3.64, KWD: 0.31, PKR: 280, LKR: 308, NPR: 143,
+    OMR: 0.38, BHD: 0.38, JOD: 0.71, LBP: 89500, IQD: 1310, ILS: 3.2,
+    YER: 240, SYP: 13000, ALL: 83, MKD: 57, RSD: 109, BAM: 1.82,
+    BYN: 3.3, MDL: 17, ISK: 138, TWD: 32, HKD: 7.8,
 };
 
 const LOCATION_KEY = "opperd-location";
@@ -75,7 +102,10 @@ const RATES_TTL_MS = 12 * 60 * 60 * 1000;
 function loadDisplayCode(): string | null {
     if (typeof window === "undefined") return null;
     try {
-        const raw = window.localStorage.getItem(LOCATION_KEY);
+        // Manual location age, na thakle auto-detect kora location.
+        const raw =
+            window.localStorage.getItem(LOCATION_KEY) ??
+            window.localStorage.getItem("opperd-location-auto");
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         const country = String(parsed?.countryCode || "").toUpperCase();
