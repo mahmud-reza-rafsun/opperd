@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import React from 'react';
 import { BadgeCheck, Quote, ShieldCheck, Tag } from 'lucide-react';
+import LogoMark from '@/components/Layout/Logo';
 
 // Login / signup — ek-i split design: left form, right brand panel.
 // Mobile-e panel lukano, form full width.
@@ -14,8 +15,10 @@ export default function AuthShell({ children }: { children: React.ReactNode }) {
                 <div className="flex flex-col px-5 py-8 sm:px-10 lg:px-16 xl:px-24">
                     <Link
                         href="/"
-                        className="text-2xl font-bold tracking-tight text-primary"
+                        aria-label="Opperd home"
+                        className="flex items-center gap-2 text-2xl font-bold tracking-tight text-primary"
                     >
+                        <LogoMark className="h-9 w-9" />
                         Opperd
                     </Link>
                     <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">

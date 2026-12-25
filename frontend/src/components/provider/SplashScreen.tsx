@@ -3,6 +3,7 @@
 // Website-e dhuklei prothome logo loading splash — pray 1 second,
 // tarpor fade hoye content. Shudhu prothom load-e, route change-e na.
 import { useEffect, useState } from "react";
+import LogoMark from "@/components/Layout/Logo";
 
 export default function SplashScreen() {
     const [phase, setPhase] = useState<"show" | "fade" | "gone">("show");
@@ -27,7 +28,8 @@ export default function SplashScreen() {
                 phase === "fade" ? "pointer-events-none opacity-0" : "opacity-100"
             }`}
         >
-            <span className="animate-[splash-logo_0.9s_ease-out_both] text-5xl font-bold tracking-tight text-primary">
+            <span className="flex animate-[splash-logo_0.9s_ease-out_both] items-center gap-3 text-5xl font-bold tracking-tight text-primary">
+                <LogoMark className="h-16 w-16" />
                 Opperd
             </span>
             <span className="h-1 w-28 overflow-hidden rounded-full bg-primary/15">

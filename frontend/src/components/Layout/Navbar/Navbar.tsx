@@ -11,6 +11,7 @@ import UserMenu from "@/components/modules/user/User";
 import SearchBar from "../SearchBar/SearchBar";
 import { CartDrawer } from "./AddToCard";
 import { DesktopLocationMenu } from "./TopBarMenu";
+import LogoMark from "@/components/Layout/Logo";
 
 export default function Navbar() {
     const { user, loading } = useUser();
@@ -23,7 +24,8 @@ export default function Navbar() {
 
                 <div className="relative flex h-16 min-w-0 items-center justify-between gap-1.5 sm:gap-3 lg:gap-5">
                     {/* Logo */}
-                    <Link href="/" aria-label="Opperd home" className="z-10 flex min-h-10 shrink-0 items-center">
+                    <Link href="/" aria-label="Opperd home" className="z-10 flex min-h-10 shrink-0 items-center gap-2">
+                        <LogoMark className="h-9 w-9 lg:h-10 lg:w-10" />
                         <span className="text-xl font-semibold tracking-tight text-primary sm:text-2xl lg:text-[1.7rem]">Opperd</span>
                     </Link>
 

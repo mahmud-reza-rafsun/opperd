@@ -7,6 +7,7 @@ import { LEGAL_POLICIES, PolicyData } from "@/components/data/policies";
 import LegalModal from "@/components/modules/FooterModal/FooterModal";
 import { COMPANY_DATA } from "@/components/data/company";
 import { SUPPORT_DATA } from "@/components/data/support";
+import LogoMark from "@/components/Layout/Logo";
 
 const BRAND = "Opperd";
 const ADDRESS = "Dhaka, Bangladesh";
@@ -83,7 +84,8 @@ export default function Footer() {
                     <div className="grid grid-cols-1 gap-8 py-10 sm:py-14 lg:grid-cols-[1.4fr_auto_auto_auto] lg:gap-20">
                         {/* Brand + contact */}
                         <div>
-                            <Link href="/" aria-label="Opperd home" className="inline-flex min-h-10 items-center gap-3">
+                            <Link href="/" aria-label="Opperd home" className="inline-flex min-h-10 items-center gap-2">
+                                <LogoMark className="h-9 w-9" />
                                 <span className="text-xl font-semibold tracking-tight text-primary sm:text-2xl">
                                     {BRAND}
                                 </span>

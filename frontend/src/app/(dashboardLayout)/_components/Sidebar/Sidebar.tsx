@@ -27,6 +27,7 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import LogoMark from "@/components/Layout/Logo";
 
 interface SidebarProps {
     userRole?: string;
@@ -167,8 +168,9 @@ export default function DashboardSidebar({ userRole }: SidebarProps) {
                 <div
                     className="flex items-center gap-3 overflow-hidden px-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
                 >
-                    <Link href="/" aria-label="Opperd home" className="truncate text-xl font-bold tracking-tight text-primary group-data-[collapsible=icon]:hidden">
-                        Opperd
+                    <Link href="/" aria-label="Opperd home" className="flex items-center gap-2 text-xl font-bold tracking-tight text-primary">
+                        <LogoMark className="h-8 w-8" />
+                        <span className="truncate group-data-[collapsible=icon]:hidden">Opperd</span>
                     </Link>
 
 
