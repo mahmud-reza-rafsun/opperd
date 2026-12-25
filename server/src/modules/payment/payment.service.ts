@@ -8,7 +8,7 @@ import { AppError } from "../../shared/errors/appError";
 import {
   backendUrl,
   frontendUrl,
-  getSslCommerzConfig,
+  getBkashConfig,
   getStripe,
   logPaymentError,
   logPaymentInfo,
@@ -269,7 +269,7 @@ const createStripeCheckout = async (
     // Stripe BDT charge support kore na — vul amount charge na kore clear error.
     throw new AppError(
       status.BAD_REQUEST,
-      "Stripe does not support BDT orders, please pay with SSLCommerz (bKash/Nagad)",
+      "Stripe does not support BDT orders, please pay with bKash",
     );
   }
 
@@ -421,266 +421,364 @@ const handleStripeEvent = async (event: Stripe.Event): Promise<void> => {
     return;
   }
 
+  if (event.type === "payment_intent.payment_failed") {
+    const intent = event.data.object as Stripe.PaymentIntent;
+    const paymentId = intent.metadata?.paymentId;
+    const payment = paymentId
+      ? await db.payment.findUnique({ where: { id: paymentId } })
+      : null;
+    if (payment) {
+      await markPaymentStatus(payment, "FAILED", {
+        gateway: "STRIPE",
+        stripeEventId: event.id,
+        stripePaymentIntentId: intent.id,
+      });
+    }
+    return;
+  }
+
+  // Dashboard theke refund holeo payment REFUNDED sync hobe.
+  if (event.type === "charge.refunded") {
+    const charge = event.data.object as Stripe.Charge;
+    const intentId =
+      typeof charge.payment_intent === "string"
+        ? charge.payment_intent
+        : charge.payment_intent?.id;
+    const payment = intentId
+      ? await db.payment.findFirst({
+          where: { method: "STRIPE", status: "COMPLETED" },
+          orderBy: { createdAt: "desc" },
+        })
+      : null;
+    // Sothik payment na mille vul kore onner ta refund mark na — gatewayResponse
+    // e paymentIntentId miliye tobei mark kori.
+    if (
+      payment &&
+      (payment.gatewayResponse as Record<string, unknown> | null)
+        ?.stripePaymentIntentId === intentId
+    ) {
+      await updatePayment(
+        payment,
+        { status: "REFUNDED", refundedAt: new Date() },
+        { gateway: "STRIPE", stripeEventId: event.id, refundedVia: "webhook" },
+      );
+    } else {
+      logPaymentInfo("stripe charge.refunded: matching payment not found", {
+        eventId: event.id,
+      });
+    }
+    return;
+  }
+
   logPaymentInfo("stripe webhook event ignored", { eventType: event.type });
 };
 
 // ---------------------------------------------------------------------------
-// SSLCommerz (bKash / Nagad / card — gateway page e user choose kore)
+// bKash direct merchant (tokenized checkout)
+// Flow: grant token -> create payment -> user bKash page e PIN/OTP ->
+// callbackURL e GET ?paymentID=&status=success|failure|cancel ->
+// success hole execute -> verify amount/trxID -> PAID.
+// Cancel/fail hole payment CANCELLED/FAILED, order PENDING thake, retry chole.
 // ---------------------------------------------------------------------------
 
-export type SslCommerzPreferredMethod = "BKASH" | "NAGAD";
+interface BkashResponse {
+  statusCode?: string;
+  statusMessage?: string;
+  id_token?: string;
+  paymentID?: string;
+  bkashURL?: string;
+  trxID?: string;
+  transactionStatus?: string;
+  amount?: string;
+  currency?: string;
+  merchantInvoiceNumber?: string;
+  refundTrxID?: string;
+}
 
-const initSslCommerz = async (
+let bkashTokenCache: { token: string; expiresAt: number } | null = null;
+
+const bkashGrantToken = async (): Promise<string> => {
+  if (bkashTokenCache && bkashTokenCache.expiresAt > Date.now()) {
+    return bkashTokenCache.token;
+  }
+  const config = getBkashConfig();
+  const response = await fetch(`${config.baseUrl}/tokenized/checkout/token/grant`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      username: config.username,
+      password: config.password,
+    },
+    body: JSON.stringify({ app_key: config.appKey, app_secret: config.appSecret }),
+  });
+  const data = (await response.json().catch(() => null)) as BkashResponse | null;
+  if (!response.ok || !data?.id_token) {
+    throw new AppError(
+      status.BAD_GATEWAY,
+      `bKash token grant failed: ${data?.statusMessage || `HTTP ${response.status}`}`,
+    );
+  }
+  // Token ~1 hour valid; 50 minute cache.
+  bkashTokenCache = { token: data.id_token, expiresAt: Date.now() + 50 * 60 * 1000 };
+  return data.id_token;
+};
+
+const bkashPost = async (
+  path: string,
+  body: Record<string, unknown>,
+): Promise<BkashResponse> => {
+  const config = getBkashConfig();
+  const token = await bkashGrantToken();
+  const response = await fetch(`${config.baseUrl}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      Authorization: token,
+      "X-APP-Key": config.appKey,
+    },
+    body: JSON.stringify(body),
+  });
+  const data = (await response.json().catch(() => null)) as BkashResponse | null;
+  if (!data) {
+    throw new AppError(status.BAD_GATEWAY, `bKash request failed: HTTP ${response.status}`);
+  }
+  return data;
+};
+
+const createBkashPayment = async (
   orderId: string,
   buyer: BuyerInfo,
-  preferredMethod?: SslCommerzPreferredMethod,
 ): Promise<{ gatewayUrl: string; paymentId: string }> => {
-  const config = getSslCommerzConfig(); // env na thakle 503
+  getBkashConfig(); // env na thakle agei clear 503
   const { order, total } = await getPayableOrder(orderId, buyer.id);
 
-  // SSLCommerz ekhane BDT (bKash/Nagad) — EUR/USD order er total ke BDT
-  // dhore charge kora jabe na, ogulo Stripe diye jabe.
   const currency = (order.currency || "BDT").toUpperCase();
   if (currency !== "BDT") {
     throw new AppError(
       status.BAD_REQUEST,
-      "SSLCommerz (bKash/Nagad) only supports BDT orders, please pay with Stripe",
+      "bKash only supports BDT orders, please pay with Stripe",
     );
   }
-  // SSLCommerz er amount range 10.00–500000.00 BDT.
-  if (total < 10 || total > 500000) {
-    throw new AppError(
-      status.BAD_REQUEST,
-      "SSLCommerz payment amount must be between 10 and 500000 BDT",
-    );
+  if (total < 1) {
+    throw new AppError(status.BAD_REQUEST, "bKash payment amount is too small");
   }
 
-  const tranId = `OPP${Date.now()}${randomBytes(4).toString("hex").toUpperCase()}`;
-
-  // Init er somoy SSLCOMMERZ; IPN/success e asol method (bKash/Nagad) update hoy.
+  const invoiceNumber = `OPP${Date.now()}${randomBytes(3).toString("hex").toUpperCase()}`;
   const payment = await createPendingPayment({
     orderId,
     buyerId: buyer.id,
     amount: total,
     currency: "BDT",
-    method: preferredMethod ?? "SSLCOMMERZ",
-    transactionId: tranId,
-  });
-
-  const callbackBase = `${backendUrl()}/api/v1/payments/sslcommerz`;
-  const params = new URLSearchParams({
-    store_id: config.storeId,
-    store_passwd: config.storePassword,
-    total_amount: total.toFixed(2),
-    currency: "BDT",
-    tran_id: tranId,
-    success_url: `${callbackBase}/success`,
-    fail_url: `${callbackBase}/fail`,
-    cancel_url: `${callbackBase}/cancel`,
-    ipn_url: `${callbackBase}/ipn`,
-    cus_name: order.shippingName || buyer.name || "Opperd Customer",
-    cus_email: buyer.email || "customer@opperd.com",
-    cus_add1: order.shippingAddress || "Bangladesh",
-    cus_city: order.shippingCity || "Dhaka",
-    cus_postcode: order.shippingPostalCode || "1000",
-    cus_country: "Bangladesh",
-    cus_phone: order.shippingPhone || "01700000000",
-    shipping_method: "NO",
-    product_name: `Opperd order ${orderId}`,
-    product_category: "marketplace",
-    product_profile: "general",
-    value_a: orderId,
-    value_b: payment.id,
-    // Checkout e bKash/Nagad choose korle gateway page e shudhu oitai
-    // dekhabe; choice na thakle SSLCommerz er sob method (card shoho).
-    ...(preferredMethod
-      ? { multi_card_name: preferredMethod.toLowerCase() }
-      : {}),
+    method: "BKASH",
+    transactionId: invoiceNumber,
   });
 
   try {
-    const response = await fetch(config.sessionUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: params.toString(),
+    const data = await bkashPost("/tokenized/checkout/create", {
+      mode: "0011",
+      payerReference: order.shippingPhone || buyer.id,
+      callbackURL: `${backendUrl()}/api/v1/payments/bkash/callback`,
+      amount: total.toFixed(2),
+      currency: "BDT",
+      intent: "sale",
+      merchantInvoiceNumber: invoiceNumber,
     });
-    const data = (await response.json().catch(() => null)) as {
-      status?: string;
-      GatewayPageURL?: string;
-      failedreason?: string;
-      sessionkey?: string;
-    } | null;
-
-    if (!response.ok || data?.status !== "SUCCESS" || !data.GatewayPageURL) {
-      throw new Error(
-        `SSLCommerz session failed: ${data?.failedreason || `HTTP ${response.status}`}`,
-      );
+    if (data.statusCode !== "0000" || !data.bkashURL || !data.paymentID) {
+      throw new Error(`bKash create failed: ${data.statusMessage || data.statusCode}`);
     }
-
     await updatePayment(payment, {}, {
-      gateway: "SSLCOMMERZ",
-      sslcommerzSessionKey: data.sessionkey,
-      isLive: config.isLive,
+      gateway: "BKASH",
+      bkashPaymentID: data.paymentID,
+      merchantInvoiceNumber: invoiceNumber,
     });
-    return { gatewayUrl: data.GatewayPageURL, paymentId: payment.id };
+    return { gatewayUrl: data.bkashURL, paymentId: payment.id };
   } catch (error) {
-    await markPaymentStatus(payment, "FAILED", { gateway: "SSLCOMMERZ" }).catch(
+    await markPaymentStatus(payment, "FAILED", { gateway: "BKASH" }).catch(
       () => undefined,
     );
-    logPaymentError("sslcommerz init failed", error, {
-      orderId,
-      paymentId: payment.id,
-      tranId,
-    });
-    throw new AppError(
-      status.BAD_GATEWAY,
-      "Could not create SSLCommerz payment session",
-    );
+    logPaymentError("bkash create failed", error, { orderId, paymentId: payment.id });
+    if (error instanceof AppError && error.statusCode === status.SERVICE_UNAVAILABLE) {
+      throw error;
+    }
+    throw new AppError(status.BAD_GATEWAY, "Could not create bKash payment");
   }
 };
 
-export interface SslCommerzCallback {
-  tran_id?: string;
-  val_id?: string;
-  status?: string;
-  amount?: string;
-  currency?: string;
-  card_type?: string;
-  bank_tran_id?: string;
-  value_a?: string;
-  value_b?: string;
-}
-
-const findPaymentForSslCallback = async (
-  payload: SslCommerzCallback,
+const findPaymentForBkash = async (
+  bkashPaymentID: string,
 ): Promise<PaymentLike | null> => {
-  if (payload.value_b) {
-    const byId = await db.payment.findUnique({ where: { id: payload.value_b } });
-    if (byId) return byId;
-  }
-  if (payload.tran_id) {
-    return db.payment.findUnique({ where: { transactionId: payload.tran_id } });
-  }
-  return null;
+  // gatewayResponse JSON er bkashPaymentID diye sothik payment khuji.
+  const found = await (
+    prisma as unknown as {
+      payment: {
+        findFirst: (args: Record<string, unknown>) => Promise<PaymentLike | null>;
+      };
+    }
+  ).payment.findFirst({
+    where: {
+      method: "BKASH",
+      gatewayResponse: { path: ["bkashPaymentID"], equals: bkashPaymentID },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  return found;
 };
 
-const methodFromCardType = (cardType?: string): string | undefined => {
-  const normalized = (cardType || "").toUpperCase();
-  if (normalized.includes("BKASH")) return "BKASH";
-  if (normalized.includes("NAGAD")) return "NAGAD";
-  return undefined; // card/bank — enum e nai, ager method thakbe
-};
-
-// SSLCommerz validation API diye verify na kore kokhono PAID mark na —
-// success redirect / IPN payload keu forge korte pare.
-const validateSslCommerzPayment = async (
-  payload: SslCommerzCallback,
-  payment: PaymentLike,
-): Promise<boolean> => {
-  if (!payload.val_id) return false;
-  const config = getSslCommerzConfig();
-  const url = new URL(config.validationUrl);
-  url.searchParams.set("val_id", payload.val_id);
-  url.searchParams.set("store_id", config.storeId);
-  url.searchParams.set("store_passwd", config.storePassword);
-  url.searchParams.set("format", "json");
-
-  const response = await fetch(url);
-  const data = (await response.json().catch(() => null)) as {
-    status?: string;
-    tran_id?: string;
-    amount?: string;
-    currency?: string;
-    card_type?: string;
-    bank_tran_id?: string;
-    store_id?: string;
-  } | null;
-
-  if (!response.ok || !data) return false;
-  if (data.store_id && data.store_id !== config.storeId) return false;
-  if (data.status !== "VALID" && data.status !== "VALIDATED") return false;
-  if (data.tran_id !== payment.transactionId) return false;
-  if ((data.currency || "BDT").toUpperCase() !== "BDT") return false;
-  const paidAmount = Number(data.amount);
-  if (!Number.isFinite(paidAmount) || Math.abs(paidAmount - Number(payment.amount)) > 0.01) {
-    logPaymentError(
-      "sslcommerz validation amount mismatch",
-      new Error(`expected ${Number(payment.amount)}, got ${data.amount}`),
-      { paymentId: payment.id, tranId: payment.transactionId },
-    );
-    return false;
-  }
-  return true;
-};
-
-// IPN + success callback duitai ekhane ashe. Return: orderId + paid kina.
-const handleSslCommerzPaidCallback = async (
-  payload: SslCommerzCallback,
-  source: "ipn" | "success",
-): Promise<{ orderId?: string; paid: boolean; alreadyPaid: boolean }> => {
-  const payment = await findPaymentForSslCallback(payload);
+// Callback: status success hole execute + verify, failure/cancel hole
+// payment FAILED/CANCELLED (order PENDING-i thake, retry kora jay).
+const handleBkashCallback = async (
+  bkashPaymentID: string,
+  callbackStatus: string,
+): Promise<{ orderId?: string; paid: boolean }> => {
+  getBkashConfig();
+  const payment = await findPaymentForBkash(bkashPaymentID);
   if (!payment) {
-    logPaymentError(`sslcommerz ${source}: payment record not found`, new Error(source), {
-      tranId: payload.tran_id,
+    logPaymentError("bkash callback: payment record not found", new Error(callbackStatus), {
+      bkashPaymentID,
     });
-    return { orderId: payload.value_a, paid: false, alreadyPaid: false };
+    return { paid: false };
   }
-  const orderId = payment.orderId || payload.value_a;
+  const orderId = payment.orderId || undefined;
 
-  // Idempotency: already COMPLETED hole validation API o daka hobe na.
-  if (payment.status === "COMPLETED") {
-    logPaymentInfo(`sslcommerz ${source}: duplicate callback ignored`, {
-      paymentId: payment.id,
-      tranId: payment.transactionId,
-    });
-    await syncOrderPaid(payment, { gateway: "SSLCOMMERZ", paidVia: source });
-    return { orderId, paid: true, alreadyPaid: true };
+  if (callbackStatus === "cancel") {
+    await markPaymentStatus(payment, "CANCELLED", { gateway: "BKASH", bkashPaymentID });
+    return { orderId, paid: false };
+  }
+  if (callbackStatus !== "success") {
+    await markPaymentStatus(payment, "FAILED", { gateway: "BKASH", bkashPaymentID });
+    return { orderId, paid: false };
   }
 
-  const valid = await validateSslCommerzPayment(payload, payment);
-  if (!valid) {
+  // Success callback ke biswas na kore execute kore verify kori.
+  const data = await bkashPost("/tokenized/checkout/execute", {
+    paymentID: bkashPaymentID,
+  });
+  const paidAmount = Number(data.amount);
+  const verified =
+    data.statusCode === "0000" &&
+    data.transactionStatus === "Completed" &&
+    Boolean(data.trxID) &&
+    Number.isFinite(paidAmount) &&
+    Math.abs(paidAmount - Number(payment.amount)) <= 0.01 &&
+    (data.currency || "BDT").toUpperCase() === "BDT";
+
+  if (!verified) {
     logPaymentError(
-      `sslcommerz ${source}: validation failed`,
-      new Error(`status=${payload.status ?? "unknown"}`),
-      { paymentId: payment.id, tranId: payment.transactionId },
+      "bkash execute verification failed",
+      new Error(data.statusMessage || data.transactionStatus || "unknown"),
+      { paymentId: payment.id, bkashPaymentID },
     );
-    return { orderId, paid: false, alreadyPaid: false };
+    await markPaymentStatus(payment, "FAILED", {
+      gateway: "BKASH",
+      bkashPaymentID,
+      bkashStatusMessage: data.statusMessage,
+    });
+    return { orderId, paid: false };
   }
 
-  const method = methodFromCardType(payload.card_type);
-  const { alreadyPaid } = await markPaymentPaid(
+  await markPaymentPaid(
     payment,
     {
-      gateway: "SSLCOMMERZ",
-      sslcommerzValId: payload.val_id,
-      sslcommerzBankTranId: payload.bank_tran_id,
-      sslcommerzCardType: payload.card_type,
-      paidVia: source,
+      gateway: "BKASH",
+      bkashPaymentID,
+      bkashTrxID: data.trxID,
+      merchantInvoiceNumber: data.merchantInvoiceNumber,
     },
-    method ? { method } : {},
+    { method: "BKASH", transactionId: data.trxID },
   );
-  return { orderId, paid: true, alreadyPaid };
+  return { orderId, paid: true };
 };
 
-const handleSslCommerzFailedCallback = async (
-  payload: SslCommerzCallback,
-  nextStatus: "FAILED" | "CANCELLED",
-): Promise<{ orderId?: string }> => {
-  const payment = await findPaymentForSslCallback(payload);
-  if (payment) {
-    await markPaymentStatus(payment, nextStatus, {
-      gateway: "SSLCOMMERZ",
-      sslcommerzStatus: payload.status,
-    });
-    return { orderId: payment.orderId || payload.value_a };
+// ---------------------------------------------------------------------------
+// Refund (admin) — Stripe card ba bKash, original method ei ferot
+// ---------------------------------------------------------------------------
+
+const refundOrderPayment = async (
+  orderId: string,
+  reason?: string,
+): Promise<{ method: string; amount: number }> => {
+  const payment = await db.payment.findFirst({
+    where: { orderId, status: "COMPLETED" },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!payment) {
+    throw new AppError(status.NOT_FOUND, "No completed payment found for this order");
   }
-  return { orderId: payload.value_a };
+  const gateway = (payment.gatewayResponse ?? {}) as Record<string, unknown>;
+  const amount = Number(payment.amount);
+
+  if (payment.method === "STRIPE") {
+    const stripe = getStripe();
+    let paymentIntentId =
+      typeof gateway.stripePaymentIntentId === "string"
+        ? gateway.stripePaymentIntentId
+        : undefined;
+    if (!paymentIntentId && typeof gateway.stripeSessionId === "string") {
+      const session = await stripe.checkout.sessions.retrieve(gateway.stripeSessionId);
+      paymentIntentId =
+        typeof session.payment_intent === "string"
+          ? session.payment_intent
+          : session.payment_intent?.id;
+    }
+    if (!paymentIntentId) {
+      throw new AppError(status.BAD_REQUEST, "Stripe payment intent not found for refund");
+    }
+    const refund = await stripe.refunds.create({
+      payment_intent: paymentIntentId,
+      reason: "requested_by_customer",
+      metadata: { orderId, paymentId: payment.id },
+    });
+    await updatePayment(
+      payment,
+      { status: "REFUNDED", refundedAt: new Date(), refundReason: reason },
+      { gateway: "STRIPE", stripeRefundId: refund.id, stripeRefundStatus: refund.status },
+    );
+    return { method: "STRIPE", amount };
+  }
+
+  if (payment.method === "BKASH") {
+    const bkashPaymentID =
+      typeof gateway.bkashPaymentID === "string" ? gateway.bkashPaymentID : undefined;
+    const trxID =
+      typeof gateway.bkashTrxID === "string"
+        ? gateway.bkashTrxID
+        : payment.transactionId || undefined;
+    if (!bkashPaymentID || !trxID) {
+      throw new AppError(status.BAD_REQUEST, "bKash payment/trx ID not found for refund");
+    }
+    const data = await bkashPost("/tokenized/checkout/payment/refund", {
+      paymentID: bkashPaymentID,
+      amount: amount.toFixed(2),
+      trxID,
+      sku: "opperd-order",
+      reason: reason || "Order refund",
+    });
+    if (data.statusCode !== "0000") {
+      throw new AppError(
+        status.BAD_GATEWAY,
+        `bKash refund failed: ${data.statusMessage || data.statusCode}`,
+      );
+    }
+    await updatePayment(
+      payment,
+      { status: "REFUNDED", refundedAt: new Date(), refundReason: reason },
+      { gateway: "BKASH", bkashRefundTrxID: data.refundTrxID },
+    );
+    return { method: "BKASH", amount };
+  }
+
+  throw new AppError(
+    status.BAD_REQUEST,
+    `Refund is not supported for payment method ${payment.method}`,
+  );
 };
 
 export const paymentService = {
   createStripeCheckout,
   handleStripeEvent,
-  initSslCommerz,
-  handleSslCommerzPaidCallback,
-  handleSslCommerzFailedCallback,
+  createBkashPayment,
+  handleBkashCallback,
+  refundOrderPayment,
 };

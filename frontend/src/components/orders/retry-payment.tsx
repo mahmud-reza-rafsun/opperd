@@ -1,15 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { CreditCard } from "lucide-react";
-import { BkashIcon, NagadIcon } from "@/components/payment/payment-icons";
+import { BkashIcon, StripeIcon } from "@/components/payment/payment-icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { retryPayment } from "@/components/actions/order.action";
 import { Button } from "@/components/ui/button";
 import type { PaymentMethodChoice } from "@/types/order.type";
 
-/** Unpaid order er payment abar start korar button (bKash/Nagad ba Stripe) */
+/** Unpaid order er payment abar start korar button (bKash ba Stripe) */
 export function RetryPayment({ orderId }: { orderId: string }) {
     const [payingWith, setPayingWith] = useState<PaymentMethodChoice | null>(null);
 
@@ -39,20 +38,9 @@ export function RetryPayment({ orderId }: { orderId: string }) {
                 {payingWith === "BKASH" ? (
                     <Skeleton className="h-4 w-10" />
                 ) : (
-                    <BkashIcon className="h-5 w-5" />
+                    <BkashIcon className="h-6 [&>svg]:brightness-0 [&>svg]:invert" />
                 )}
                 Pay with bKash
-            </Button>
-            <Button
-                className="h-11 flex-1 sm:h-10"
-                disabled={payingWith !== null}
-                onClick={() => pay("NAGAD")}>
-                {payingWith === "NAGAD" ? (
-                    <Skeleton className="h-4 w-10" />
-                ) : (
-                    <NagadIcon className="h-5 w-5" />
-                )}
-                Pay with Nagad
             </Button>
             <Button
                 variant="outline"
@@ -62,7 +50,7 @@ export function RetryPayment({ orderId }: { orderId: string }) {
                 {payingWith === "STRIPE" ? (
                     <Skeleton className="h-4 w-10" />
                 ) : (
-                    <CreditCard className="h-4 w-4" />
+                    <StripeIcon className="h-6" />
                 )}
                 Pay with Stripe
             </Button>

@@ -35,8 +35,8 @@ export const LEGAL_POLICIES: Record<string, PolicyData> = {
             ]},
             { id: "D", icon: CreditCard, title: "Buying & Payment", items: [
                 "Prices are set by sellers. The total you pay (price, delivery charge, any discount) is shown clearly at checkout before you pay.",
-                "International payment is processed securely by Stripe. Payment in Bangladesh (bKash / Nagad) is processed securely by SSLCommerz.",
-                "Opperd never sees or stores your card number, bKash/Nagad PIN or OTP. Never share them with anyone.",
+                "International payment is processed securely by Stripe. Payment in Bangladesh is processed securely by bKash.",
+                "Opperd never sees or stores your card number, bKash PIN or OTP. Never share them with anyone.",
                 "An order is confirmed only after payment succeeds. If payment fails, no money is taken and you can retry from your orders page.",
                 "You cannot buy your own product.",
             ]},
@@ -49,7 +49,7 @@ export const LEGAL_POLICIES: Record<string, PolicyData> = {
                 "Second-hand products are sold in the condition described. Small signs of use shown in the listing are not a reason for return.",
                 "You can request a refund within 3 days of delivery if the item is not delivered, is seriously damaged, or is clearly different from the listing description.",
                 "To request a refund, contact support with your order number and photos of the problem.",
-                "Approved refunds go back to your original payment method (Stripe card, or bKash/Nagad). Bank/card refunds may take a few business days.",
+                "Approved refunds go back to your original payment method (Stripe card, or bKash). Bank/card refunds may take a few business days.",
                 "Change of mind is not covered, because each item is a single second-hand unit.",
             ]},
             { id: "G", icon: Scale, title: "General", items: [
@@ -67,7 +67,7 @@ export const LEGAL_POLICIES: Record<string, PolicyData> = {
             { id: "A", icon: ShieldCheck, title: "What We Collect", items: [
                 "Account: name, username, email, phone, profile photo and bio.",
                 "Listings: product photos, descriptions, prices and condition details you publish.",
-                "Orders: delivery name, address, phone, order history and payment status. We do not store card numbers or mobile-banking PINs — Stripe and SSLCommerz handle payment data.",
+                "Orders: delivery name, address, phone, order history and payment status. We do not store card numbers or mobile-banking PINs — Stripe and bKash handle payment data.",
                 "Technical: device, browser and usage data needed to keep the site secure and working.",
             ]},
             { id: "B", icon: Lock, title: "How We Use It", items: [
@@ -79,7 +79,7 @@ export const LEGAL_POLICIES: Record<string, PolicyData> = {
             { id: "C", icon: Users, title: "Who Sees Your Data", items: [
                 "Your public profile shows only what your privacy settings allow (you can hide your email and phone, or make your profile private).",
                 "Delivery partners receive only the name, address and phone needed to deliver your order.",
-                "Payment providers (Stripe, SSLCommerz) receive only what they need to process your payment.",
+                "Payment providers (Stripe, bKash) receive only what they need to process your payment.",
             ]},
             { id: "D", icon: Cookie, title: "Cookies", items: [
                 "Essential cookies keep you logged in and keep your cart saved.",
@@ -107,7 +107,7 @@ export const LEGAL_POLICIES: Record<string, PolicyData> = {
             ]},
             { id: "B", icon: Server, title: "How We Protect Data", items: [
                 "All traffic is encrypted (HTTPS). Passwords are stored hashed, never in plain text.",
-                "Payment data is handled by Stripe and SSLCommerz, not stored on Opperd servers.",
+                "Payment data is handled by Stripe and bKash, not stored on Opperd servers.",
                 "Access to personal data is limited to authorised staff only.",
                 "If a data breach risks your rights, we will notify you and the relevant authority within the time the law requires.",
             ]},
@@ -130,12 +130,12 @@ export const LEGAL_POLICIES: Record<string, PolicyData> = {
             ]},
             { id: "B", icon: UserCheck, title: "Buyers Must", items: [
                 "Read the condition and photos carefully before buying — the item is second-hand.",
-                "Pay only through Opperd checkout (Stripe, or bKash/Nagad via SSLCommerz). Payments outside Opperd are not protected.",
+                "Pay only through Opperd checkout (Stripe, or bKash). Payments outside Opperd are not protected.",
                 "Give a correct delivery address and be available to receive the product.",
                 "Report any problem within 3 days of delivery, with photos.",
             ]},
             { id: "C", icon: ShieldAlert, title: "Safety Rules", items: [
-                "Never share your password, card details, bKash/Nagad PIN or OTP with anyone — Opperd will never ask for them.",
+                "Never share your password, card details, bKash PIN or OTP with anyone — Opperd will never ask for them.",
                 "Report fake listings or suspicious behaviour to support.",
                 "Accounts involved in fraud will be banned and reported where required by law.",
             ]},

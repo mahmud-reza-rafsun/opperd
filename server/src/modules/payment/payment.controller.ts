@@ -4,12 +4,12 @@ import { AppError } from "../../shared/errors/appError";
 import { catchAsync } from "../../shared/utils/catchAsync";
 import {
   frontendUrl,
-  getSslCommerzConfig,
+  getBkashConfig,
   getStripe,
   getStripeWebhookSecret,
   logPaymentError,
 } from "./payment.config";
-import { paymentService, SslCommerzCallback } from "./payment.service";
+import { paymentService } from "./payment.service";
 
 const requireOrderId = (req: Request): string => {
   const orderId = (req.body as { orderId?: unknown } | undefined)?.orderId;
@@ -73,31 +73,20 @@ const stripeWebhook = catchAsync(async (req: Request, res: Response) => {
   res.status(status.OK).json({ received: true });
 });
 
-const initSslCommerz = catchAsync(async (req: Request, res: Response) => {
-  getSslCommerzConfig(); // env na thakle agei clear 503
+const createBkashPayment = catchAsync(async (req: Request, res: Response) => {
+  getBkashConfig(); // env na thakle agei clear 503
   const orderId = requireOrderId(req);
-  // Checkout er bKash/Nagad choice (optional) — onno value ele 400.
-  const rawMethod = (req.body as { method?: unknown } | undefined)?.method;
-  const method =
-    typeof rawMethod === "string" ? rawMethod.trim().toUpperCase() : undefined;
-  if (method !== undefined && method !== "" && method !== "BKASH" && method !== "NAGAD") {
-    throw new AppError(status.BAD_REQUEST, "method must be BKASH or NAGAD");
-  }
-  const { gatewayUrl, paymentId } = await paymentService.initSslCommerz(
+  const { gatewayUrl, paymentId } = await paymentService.createBkashPayment(
     orderId,
     buyerOf(req),
-    method === "BKASH" || method === "NAGAD" ? method : undefined,
   );
   res.status(status.OK).json({
     success: true,
-    message: "SSLCommerz payment session created",
+    message: "bKash payment created",
     gatewayUrl,
     data: { gatewayUrl, paymentId },
   });
 });
-
-const sslCallbackOf = (req: Request): SslCommerzCallback =>
-  (req.body ?? {}) as SslCommerzCallback;
 
 const redirectToOrder = (
   res: Response,
@@ -110,82 +99,51 @@ const redirectToOrder = (
   res.redirect(status.SEE_OTHER, target);
 };
 
-const sslCommerzSuccess = catchAsync(async (req: Request, res: Response) => {
-  const payload = sslCallbackOf(req);
-  try {
-    // Success redirect ke biswas na kore validation API diye verify kora hoy;
-    // fail hole IPN pore ashle paid mark hobe, ekhane failed redirect jabe.
-    const { orderId, paid } = await paymentService.handleSslCommerzPaidCallback(
-      payload,
-      "success",
-    );
-    redirectToOrder(res, orderId, paid ? "success" : "failed");
-  } catch (error) {
-    logPaymentError("sslcommerz success callback failed", error, {
-      tranId: payload.tran_id,
-    });
-    redirectToOrder(res, payload.value_a, "failed");
-  }
-});
-
-const sslCommerzFail = catchAsync(async (req: Request, res: Response) => {
-  const payload = sslCallbackOf(req);
-  try {
-    const { orderId } = await paymentService.handleSslCommerzFailedCallback(
-      payload,
-      "FAILED",
-    );
-    redirectToOrder(res, orderId, "failed");
-  } catch (error) {
-    // DB error holeo user ke frontend e ferot pathao, 500 page na.
-    logPaymentError("sslcommerz fail callback failed", error, {
-      tranId: payload.tran_id,
-    });
-    redirectToOrder(res, payload.value_a, "failed");
-  }
-});
-
-const sslCommerzCancel = catchAsync(async (req: Request, res: Response) => {
-  const payload = sslCallbackOf(req);
-  try {
-    const { orderId } = await paymentService.handleSslCommerzFailedCallback(
-      payload,
-      "CANCELLED",
-    );
-    redirectToOrder(res, orderId, "cancelled");
-  } catch (error) {
-    logPaymentError("sslcommerz cancel callback failed", error, {
-      tranId: payload.tran_id,
-    });
-    redirectToOrder(res, payload.value_a, "cancelled");
-  }
-});
-
-const sslCommerzIpn = catchAsync(async (req: Request, res: Response) => {
-  // Env na thakle DB lookup er agei clear 503 (na hole DB error 500 hoto).
-  getSslCommerzConfig();
-  const payload = sslCallbackOf(req);
-  if (!payload.tran_id && !payload.value_b) {
-    throw new AppError(status.BAD_REQUEST, "tran_id is required");
-  }
-  const { paid, alreadyPaid } = await paymentService.handleSslCommerzPaidCallback(
-    payload,
-    "ipn",
-  );
-  if (!paid) {
-    // Validation fail — 400 dile SSLCommerz retry korte pare, log thaklo.
-    res.status(status.BAD_REQUEST).json({ success: false, message: "IPN validation failed" });
+// bKash callback GET: ?paymentID=...&status=success|failure|cancel
+const bkashCallback = catchAsync(async (req: Request, res: Response) => {
+  const bkashPaymentID =
+    typeof req.query.paymentID === "string" ? req.query.paymentID : "";
+  const callbackStatus =
+    typeof req.query.status === "string" ? req.query.status.toLowerCase() : "";
+  if (!bkashPaymentID) {
+    redirectToOrder(res, undefined, "failed");
     return;
   }
-  res.status(status.OK).json({ success: true, alreadyPaid });
+  try {
+    const { orderId, paid } = await paymentService.handleBkashCallback(
+      bkashPaymentID,
+      callbackStatus,
+    );
+    redirectToOrder(
+      res,
+      orderId,
+      paid ? "success" : callbackStatus === "cancel" ? "cancelled" : "failed",
+    );
+  } catch (error) {
+    logPaymentError("bkash callback failed", error, { bkashPaymentID });
+    redirectToOrder(res, undefined, "failed");
+  }
+});
+
+// Admin refund — Stripe/bKash original method e ferot
+const refundOrder = catchAsync(async (req: Request, res: Response) => {
+  const orderId = requireOrderId(req);
+  const reason =
+    typeof (req.body as { reason?: unknown })?.reason === "string"
+      ? ((req.body as { reason: string }).reason.trim() || undefined)
+      : undefined;
+  const result = await paymentService.refundOrderPayment(orderId, reason);
+  res.status(status.OK).json({
+    success: true,
+    message: "Refund processed",
+    data: result,
+  });
 });
 
 export const paymentController = {
   createStripeCheckout,
   stripeWebhook,
-  initSslCommerz,
-  sslCommerzSuccess,
-  sslCommerzFail,
-  sslCommerzCancel,
-  sslCommerzIpn,
+  createBkashPayment,
+  bkashCallback,
+  refundOrder,
 };

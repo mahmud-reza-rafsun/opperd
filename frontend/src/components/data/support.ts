@@ -23,14 +23,14 @@ export const SUPPORT_DATA: Record<string, PolicyData> = {
                 "Q: Can I edit or delete my product? — A: Yes, anytime from your dashboard, until it sells.",
             ]},
             { id: "C", icon: CreditCard, title: "Buying & Payment", items: [
-                "Q: How do I pay? — A: At checkout choose Stripe for international card payment, or bKash/Nagad (via SSLCommerz) in Bangladesh.",
-                "Q: Is payment safe? — A: Yes. Stripe and SSLCommerz process payment securely. Opperd never sees your card number or PIN.",
+                "Q: How do I pay? — A: At checkout choose Stripe for international card payment, or bKash in Bangladesh.",
+                "Q: Is payment safe? — A: Yes. Stripe and bKash process payment securely. Opperd never sees your card number or PIN.",
                 "Q: Payment failed, was money taken? — A: No. Retry payment anytime from My Orders.",
             ]},
             { id: "D", icon: Truck, title: "Delivery & Refunds", items: [
                 "Q: How is the product delivered? — A: Through our delivery partners. Track your order in My Orders.",
                 "Q: Can I return a product? — A: Within 3 days of delivery if it is not delivered, seriously damaged, or clearly different from the listing. Change of mind is not covered.",
-                "Q: How do refunds come back? — A: To your original payment method — card, or bKash/Nagad.",
+                "Q: How do refunds come back? — A: To your original payment method — card, or bKash.",
             ]},
         ],
     },
@@ -42,7 +42,7 @@ export const SUPPORT_DATA: Record<string, PolicyData> = {
             { id: "A", icon: BookOpen, title: "For Buyers", items: [
                 "Browse or search products. Check photos, condition and description carefully.",
                 "Tap Buy Now, or Add to Cart and check out when ready.",
-                "Pay with Stripe (international) or bKash/Nagad (Bangladesh).",
+                "Pay with Stripe (international) or bKash (Bangladesh).",
                 "Track delivery in My Orders. Report any problem within 3 days of delivery.",
             ]},
             { id: "B", icon: Package, title: "For Sellers", items: [

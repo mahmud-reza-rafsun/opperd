@@ -1,6 +1,7 @@
 import { Router } from "express";
 import express from "express";
 import rateLimit from "express-rate-limit";
+import { Role } from "@prisma/client";
 import { checkAuth } from "../../shared/middlewares/checkAuth";
 import { paymentController } from "./payment.controller";
 
@@ -18,7 +19,7 @@ const checkoutLimiter = rateLimit({
   },
 });
 
-// Webhook/IPN gateway theke ashe (shared IP hote pare) — limit beshi,
+// Webhook/callback gateway theke ashe (shared IP hote pare) — limit beshi,
 // kintu abuse thekanor jonno cap ache. Idempotency service layer e.
 const callbackLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -36,9 +37,8 @@ router.post(
   paymentController.createStripeCheckout,
 );
 
-// Stripe webhook: signature verify er jonno raw body. NOTE: app.ts er global
-// express.json() age chole, tai sothik raw body pete hole ei route er jonno
-// express.raw() global parser er age bosate hobe (controller e fallback ache).
+// Stripe webhook: signature verify er jonno raw body (app.ts eo raw parser
+// global json er age bosano ache).
 router.post(
   "/stripe/webhook",
   callbackLimiter,
@@ -46,19 +46,24 @@ router.post(
   paymentController.stripeWebhook,
 );
 
+// bKash direct merchant (tokenized checkout)
 router.post(
-  "/sslcommerz/init",
+  "/bkash/create",
   checkoutLimiter,
   checkAuth(),
-  paymentController.initSslCommerz,
+  paymentController.createBkashPayment,
 );
 
-// SSLCommerz callback gulo form-urlencoded POST kore, auth thake na —
-// tai success/IPN validation API diye verify kore tobei PAID mark hoy.
-const formBody = express.urlencoded({ extended: true });
-router.post("/sslcommerz/success", callbackLimiter, formBody, paymentController.sslCommerzSuccess);
-router.post("/sslcommerz/fail", callbackLimiter, formBody, paymentController.sslCommerzFail);
-router.post("/sslcommerz/cancel", callbackLimiter, formBody, paymentController.sslCommerzCancel);
-router.post("/sslcommerz/ipn", callbackLimiter, formBody, paymentController.sslCommerzIpn);
+// bKash callback GET redirect — auth thake na, execute diye verify kore
+// tobei PAID mark hoy.
+router.get("/bkash/callback", callbackLimiter, paymentController.bkashCallback);
+
+// Admin refund (Stripe/bKash original method e ferot)
+router.post(
+  "/refund",
+  checkoutLimiter,
+  checkAuth(Role.SUPER_ADMIN, Role.CX_ADMIN),
+  paymentController.refundOrder,
+);
 
 export const paymentRoutes = router;

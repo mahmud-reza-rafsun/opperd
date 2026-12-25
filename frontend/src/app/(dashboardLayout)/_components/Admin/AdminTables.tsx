@@ -22,7 +22,7 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
-import { approveProduct, updateOrderStatus } from "@/components/actions/order.action";
+import { approveProduct, refundOrder, updateOrderStatus } from "@/components/actions/order.action";
 import { Badge } from "@/components/ui/badge";
 import { useUser } from "@/hooks/useUser";
 import { ProductManageActions } from "./ProductManageActions";
@@ -223,6 +223,36 @@ function OrderStatusSelect({ order }: { order: Order }) {
     );
 }
 
+function RefundButton({ order }: { order: Order }) {
+    const router = useRouter();
+    const [isPending, startTransition] = useTransition();
+    const paid = ["PAID", "COMPLETED"].includes(
+        String(order.paymentStatus || "").toUpperCase(),
+    );
+    if (!paid) return null;
+    return (
+        <Button
+            variant="outline"
+            size="sm"
+            className="h-9 px-3 text-destructive sm:h-8"
+            disabled={isPending}
+            onClick={() => {
+                if (!window.confirm("Refund this order to the original payment method?")) return;
+                startTransition(async () => {
+                    const result = await refundOrder(order.id);
+                    if (result.success) {
+                        toast.success("Refund processed");
+                        router.refresh();
+                    } else {
+                        toast.error(result.error || "Refund failed");
+                    }
+                });
+            }}>
+            {isPending ? <Skeleton className="h-3 w-10" /> : "Refund"}
+        </Button>
+    );
+}
+
 export function AdminOrdersTable({ orders }: { orders: Order[] }) {
     const pageSize = 10;
     const { page, setPage, totalPages, pageItems, total } = usePagination(orders, pageSize);
@@ -263,9 +293,12 @@ export function AdminOrdersTable({ orders }: { orders: Order[] }) {
                                     <OrderStatusSelect order={order} />
                                 </TableCell>
                                 <TableCell className="text-right">
-                                    <Button asChild variant="outline" size="sm" className="h-9 px-3 sm:h-8">
-                                        <Link href={`/orders/${order.id}`}>Track</Link>
-                                    </Button>
+                                    <div className="flex justify-end gap-2">
+                                        <RefundButton order={order} />
+                                        <Button asChild variant="outline" size="sm" className="h-9 px-3 sm:h-8">
+                                            <Link href={`/orders/${order.id}`}>Track</Link>
+                                        </Button>
+                                    </div>
                                 </TableCell>
                             </TableRow>
                         ))}

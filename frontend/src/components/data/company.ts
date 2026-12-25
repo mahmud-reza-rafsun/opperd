@@ -41,7 +41,7 @@ export const COMPANY_DATA: Record<string, PolicyData> = {
                 title: "Who We Are & Our Mission",
                 items: [
                     "Opperd makes buying and selling second-hand products simple and safe.",
-                    "Sellers post their own products. Opperd runs the marketplace, secure payment (Stripe and SSLCommerz bKash/Nagad) and delivery through our partners.",
+                    "Sellers post their own products. Opperd runs the marketplace, secure payment (Stripe and bKash) and delivery through our partners.",
                     "Our goal is to give quality used products a second life and help people save money.",
                 ],
             },
@@ -181,7 +181,7 @@ export const COMPANY_DATA: Record<string, PolicyData> = {
                 icon: Globe,
                 title: "Availability",
                 items: [
-                    "International payment by Stripe; bKash/Nagad payment in Bangladesh via SSLCommerz.",
+                    "International payment by Stripe; bKash payment in Bangladesh.",
                 ],
             },
         ],

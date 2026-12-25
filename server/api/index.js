@@ -2149,6 +2149,7 @@ var categoryRoutes = router3;
 import { Router as Router4 } from "express";
 import express from "express";
 import rateLimit2 from "express-rate-limit";
+import { Role as Role9 } from "@prisma/client";
 
 // src/modules/payment/payment.controller.ts
 import status13 from "http-status";
@@ -2181,24 +2182,30 @@ var getStripeWebhookSecret = () => {
     throw notConfigured(["STRIPE_WEBHOOK_SECRET"]);
   return secret;
 };
-var getSslCommerzConfig = () => {
-  const storeId = envValue("SSLCOMMERZ_STORE_ID");
-  const storePassword = envValue("SSLCOMMERZ_STORE_PASSWORD");
+var getBkashConfig = () => {
+  const appKey = envValue("BKASH_APP_KEY");
+  const appSecret = envValue("BKASH_APP_SECRET");
+  const username = envValue("BKASH_USERNAME");
+  const password = envValue("BKASH_PASSWORD");
   const missing = [];
-  if (!storeId)
-    missing.push("SSLCOMMERZ_STORE_ID");
-  if (!storePassword)
-    missing.push("SSLCOMMERZ_STORE_PASSWORD");
+  if (!appKey)
+    missing.push("BKASH_APP_KEY");
+  if (!appSecret)
+    missing.push("BKASH_APP_SECRET");
+  if (!username)
+    missing.push("BKASH_USERNAME");
+  if (!password)
+    missing.push("BKASH_PASSWORD");
   if (missing.length > 0)
     throw notConfigured(missing);
-  const isLive = ["true", "1", "yes"].includes((process.env.SSLCOMMERZ_IS_LIVE || "").trim().toLowerCase());
-  const base = isLive ? "https://securepay.sslcommerz.com" : "https://sandbox.sslcommerz.com";
+  const isLive = ["true", "1", "yes"].includes((process.env.BKASH_IS_LIVE || "").trim().toLowerCase());
   return {
-    storeId,
-    storePassword,
+    appKey,
+    appSecret,
+    username,
+    password,
     isLive,
-    sessionUrl: `${base}/gwprocess/v4/api.php`,
-    validationUrl: `${base}/validator/api/validationserverAPI.php`
+    baseUrl: isLive ? "https://tokenized.pay.bka.sh/v1.2.0-beta" : "https://tokenized.sandbox.bka.sh/v1.2.0-beta"
   };
 };
 var logPaymentError = (context, error, meta = {}) => {
@@ -2923,7 +2930,7 @@ var createStripeCheckout = async (orderId, buyer) => {
   const { order, total } = await getPayableOrder(orderId, buyer.id);
   const currency = (order.currency || "USD").toUpperCase();
   if (currency === "BDT") {
-    throw new AppError(status12.BAD_REQUEST, "Stripe does not support BDT orders, please pay with SSLCommerz (bKash/Nagad)");
+    throw new AppError(status12.BAD_REQUEST, "Stripe does not support BDT orders, please pay with bKash");
   }
   const payment = await createPendingPayment({
     orderId,
@@ -3034,177 +3041,233 @@ var handleStripeEvent = async (event) => {
     }
     return;
   }
+  if (event.type === "payment_intent.payment_failed") {
+    const intent = event.data.object;
+    const paymentId = intent.metadata?.paymentId;
+    const payment = paymentId ? await db.payment.findUnique({ where: { id: paymentId } }) : null;
+    if (payment) {
+      await markPaymentStatus(payment, "FAILED", {
+        gateway: "STRIPE",
+        stripeEventId: event.id,
+        stripePaymentIntentId: intent.id
+      });
+    }
+    return;
+  }
+  if (event.type === "charge.refunded") {
+    const charge = event.data.object;
+    const intentId = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
+    const payment = intentId ? await db.payment.findFirst({
+      where: { method: "STRIPE", status: "COMPLETED" },
+      orderBy: { createdAt: "desc" }
+    }) : null;
+    if (payment && payment.gatewayResponse?.stripePaymentIntentId === intentId) {
+      await updatePayment(payment, { status: "REFUNDED", refundedAt: new Date }, { gateway: "STRIPE", stripeEventId: event.id, refundedVia: "webhook" });
+    } else {
+      logPaymentInfo("stripe charge.refunded: matching payment not found", {
+        eventId: event.id
+      });
+    }
+    return;
+  }
   logPaymentInfo("stripe webhook event ignored", { eventType: event.type });
 };
-var initSslCommerz = async (orderId, buyer, preferredMethod) => {
-  const config = getSslCommerzConfig();
+var bkashTokenCache = null;
+var bkashGrantToken = async () => {
+  if (bkashTokenCache && bkashTokenCache.expiresAt > Date.now()) {
+    return bkashTokenCache.token;
+  }
+  const config = getBkashConfig();
+  const response = await fetch(`${config.baseUrl}/tokenized/checkout/token/grant`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      username: config.username,
+      password: config.password
+    },
+    body: JSON.stringify({ app_key: config.appKey, app_secret: config.appSecret })
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.id_token) {
+    throw new AppError(status12.BAD_GATEWAY, `bKash token grant failed: ${data?.statusMessage || `HTTP ${response.status}`}`);
+  }
+  bkashTokenCache = { token: data.id_token, expiresAt: Date.now() + 50 * 60 * 1000 };
+  return data.id_token;
+};
+var bkashPost = async (path, body) => {
+  const config = getBkashConfig();
+  const token = await bkashGrantToken();
+  const response = await fetch(`${config.baseUrl}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      Authorization: token,
+      "X-APP-Key": config.appKey
+    },
+    body: JSON.stringify(body)
+  });
+  const data = await response.json().catch(() => null);
+  if (!data) {
+    throw new AppError(status12.BAD_GATEWAY, `bKash request failed: HTTP ${response.status}`);
+  }
+  return data;
+};
+var createBkashPayment = async (orderId, buyer) => {
+  getBkashConfig();
   const { order, total } = await getPayableOrder(orderId, buyer.id);
   const currency = (order.currency || "BDT").toUpperCase();
   if (currency !== "BDT") {
-    throw new AppError(status12.BAD_REQUEST, "SSLCommerz (bKash/Nagad) only supports BDT orders, please pay with Stripe");
+    throw new AppError(status12.BAD_REQUEST, "bKash only supports BDT orders, please pay with Stripe");
   }
-  if (total < 10 || total > 500000) {
-    throw new AppError(status12.BAD_REQUEST, "SSLCommerz payment amount must be between 10 and 500000 BDT");
+  if (total < 1) {
+    throw new AppError(status12.BAD_REQUEST, "bKash payment amount is too small");
   }
-  const tranId = `OPP${Date.now()}${randomBytes(4).toString("hex").toUpperCase()}`;
+  const invoiceNumber = `OPP${Date.now()}${randomBytes(3).toString("hex").toUpperCase()}`;
   const payment = await createPendingPayment({
     orderId,
     buyerId: buyer.id,
     amount: total,
     currency: "BDT",
-    method: preferredMethod ?? "SSLCOMMERZ",
-    transactionId: tranId
-  });
-  const callbackBase = `${backendUrl()}/api/v1/payments/sslcommerz`;
-  const params = new URLSearchParams({
-    store_id: config.storeId,
-    store_passwd: config.storePassword,
-    total_amount: total.toFixed(2),
-    currency: "BDT",
-    tran_id: tranId,
-    success_url: `${callbackBase}/success`,
-    fail_url: `${callbackBase}/fail`,
-    cancel_url: `${callbackBase}/cancel`,
-    ipn_url: `${callbackBase}/ipn`,
-    cus_name: order.shippingName || buyer.name || "Opperd Customer",
-    cus_email: buyer.email || "customer@opperd.com",
-    cus_add1: order.shippingAddress || "Bangladesh",
-    cus_city: order.shippingCity || "Dhaka",
-    cus_postcode: order.shippingPostalCode || "1000",
-    cus_country: "Bangladesh",
-    cus_phone: order.shippingPhone || "01700000000",
-    shipping_method: "NO",
-    product_name: `Opperd order ${orderId}`,
-    product_category: "marketplace",
-    product_profile: "general",
-    value_a: orderId,
-    value_b: payment.id,
-    ...preferredMethod ? { multi_card_name: preferredMethod.toLowerCase() } : {}
+    method: "BKASH",
+    transactionId: invoiceNumber
   });
   try {
-    const response = await fetch(config.sessionUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: params.toString()
+    const data = await bkashPost("/tokenized/checkout/create", {
+      mode: "0011",
+      payerReference: order.shippingPhone || buyer.id,
+      callbackURL: `${backendUrl()}/api/v1/payments/bkash/callback`,
+      amount: total.toFixed(2),
+      currency: "BDT",
+      intent: "sale",
+      merchantInvoiceNumber: invoiceNumber
     });
-    const data = await response.json().catch(() => null);
-    if (!response.ok || data?.status !== "SUCCESS" || !data.GatewayPageURL) {
-      throw new Error(`SSLCommerz session failed: ${data?.failedreason || `HTTP ${response.status}`}`);
+    if (data.statusCode !== "0000" || !data.bkashURL || !data.paymentID) {
+      throw new Error(`bKash create failed: ${data.statusMessage || data.statusCode}`);
     }
     await updatePayment(payment, {}, {
-      gateway: "SSLCOMMERZ",
-      sslcommerzSessionKey: data.sessionkey,
-      isLive: config.isLive
+      gateway: "BKASH",
+      bkashPaymentID: data.paymentID,
+      merchantInvoiceNumber: invoiceNumber
     });
-    return { gatewayUrl: data.GatewayPageURL, paymentId: payment.id };
+    return { gatewayUrl: data.bkashURL, paymentId: payment.id };
   } catch (error) {
-    await markPaymentStatus(payment, "FAILED", { gateway: "SSLCOMMERZ" }).catch(() => {
+    await markPaymentStatus(payment, "FAILED", { gateway: "BKASH" }).catch(() => {
       return;
     });
-    logPaymentError("sslcommerz init failed", error, {
-      orderId,
-      paymentId: payment.id,
-      tranId
-    });
-    throw new AppError(status12.BAD_GATEWAY, "Could not create SSLCommerz payment session");
+    logPaymentError("bkash create failed", error, { orderId, paymentId: payment.id });
+    if (error instanceof AppError && error.statusCode === status12.SERVICE_UNAVAILABLE) {
+      throw error;
+    }
+    throw new AppError(status12.BAD_GATEWAY, "Could not create bKash payment");
   }
 };
-var findPaymentForSslCallback = async (payload) => {
-  if (payload.value_b) {
-    const byId = await db.payment.findUnique({ where: { id: payload.value_b } });
-    if (byId)
-      return byId;
-  }
-  if (payload.tran_id) {
-    return db.payment.findUnique({ where: { transactionId: payload.tran_id } });
-  }
-  return null;
+var findPaymentForBkash = async (bkashPaymentID) => {
+  const found = await prisma.payment.findFirst({
+    where: {
+      method: "BKASH",
+      gatewayResponse: { path: ["bkashPaymentID"], equals: bkashPaymentID }
+    },
+    orderBy: { createdAt: "desc" }
+  });
+  return found;
 };
-var methodFromCardType = (cardType) => {
-  const normalized = (cardType || "").toUpperCase();
-  if (normalized.includes("BKASH"))
-    return "BKASH";
-  if (normalized.includes("NAGAD"))
-    return "NAGAD";
-  return;
-};
-var validateSslCommerzPayment = async (payload, payment) => {
-  if (!payload.val_id)
-    return false;
-  const config = getSslCommerzConfig();
-  const url = new URL(config.validationUrl);
-  url.searchParams.set("val_id", payload.val_id);
-  url.searchParams.set("store_id", config.storeId);
-  url.searchParams.set("store_passwd", config.storePassword);
-  url.searchParams.set("format", "json");
-  const response = await fetch(url);
-  const data = await response.json().catch(() => null);
-  if (!response.ok || !data)
-    return false;
-  if (data.store_id && data.store_id !== config.storeId)
-    return false;
-  if (data.status !== "VALID" && data.status !== "VALIDATED")
-    return false;
-  if (data.tran_id !== payment.transactionId)
-    return false;
-  if ((data.currency || "BDT").toUpperCase() !== "BDT")
-    return false;
-  const paidAmount = Number(data.amount);
-  if (!Number.isFinite(paidAmount) || Math.abs(paidAmount - Number(payment.amount)) > 0.01) {
-    logPaymentError("sslcommerz validation amount mismatch", new Error(`expected ${Number(payment.amount)}, got ${data.amount}`), { paymentId: payment.id, tranId: payment.transactionId });
-    return false;
-  }
-  return true;
-};
-var handleSslCommerzPaidCallback = async (payload, source) => {
-  const payment = await findPaymentForSslCallback(payload);
+var handleBkashCallback = async (bkashPaymentID, callbackStatus) => {
+  getBkashConfig();
+  const payment = await findPaymentForBkash(bkashPaymentID);
   if (!payment) {
-    logPaymentError(`sslcommerz ${source}: payment record not found`, new Error(source), {
-      tranId: payload.tran_id
+    logPaymentError("bkash callback: payment record not found", new Error(callbackStatus), {
+      bkashPaymentID
     });
-    return { orderId: payload.value_a, paid: false, alreadyPaid: false };
+    return { paid: false };
   }
-  const orderId = payment.orderId || payload.value_a;
-  if (payment.status === "COMPLETED") {
-    logPaymentInfo(`sslcommerz ${source}: duplicate callback ignored`, {
-      paymentId: payment.id,
-      tranId: payment.transactionId
+  const orderId = payment.orderId || undefined;
+  if (callbackStatus === "cancel") {
+    await markPaymentStatus(payment, "CANCELLED", { gateway: "BKASH", bkashPaymentID });
+    return { orderId, paid: false };
+  }
+  if (callbackStatus !== "success") {
+    await markPaymentStatus(payment, "FAILED", { gateway: "BKASH", bkashPaymentID });
+    return { orderId, paid: false };
+  }
+  const data = await bkashPost("/tokenized/checkout/execute", {
+    paymentID: bkashPaymentID
+  });
+  const paidAmount = Number(data.amount);
+  const verified = data.statusCode === "0000" && data.transactionStatus === "Completed" && Boolean(data.trxID) && Number.isFinite(paidAmount) && Math.abs(paidAmount - Number(payment.amount)) <= 0.01 && (data.currency || "BDT").toUpperCase() === "BDT";
+  if (!verified) {
+    logPaymentError("bkash execute verification failed", new Error(data.statusMessage || data.transactionStatus || "unknown"), { paymentId: payment.id, bkashPaymentID });
+    await markPaymentStatus(payment, "FAILED", {
+      gateway: "BKASH",
+      bkashPaymentID,
+      bkashStatusMessage: data.statusMessage
     });
-    await syncOrderPaid(payment, { gateway: "SSLCOMMERZ", paidVia: source });
-    return { orderId, paid: true, alreadyPaid: true };
+    return { orderId, paid: false };
   }
-  const valid = await validateSslCommerzPayment(payload, payment);
-  if (!valid) {
-    logPaymentError(`sslcommerz ${source}: validation failed`, new Error(`status=${payload.status ?? "unknown"}`), { paymentId: payment.id, tranId: payment.transactionId });
-    return { orderId, paid: false, alreadyPaid: false };
-  }
-  const method = methodFromCardType(payload.card_type);
-  const { alreadyPaid } = await markPaymentPaid(payment, {
-    gateway: "SSLCOMMERZ",
-    sslcommerzValId: payload.val_id,
-    sslcommerzBankTranId: payload.bank_tran_id,
-    sslcommerzCardType: payload.card_type,
-    paidVia: source
-  }, method ? { method } : {});
-  return { orderId, paid: true, alreadyPaid };
+  await markPaymentPaid(payment, {
+    gateway: "BKASH",
+    bkashPaymentID,
+    bkashTrxID: data.trxID,
+    merchantInvoiceNumber: data.merchantInvoiceNumber
+  }, { method: "BKASH", transactionId: data.trxID });
+  return { orderId, paid: true };
 };
-var handleSslCommerzFailedCallback = async (payload, nextStatus) => {
-  const payment = await findPaymentForSslCallback(payload);
-  if (payment) {
-    await markPaymentStatus(payment, nextStatus, {
-      gateway: "SSLCOMMERZ",
-      sslcommerzStatus: payload.status
-    });
-    return { orderId: payment.orderId || payload.value_a };
+var refundOrderPayment = async (orderId, reason) => {
+  const payment = await db.payment.findFirst({
+    where: { orderId, status: "COMPLETED" },
+    orderBy: { createdAt: "desc" }
+  });
+  if (!payment) {
+    throw new AppError(status12.NOT_FOUND, "No completed payment found for this order");
   }
-  return { orderId: payload.value_a };
+  const gateway = payment.gatewayResponse ?? {};
+  const amount = Number(payment.amount);
+  if (payment.method === "STRIPE") {
+    const stripe = getStripe();
+    let paymentIntentId = typeof gateway.stripePaymentIntentId === "string" ? gateway.stripePaymentIntentId : undefined;
+    if (!paymentIntentId && typeof gateway.stripeSessionId === "string") {
+      const session = await stripe.checkout.sessions.retrieve(gateway.stripeSessionId);
+      paymentIntentId = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
+    }
+    if (!paymentIntentId) {
+      throw new AppError(status12.BAD_REQUEST, "Stripe payment intent not found for refund");
+    }
+    const refund = await stripe.refunds.create({
+      payment_intent: paymentIntentId,
+      reason: "requested_by_customer",
+      metadata: { orderId, paymentId: payment.id }
+    });
+    await updatePayment(payment, { status: "REFUNDED", refundedAt: new Date, refundReason: reason }, { gateway: "STRIPE", stripeRefundId: refund.id, stripeRefundStatus: refund.status });
+    return { method: "STRIPE", amount };
+  }
+  if (payment.method === "BKASH") {
+    const bkashPaymentID = typeof gateway.bkashPaymentID === "string" ? gateway.bkashPaymentID : undefined;
+    const trxID = typeof gateway.bkashTrxID === "string" ? gateway.bkashTrxID : payment.transactionId || undefined;
+    if (!bkashPaymentID || !trxID) {
+      throw new AppError(status12.BAD_REQUEST, "bKash payment/trx ID not found for refund");
+    }
+    const data = await bkashPost("/tokenized/checkout/payment/refund", {
+      paymentID: bkashPaymentID,
+      amount: amount.toFixed(2),
+      trxID,
+      sku: "opperd-order",
+      reason: reason || "Order refund"
+    });
+    if (data.statusCode !== "0000") {
+      throw new AppError(status12.BAD_GATEWAY, `bKash refund failed: ${data.statusMessage || data.statusCode}`);
+    }
+    await updatePayment(payment, { status: "REFUNDED", refundedAt: new Date, refundReason: reason }, { gateway: "BKASH", bkashRefundTrxID: data.refundTrxID });
+    return { method: "BKASH", amount };
+  }
+  throw new AppError(status12.BAD_REQUEST, `Refund is not supported for payment method ${payment.method}`);
 };
 var paymentService = {
   createStripeCheckout,
   handleStripeEvent,
-  initSslCommerz,
-  handleSslCommerzPaidCallback,
-  handleSslCommerzFailedCallback
+  createBkashPayment,
+  handleBkashCallback,
+  refundOrderPayment
 };
 
 // src/modules/payment/payment.controller.ts
@@ -3249,84 +3312,52 @@ var stripeWebhook = catchAsync(async (req, res) => {
   await paymentService.handleStripeEvent(event);
   res.status(status13.OK).json({ received: true });
 });
-var initSslCommerz2 = catchAsync(async (req, res) => {
-  getSslCommerzConfig();
+var createBkashPayment2 = catchAsync(async (req, res) => {
+  getBkashConfig();
   const orderId = requireOrderId(req);
-  const rawMethod = req.body?.method;
-  const method = typeof rawMethod === "string" ? rawMethod.trim().toUpperCase() : undefined;
-  if (method !== undefined && method !== "" && method !== "BKASH" && method !== "NAGAD") {
-    throw new AppError(status13.BAD_REQUEST, "method must be BKASH or NAGAD");
-  }
-  const { gatewayUrl, paymentId } = await paymentService.initSslCommerz(orderId, buyerOf(req), method === "BKASH" || method === "NAGAD" ? method : undefined);
+  const { gatewayUrl, paymentId } = await paymentService.createBkashPayment(orderId, buyerOf(req));
   res.status(status13.OK).json({
     success: true,
-    message: "SSLCommerz payment session created",
+    message: "bKash payment created",
     gatewayUrl,
     data: { gatewayUrl, paymentId }
   });
 });
-var sslCallbackOf = (req) => req.body ?? {};
 var redirectToOrder = (res, orderId, payment) => {
   const target = orderId ? `${frontendUrl()}/orders/${encodeURIComponent(orderId)}?payment=${payment}` : `${frontendUrl()}/orders?payment=${payment}`;
   res.redirect(status13.SEE_OTHER, target);
 };
-var sslCommerzSuccess = catchAsync(async (req, res) => {
-  const payload = sslCallbackOf(req);
-  try {
-    const { orderId, paid } = await paymentService.handleSslCommerzPaidCallback(payload, "success");
-    redirectToOrder(res, orderId, paid ? "success" : "failed");
-  } catch (error) {
-    logPaymentError("sslcommerz success callback failed", error, {
-      tranId: payload.tran_id
-    });
-    redirectToOrder(res, payload.value_a, "failed");
-  }
-});
-var sslCommerzFail = catchAsync(async (req, res) => {
-  const payload = sslCallbackOf(req);
-  try {
-    const { orderId } = await paymentService.handleSslCommerzFailedCallback(payload, "FAILED");
-    redirectToOrder(res, orderId, "failed");
-  } catch (error) {
-    logPaymentError("sslcommerz fail callback failed", error, {
-      tranId: payload.tran_id
-    });
-    redirectToOrder(res, payload.value_a, "failed");
-  }
-});
-var sslCommerzCancel = catchAsync(async (req, res) => {
-  const payload = sslCallbackOf(req);
-  try {
-    const { orderId } = await paymentService.handleSslCommerzFailedCallback(payload, "CANCELLED");
-    redirectToOrder(res, orderId, "cancelled");
-  } catch (error) {
-    logPaymentError("sslcommerz cancel callback failed", error, {
-      tranId: payload.tran_id
-    });
-    redirectToOrder(res, payload.value_a, "cancelled");
-  }
-});
-var sslCommerzIpn = catchAsync(async (req, res) => {
-  getSslCommerzConfig();
-  const payload = sslCallbackOf(req);
-  if (!payload.tran_id && !payload.value_b) {
-    throw new AppError(status13.BAD_REQUEST, "tran_id is required");
-  }
-  const { paid, alreadyPaid } = await paymentService.handleSslCommerzPaidCallback(payload, "ipn");
-  if (!paid) {
-    res.status(status13.BAD_REQUEST).json({ success: false, message: "IPN validation failed" });
+var bkashCallback = catchAsync(async (req, res) => {
+  const bkashPaymentID = typeof req.query.paymentID === "string" ? req.query.paymentID : "";
+  const callbackStatus = typeof req.query.status === "string" ? req.query.status.toLowerCase() : "";
+  if (!bkashPaymentID) {
+    redirectToOrder(res, undefined, "failed");
     return;
   }
-  res.status(status13.OK).json({ success: true, alreadyPaid });
+  try {
+    const { orderId, paid } = await paymentService.handleBkashCallback(bkashPaymentID, callbackStatus);
+    redirectToOrder(res, orderId, paid ? "success" : callbackStatus === "cancel" ? "cancelled" : "failed");
+  } catch (error) {
+    logPaymentError("bkash callback failed", error, { bkashPaymentID });
+    redirectToOrder(res, undefined, "failed");
+  }
+});
+var refundOrder = catchAsync(async (req, res) => {
+  const orderId = requireOrderId(req);
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() || undefined : undefined;
+  const result = await paymentService.refundOrderPayment(orderId, reason);
+  res.status(status13.OK).json({
+    success: true,
+    message: "Refund processed",
+    data: result
+  });
 });
 var paymentController = {
   createStripeCheckout: createStripeCheckout2,
   stripeWebhook,
-  initSslCommerz: initSslCommerz2,
-  sslCommerzSuccess,
-  sslCommerzFail,
-  sslCommerzCancel,
-  sslCommerzIpn
+  createBkashPayment: createBkashPayment2,
+  bkashCallback,
+  refundOrder
 };
 
 // src/modules/payment/payment.route.ts
@@ -3350,18 +3381,15 @@ var callbackLimiter = rateLimit2({
 });
 router4.post("/stripe/checkout", checkoutLimiter, checkAuth(), paymentController.createStripeCheckout);
 router4.post("/stripe/webhook", callbackLimiter, express.raw({ type: "application/json" }), paymentController.stripeWebhook);
-router4.post("/sslcommerz/init", checkoutLimiter, checkAuth(), paymentController.initSslCommerz);
-var formBody = express.urlencoded({ extended: true });
-router4.post("/sslcommerz/success", callbackLimiter, formBody, paymentController.sslCommerzSuccess);
-router4.post("/sslcommerz/fail", callbackLimiter, formBody, paymentController.sslCommerzFail);
-router4.post("/sslcommerz/cancel", callbackLimiter, formBody, paymentController.sslCommerzCancel);
-router4.post("/sslcommerz/ipn", callbackLimiter, formBody, paymentController.sslCommerzIpn);
+router4.post("/bkash/create", checkoutLimiter, checkAuth(), paymentController.createBkashPayment);
+router4.get("/bkash/callback", callbackLimiter, paymentController.bkashCallback);
+router4.post("/refund", checkoutLimiter, checkAuth(Role9.SUPER_ADMIN, Role9.CX_ADMIN), paymentController.refundOrder);
 var paymentRoutes = router4;
 
 // src/modules/media/media.route.ts
 import { Router as Router5 } from "express";
 import multer from "multer";
-import { Role as Role9 } from "@prisma/client";
+import { Role as Role10 } from "@prisma/client";
 
 // src/modules/media/media.controller.ts
 import status16 from "http-status";
@@ -3655,8 +3683,8 @@ var mediaController = {
 
 // src/modules/media/media.route.ts
 var router5 = Router5();
-var allRoles = [Role9.SUPER_ADMIN, Role9.CX_ADMIN, Role9.CUSTOMER];
-var adminRoles = [Role9.SUPER_ADMIN, Role9.CX_ADMIN];
+var allRoles = [Role10.SUPER_ADMIN, Role10.CX_ADMIN, Role10.CUSTOMER];
+var adminRoles = [Role10.SUPER_ADMIN, Role10.CX_ADMIN];
 var upload = multer({
   storage: multer.memoryStorage(),
   limits: {
@@ -3677,7 +3705,7 @@ var mediaRoutes = router5;
 
 // src/modules/order/order.route.ts
 import { Router as Router6 } from "express";
-import { Role as Role10 } from "@prisma/client";
+import { Role as Role11 } from "@prisma/client";
 
 // src/zod/order.validation.ts
 import { z as z4 } from "zod";
@@ -3807,8 +3835,8 @@ var orderController = {
 
 // src/modules/order/order.route.ts
 var router6 = Router6();
-var allRoles2 = [Role10.SUPER_ADMIN, Role10.CX_ADMIN, Role10.CUSTOMER];
-var adminRoles2 = [Role10.SUPER_ADMIN, Role10.CX_ADMIN];
+var allRoles2 = [Role11.SUPER_ADMIN, Role11.CX_ADMIN, Role11.CUSTOMER];
+var adminRoles2 = [Role11.SUPER_ADMIN, Role11.CX_ADMIN];
 router6.post("/", checkAuth(...allRoles2), paymentLimiter, validateRequest(orderValidation.createOrderSchema), orderController.createOrder);
 router6.get("/my", checkAuth(...allRoles2), orderController.getMyOrders);
 router6.get("/", checkAuth(...adminRoles2), orderController.getAllOrders);
@@ -3818,7 +3846,7 @@ var orderRoutes = router6;
 
 // src/modules/dashboard/dashboard.route.ts
 import { Router as Router7 } from "express";
-import { Role as Role12 } from "@prisma/client";
+import { Role as Role13 } from "@prisma/client";
 
 // src/zod/dashboard.validation.ts
 import { z as z5 } from "zod";
@@ -3841,7 +3869,7 @@ import {
   OrderStatus as OrderStatus3,
   PaymentStatus as PaymentStatus2,
   ProductStatus as ProductStatus5,
-  Role as Role11,
+  Role as Role12,
   SellerEarningStatus as SellerEarningStatus2
 } from "@prisma/client";
 var decimalToNumber = (value) => value ? Number(value) : 0;
@@ -4042,7 +4070,7 @@ var getAdminDashboard = async () => {
 var getAdminUsers = async (query = {}) => {
   const { page, limit, skip, take } = getPagination(query, 20);
   const where = { isDeleted: false };
-  if (typeof query.role === "string" && Object.values(Role11).includes(query.role)) {
+  if (typeof query.role === "string" && Object.values(Role12).includes(query.role)) {
     where.role = query.role;
   }
   if (typeof query.searchTerm === "string" && query.searchTerm.trim()) {
@@ -4199,8 +4227,8 @@ var dashboardController = {
 
 // src/modules/dashboard/dashboard.route.ts
 var router7 = Router7();
-var allRoles3 = [Role12.SUPER_ADMIN, Role12.CX_ADMIN, Role12.CUSTOMER];
-var adminRoles3 = [Role12.SUPER_ADMIN, Role12.CX_ADMIN];
+var allRoles3 = [Role13.SUPER_ADMIN, Role13.CX_ADMIN, Role13.CUSTOMER];
+var adminRoles3 = [Role13.SUPER_ADMIN, Role13.CX_ADMIN];
 router7.get("/customer", checkAuth(...allRoles3), dashboardController.getCustomerDashboard);
 router7.get("/admin", checkAuth(...adminRoles3), dashboardController.getAdminDashboard);
 router7.get("/admin/users", checkAuth(...adminRoles3), dashboardController.getAdminUsers);
@@ -4210,7 +4238,7 @@ var dashboardRoutes = router7;
 
 // src/modules/coupon/coupon.route.ts
 import { Router as Router8 } from "express";
-import { Role as Role13 } from "@prisma/client";
+import { Role as Role14 } from "@prisma/client";
 
 // src/zod/coupon.validation.ts
 import { z as z6 } from "zod";
@@ -4318,8 +4346,8 @@ var couponController = {
 
 // src/modules/coupon/coupon.route.ts
 var router8 = Router8();
-var allRoles4 = [Role13.SUPER_ADMIN, Role13.CX_ADMIN, Role13.CUSTOMER];
-var adminRoles4 = [Role13.SUPER_ADMIN, Role13.CX_ADMIN];
+var allRoles4 = [Role14.SUPER_ADMIN, Role14.CX_ADMIN, Role14.CUSTOMER];
+var adminRoles4 = [Role14.SUPER_ADMIN, Role14.CX_ADMIN];
 router8.post("/validate", checkAuth(...allRoles4), validateRequest(couponValidation.validateCouponSchema), couponController.validateCoupon);
 router8.get("/", checkAuth(...adminRoles4), couponController.listCoupons);
 router8.post("/", checkAuth(...adminRoles4), validateRequest(couponValidation.createCouponSchema), couponController.createCoupon);
@@ -4329,7 +4357,7 @@ var couponRoutes = router8;
 
 // src/modules/site-setting/site-setting.route.ts
 import { Router as Router9 } from "express";
-import { Role as Role14 } from "@prisma/client";
+import { Role as Role15 } from "@prisma/client";
 
 // src/zod/site-setting.validation.ts
 import { z as z7 } from "zod";
@@ -4396,7 +4424,7 @@ var siteSettingController = {
 
 // src/modules/site-setting/site-setting.route.ts
 var router9 = Router9();
-var adminRoles5 = [Role14.SUPER_ADMIN, Role14.CX_ADMIN];
+var adminRoles5 = [Role15.SUPER_ADMIN, Role15.CX_ADMIN];
 router9.get("/", siteSettingController.getSiteSettings);
 router9.put("/", checkAuth(...adminRoles5), validateRequest(siteSettingValidation.updateSiteSettingsSchema), siteSettingController.updateSiteSettings);
 router9.get("/theme", siteSettingController.getTheme);
@@ -4405,7 +4433,7 @@ var siteSettingRoutes = router9;
 
 // src/modules/account/account.route.ts
 import { Router as Router10 } from "express";
-import { Role as Role16 } from "@prisma/client";
+import { Role as Role17 } from "@prisma/client";
 
 // src/zod/account.validation.ts
 import { z as z8 } from "zod";
@@ -4482,7 +4510,7 @@ import {
   Prisma as Prisma6,
   ProductStatus as ProductStatus6,
   ProfileVisibility as ProfileVisibility2,
-  Role as Role15,
+  Role as Role16,
   UserStatus as UserStatus4
 } from "@prisma/client";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
@@ -4670,7 +4698,7 @@ var logoutAll = async (userId) => {
 };
 var deactivateAccount = async (userId, payload) => {
   const user = await getActiveUser(userId);
-  if (user.role === Role15.SUPER_ADMIN) {
+  if (user.role === Role16.SUPER_ADMIN) {
     throw new AppError(status22.BAD_REQUEST, "Super admin account cannot be deactivated");
   }
   await verifyCurrentPassword(userId, payload.password, "deactivate your account");
@@ -4686,7 +4714,7 @@ var deactivateAccount = async (userId, payload) => {
 };
 var deleteAccount = async (userId, payload) => {
   const user = await getActiveUser(userId);
-  if (user.role === Role15.SUPER_ADMIN) {
+  if (user.role === Role16.SUPER_ADMIN) {
     throw new AppError(status22.BAD_REQUEST, "Super admin account cannot be deleted");
   }
   await verifyCurrentPassword(userId, payload.password, "delete your account");
@@ -4858,7 +4886,7 @@ var accountController = {
 
 // src/modules/account/account.route.ts
 var router10 = Router10();
-var allRoles5 = [Role16.SUPER_ADMIN, Role16.CX_ADMIN, Role16.CUSTOMER];
+var allRoles5 = [Role17.SUPER_ADMIN, Role17.CX_ADMIN, Role17.CUSTOMER];
 router10.get("/public/:username", validateRequest(accountValidation.publicProfileSchema), accountController.getPublicProfile);
 router10.get("/settings", checkAuth(...allRoles5), accountController.getSettings);
 router10.patch("/profile", checkAuth(...allRoles5), validateRequest(accountValidation.updateProfileSchema), accountController.updateProfile);
@@ -4871,7 +4899,7 @@ var accountRoutes = router10;
 
 // src/modules/analytics/analytics.route.ts
 import { Router as Router11 } from "express";
-import { Role as Role17 } from "@prisma/client";
+import { Role as Role18 } from "@prisma/client";
 
 // src/zod/analytics.validation.ts
 import { z as z9 } from "zod";
@@ -5007,7 +5035,7 @@ var analyticsController = {
 
 // src/modules/analytics/analytics.route.ts
 var router11 = Router11();
-var adminRoles6 = [Role17.SUPER_ADMIN, Role17.CX_ADMIN];
+var adminRoles6 = [Role18.SUPER_ADMIN, Role18.CX_ADMIN];
 router11.post("/visit", visitLimiter, validateRequest(analyticsValidation.trackVisitSchema), analyticsController.trackVisit);
 router11.get("/visitors", checkAuth(...adminRoles6), analyticsController.getVisitors);
 var analyticsRoutes = router11;

@@ -19,15 +19,10 @@ async function startPayment(
     const res =
         paymentMethod === "STRIPE"
             ? await orderService.createStripeCheckout(orderId)
-            : await orderService.initSslCommerz(
-                  orderId,
-                  paymentMethod === "BKASH" || paymentMethod === "NAGAD"
-                      ? paymentMethod
-                      : undefined,
-              );
+            : await orderService.initBkash(orderId);
 
     if (res.error || !res.data) {
-        const gateway = paymentMethod === "STRIPE" ? "Stripe" : paymentMethod === "BKASH" ? "bKash (SSLCommerz)" : paymentMethod === "NAGAD" ? "Nagad (SSLCommerz)" : "bKash / Nagad (SSLCommerz)";
+        const gateway = paymentMethod === "STRIPE" ? "Stripe" : "bKash";
         const raw = res.error || "";
         // Env/config na thakle backend raw 500 dey — user-ke clear kore boli
         // payment ekhono configure hoy nai, fake success na.
@@ -59,7 +54,7 @@ export async function placeOrder(payload: CreateOrderPayload): Promise<PlaceOrde
     if (!payload.items?.length) {
         return { success: false, error: "Your cart is empty." };
     }
-    if (!["STRIPE", "SSLCOMMERZ", "BKASH", "NAGAD"].includes(payload.paymentMethod)) {
+    if (!["STRIPE", "BKASH"].includes(payload.paymentMethod)) {
         return { success: false, error: "Please choose a payment method." };
     }
     // Demo/show product DB-te nai — backend-e pathiye bhul error na diye
@@ -127,6 +122,16 @@ export async function approveProduct(productId: string) {
 
 export async function updateOrderStatus(orderId: string, status: string) {
     const res = await orderService.updateOrderStatus(orderId, status);
+    if (res.error) return { success: false, error: res.error };
+    revalidatePath("/manage-orders");
+    revalidatePath("/orders");
+    revalidatePath(`/orders/${orderId}`);
+    return { success: true };
+}
+
+/** Admin refund — gateway diye original method e taka ferot */
+export async function refundOrder(orderId: string) {
+    const res = await orderService.refundOrder(orderId);
     if (res.error) return { success: false, error: res.error };
     revalidatePath("/manage-orders");
     revalidatePath("/orders");

@@ -46,35 +46,42 @@ export const getStripeWebhookSecret = (): string => {
   return secret;
 };
 
-export interface SslCommerzConfig {
-  storeId: string;
-  storePassword: string;
+export interface BkashConfig {
+  appKey: string;
+  appSecret: string;
+  username: string;
+  password: string;
   isLive: boolean;
-  sessionUrl: string;
-  validationUrl: string;
+  baseUrl: string;
 }
 
-export const getSslCommerzConfig = (): SslCommerzConfig => {
-  const storeId = envValue("SSLCOMMERZ_STORE_ID");
-  const storePassword = envValue("SSLCOMMERZ_STORE_PASSWORD");
+// bKash direct merchant (tokenized checkout). Merchant account approve hole
+// app key/secret + username/password pawa jay. Sandbox default (safe):
+// live er jonno BKASH_IS_LIVE=true explicit lagbe.
+export const getBkashConfig = (): BkashConfig => {
+  const appKey = envValue("BKASH_APP_KEY");
+  const appSecret = envValue("BKASH_APP_SECRET");
+  const username = envValue("BKASH_USERNAME");
+  const password = envValue("BKASH_PASSWORD");
   const missing: string[] = [];
-  if (!storeId) missing.push("SSLCOMMERZ_STORE_ID");
-  if (!storePassword) missing.push("SSLCOMMERZ_STORE_PASSWORD");
+  if (!appKey) missing.push("BKASH_APP_KEY");
+  if (!appSecret) missing.push("BKASH_APP_SECRET");
+  if (!username) missing.push("BKASH_USERNAME");
+  if (!password) missing.push("BKASH_PASSWORD");
   if (missing.length > 0) throw notConfigured(missing);
 
-  // Sandbox default (safe): live store er jonno explicit true/1/yes lagbe.
   const isLive = ["true", "1", "yes"].includes(
-    (process.env.SSLCOMMERZ_IS_LIVE || "").trim().toLowerCase(),
+    (process.env.BKASH_IS_LIVE || "").trim().toLowerCase(),
   );
-  const base = isLive
-    ? "https://securepay.sslcommerz.com"
-    : "https://sandbox.sslcommerz.com";
   return {
-    storeId: storeId as string,
-    storePassword: storePassword as string,
+    appKey: appKey as string,
+    appSecret: appSecret as string,
+    username: username as string,
+    password: password as string,
     isLive,
-    sessionUrl: `${base}/gwprocess/v4/api.php`,
-    validationUrl: `${base}/validator/api/validationserverAPI.php`,
+    baseUrl: isLive
+      ? "https://tokenized.pay.bka.sh/v1.2.0-beta"
+      : "https://tokenized.sandbox.bka.sh/v1.2.0-beta",
   };
 };
 

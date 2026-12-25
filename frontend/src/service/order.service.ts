@@ -33,11 +33,17 @@ export const orderService = {
     createStripeCheckout: (orderId: string) =>
         apiFetch("/payments/stripe/checkout", { method: "POST", body: { orderId } }),
 
-    // SSLCommerz gateway -> { gatewayUrl }; method dile gateway page e
-    // shudhu bKash ba Nagad dekhabe, na dile sob method (card shoho).
-    initSslCommerz: (orderId: string, method?: "BKASH" | "NAGAD") =>
-        apiFetch("/payments/sslcommerz/init", {
+    // bKash direct merchant (tokenized checkout) -> { gatewayUrl }
+    initBkash: (orderId: string) =>
+        apiFetch("/payments/bkash/create", {
             method: "POST",
-            body: { orderId, ...(method ? { method } : {}) },
+            body: { orderId },
+        }),
+
+    // Admin refund: order er completed payment gateway diye ferot
+    refundOrder: (orderId: string, reason?: string) =>
+        apiFetch("/payments/refund", {
+            method: "POST",
+            body: { orderId, ...(reason ? { reason } : {}) },
         }),
 };

@@ -5,7 +5,7 @@
 
 import { parseProductImages } from "@/lib/product-images";
 
-export type PaymentMethodChoice = "STRIPE" | "SSLCOMMERZ" | "BKASH" | "NAGAD";
+export type PaymentMethodChoice = "STRIPE" | "BKASH";
 
 export interface OrderItem {
     id: string;

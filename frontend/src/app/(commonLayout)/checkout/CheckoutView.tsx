@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { AlertCircle, CreditCard, ShieldCheck, ShoppingCart } from 'lucide-react';
-import { BkashIcon, NagadIcon } from '@/components/payment/payment-icons';
+import { AlertCircle, ShieldCheck, ShoppingCart } from 'lucide-react';
+import { BkashIcon, StripeIcon } from '@/components/payment/payment-icons';
 import { toast } from 'sonner';
 import { placeOrder } from '@/components/actions/order.action';
 import CouponApply from '@/components/coupon/CouponApply';
@@ -32,24 +32,15 @@ const PAYMENT_OPTIONS: {
     {
         value: 'BKASH',
         title: 'bKash',
-        icon: <BkashIcon />,
-    },
-    {
-        value: 'NAGAD',
-        title: 'Nagad',
-        icon: <NagadIcon />,
+        icon: <BkashIcon className="h-10" />,
     },
     {
         value: 'STRIPE',
         title: 'International card — Stripe',
         description: 'Pay with Visa, Mastercard or Amex from anywhere in the world via Stripe.',
-        note: 'Only for international (USD / non-BDT) priced products. Stripe cannot charge BDT orders — for BDT products please pay with bKash / Nagad above.',
+        note: 'Only for international (USD / non-BDT) priced products. Stripe cannot charge BDT orders — for BDT products please pay with bKash above.',
         badges: ['Visa', 'Mastercard', 'Amex'],
-        icon: (
-            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-                <CreditCard className="h-6 w-6" />
-            </span>
-        ),
+        icon: <StripeIcon className="h-9" />,
     },
 ];
 
@@ -79,7 +70,7 @@ export default function CheckoutView() {
     const showCoupon = !hasDemoItem && couponCurrency !== null && couponSubtotal > 0;
     const paymentTouched = useRef(false);
 
-    // BDT product hole bKash/Nagad (SSLCommerz), non-BDT hole Stripe age theke
+    // BDT product hole bKash, non-BDT hole Stripe age theke
     // select thakbe; user nije change korle setai thakbe.
     useEffect(() => {
         if (paymentTouched.current || items.length === 0) return;
@@ -258,7 +249,7 @@ export default function CheckoutView() {
                         <p className="mt-0.5 break-words text-muted-foreground">
                             Demo/show products are for browsing only and cannot be ordered or paid
                             for yet. Remove them from your cart to place a real order with Stripe or
-                            bKash / Nagad.
+                            bKash.
                         </p>
                         <Link href="/cart" className="mt-1 inline-block font-medium text-primary hover:underline">
                             Go to cart
@@ -313,7 +304,7 @@ export default function CheckoutView() {
                         </CardContent>
                     </Card>
 
-                    {/* payment choice: SSLCommerz (BD) vs Stripe (international) */}
+                    {/* payment choice: bKash (BD) vs Stripe (international) */}
                     <Card>
                         <CardHeader>
                             <CardTitle>Payment Method</CardTitle>
@@ -448,8 +439,6 @@ export default function CheckoutView() {
                                 </span>
                             ) : paymentMethod === 'BKASH' ? (
                                 'Place order & pay with bKash'
-                            ) : paymentMethod === 'NAGAD' ? (
-                                'Place order & pay with Nagad'
                             ) : (
                                 'Place order & pay with Stripe'
                             )}

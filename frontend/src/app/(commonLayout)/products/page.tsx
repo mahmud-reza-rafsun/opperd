@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import type { CategoryItem } from '@/types/category.type';
 import { demoCategories, searchDemoProducts } from '@/data/demo-products';
+import CategorySelect from './CategorySelect';
 
 export const metadata: Metadata = {
     title: 'Products | Opperd',
@@ -145,7 +146,9 @@ export default async function Page({
 }) {
     const { search, category } = await searchParams;
     const searchTerm = search?.trim() || undefined;
-    const categoryId = category?.trim() || undefined;
+    // shadcn Select er 'all' sentinel = category filter nai
+    const categoryId =
+        category?.trim() && category.trim() !== 'all' ? category.trim() : undefined;
 
     const categoryResponse = await categoryService.getAllCategories();
     const rawCategories = categoryResponse?.data;
@@ -193,19 +196,10 @@ export default async function Page({
                         placeholder="Search products..."
                         className="h-11 min-w-0 flex-1"
                     />
-                    <select
-                        name="category"
-                        defaultValue={categoryId ?? ''}
-                        aria-label="Filter by category"
-                        className="h-11 min-w-0 rounded-md border border-input bg-background px-3 text-sm sm:w-48"
-                    >
-                        <option value="">All categories</option>
-                        {categories.map((item) => (
-                            <option key={item.id} value={item.id}>
-                                {item.name}
-                            </option>
-                        ))}
-                    </select>
+                    <CategorySelect
+                        categories={categories.map((item) => ({ id: item.id, name: item.name }))}
+                        categoryId={categoryId}
+                    />
                     <Button
                         type="submit"
                         className="h-11 shrink-0 bg-blue-600 px-4 text-white hover:bg-blue-700 sm:px-5"
