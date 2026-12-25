@@ -19,8 +19,10 @@ import type { ProductItem } from '@/types/products.type';
 import { useCart } from '@/hooks/useCart';
 import { useProductReactions } from '@/hooks/useProductReactions';
 import { useLanguage } from '@/hooks/useLanguage';
+import { useCurrencyVersion } from '@/lib/currency';
 
 export default function ProductCard({ product }: { product: ProductItem }) {
+    useCurrencyVersion(); // location currency bodlale price update
     const router = useRouter();
     const t = useLanguage((state) => state.t);
     useLanguage((state) => state.code);

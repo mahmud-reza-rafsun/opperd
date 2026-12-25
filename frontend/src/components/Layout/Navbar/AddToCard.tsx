@@ -17,9 +17,11 @@ import { Drawer, DrawerClose, DrawerContent, DrawerHeader, DrawerTitle, DrawerTr
 import Link from "next/link";
 import { useCart } from "@/hooks/useCart";
 import { useNavPanels } from "@/hooks/useNavPanels";
+import { useCurrencyVersion } from '@/lib/currency';
 
 
 export function CartDrawer() {
+    useCurrencyVersion(); // location currency bodlale price update
     const cart = useCart((state) => state.items);
     const removeItem = useCart((state) => state.removeItem);
     const updateQty = useCart((state) => state.changeQty);

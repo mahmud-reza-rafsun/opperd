@@ -24,7 +24,7 @@ import {
 import { EmptyState, ErrorState, StatusBadge } from "@/components/orders/order-ui";
 import { OrderProgressMini } from "@/components/orders/order-timeline";
 import { sellerService } from "@/service/seller.service";
-import { formatDate, formatMoney } from "@/types/order.type";
+import { formatDate } from "@/types/order.type";
 import {
     normalizeSellerDashboard,
     isVerifiedSeller,
@@ -33,6 +33,7 @@ import {
 import KycCard from "./KycCard";
 import PayoutRequestForm from "./PayoutRequestForm";
 import SellerProfileForm from "./SellerProfileForm";
+import Price from "@/components/currency/Price";
 
 function StatCard({
     icon,
@@ -42,8 +43,8 @@ function StatCard({
 }: {
     icon: React.ReactNode;
     label: string;
-    value: string;
-    hint: string;
+    value: React.ReactNode;
+    hint: React.ReactNode;
 }) {
     return (
         <Card>
@@ -245,14 +246,14 @@ export default async function SellerDashboard() {
                 <StatCard
                     icon={<TrendingUp className="h-5 w-5" />}
                     label="Total Earning"
-                    value={formatMoney(stats.totalEarning)}
-                    hint={`${formatMoney(stats.pendingEarning)} pending`}
+                    value={<Price amount={stats.totalEarning} />}
+                    hint={<><Price amount={stats.pendingEarning} /> pending</>}
                 />
                 <StatCard
                     icon={<Wallet className="h-5 w-5" />}
                     label="Available Balance"
-                    value={formatMoney(stats.availableBalance)}
-                    hint={`${formatMoney(stats.availableEarning)} available earning`}
+                    value={<Price amount={stats.availableBalance} />}
+                    hint={<><Price amount={stats.availableEarning} /> available earning</>}
                 />
             </div>
 
@@ -284,7 +285,7 @@ export default async function SellerDashboard() {
                                             product.title
                                         )}
                                     </TableCell>
-                                    <TableCell className="whitespace-nowrap">{formatMoney(product.price)}</TableCell>
+                                    <TableCell className="whitespace-nowrap"><Price amount={product.price} /></TableCell>
                                     <TableCell><StatusBadge status={product.status} /></TableCell>
                                     <TableCell className="whitespace-nowrap">{formatDate(product.createdAt)}</TableCell>
                                 </TableRow>
@@ -308,7 +309,7 @@ export default async function SellerDashboard() {
                                 <TableRow key={order.id}>
                                     <TableCell className="font-medium break-words">{order.title}</TableCell>
                                     <TableCell className="break-words">{order.buyerName || "—"}</TableCell>
-                                    <TableCell className="whitespace-nowrap">{formatMoney(order.total)}</TableCell>
+                                    <TableCell className="whitespace-nowrap"><Price amount={order.total} /></TableCell>
                                     <TableCell>
                                         <div className="flex flex-col items-start gap-1.5">
                                             <StatusBadge status={order.status} />
@@ -342,7 +343,7 @@ export default async function SellerDashboard() {
                                 {earnings.map((earning) => (
                                     <TableRow key={earning.id}>
                                         <TableCell className="font-medium break-words">{earning.title}</TableCell>
-                                        <TableCell className="whitespace-nowrap">{formatMoney(earning.amount)}</TableCell>
+                                        <TableCell className="whitespace-nowrap"><Price amount={earning.amount} /></TableCell>
                                         <TableCell><StatusBadge status={earning.status} /></TableCell>
                                         <TableCell className="whitespace-nowrap">{formatDate(earning.createdAt)}</TableCell>
                                     </TableRow>
@@ -367,7 +368,7 @@ export default async function SellerDashboard() {
                             <SectionTable head={["Amount", "Status", "Requested"]} empty={null}>
                                 {payoutRequests.map((payout) => (
                                     <TableRow key={payout.id}>
-                                        <TableCell className="font-medium whitespace-nowrap">{formatMoney(payout.amount)}</TableCell>
+                                        <TableCell className="font-medium whitespace-nowrap"><Price amount={payout.amount} /></TableCell>
                                         <TableCell><StatusBadge status={payout.status} /></TableCell>
                                         <TableCell className="whitespace-nowrap">{formatDate(payout.createdAt)}</TableCell>
                                     </TableRow>

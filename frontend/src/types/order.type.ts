@@ -4,6 +4,7 @@
 // variant gulo ekhane handle kora hoy — UI sudhu normalized type dekhe.
 
 import { parseProductImages } from "@/lib/product-images";
+import { formatDisplayPrice } from "@/lib/currency";
 
 export type PaymentMethodChoice = "STRIPE" | "BKASH";
 
@@ -183,25 +184,11 @@ export function isOrderCancelled(status: string): boolean {
     return s === "CANCELLED" || s === "REFUNDED" || s === "RETURNED";
 }
 
+// Location select thakle oi desher currency-te convert kore dekhay
+// (Bangladesh = ৳), na thakle order/earning-er nijer currency (BDT).
 export function formatMoney(amount: number, currency?: string): string {
     const value = Number.isFinite(amount) ? amount : 0;
-    const code = (currency || "BDT").toUpperCase();
-    if (code !== "BDT") {
-        try {
-            return new Intl.NumberFormat("en", {
-                style: "currency",
-                currency: code,
-                minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
-                maximumFractionDigits: 2,
-            }).format(value);
-        } catch {
-            return `${code} ${value.toLocaleString("en")}`;
-        }
-    }
-    return `৳${value.toLocaleString("en-BD", {
-        minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
-        maximumFractionDigits: 2,
-    })}`;
+    return formatDisplayPrice(value, currency, "BDT");
 }
 
 export function formatDate(value?: string): string {

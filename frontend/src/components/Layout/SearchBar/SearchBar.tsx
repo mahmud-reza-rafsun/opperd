@@ -26,6 +26,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useNavPanels } from "@/hooks/useNavPanels";
 import { useLanguage } from "@/hooks/useLanguage";
+import { useCurrencyVersion } from '@/lib/currency';
 
 type Product = {
     id: string;
@@ -38,6 +39,7 @@ type Product = {
 // na hole navbar-er duita SearchBar duita dialog khule felto.
 // Open state shared: bottom nav-er Search-o eki popup khole.
 export default function SearchBar({ withDialog = true }: { withDialog?: boolean }) {
+    useCurrencyVersion(); // location currency bodlale price update
     const router = useRouter();
     const t = useLanguage((state) => state.t);
     useLanguage((state) => state.code);

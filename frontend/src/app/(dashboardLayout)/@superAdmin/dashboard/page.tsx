@@ -9,20 +9,20 @@ import { dashboardService } from "@/service/dashboard.service";
 import {
     asList,
     COMMISSION_RATE,
-    formatMoney,
     normalizeOrder,
     normalizeProduct,
     pickNumber,
     unwrap,
 } from "@/types/order.type";
 import { AdminOrdersTable, AdminProductsTable } from "../../_components/Admin/AdminTables";
+import Price from "@/components/currency/Price";
 
 export const metadata: Metadata = {
     title: "Admin — Overview",
     description: "Opperd admin overview: users, products, orders, revenue and commission.",
 };
 
-function StatCard({ icon, label, value, hint }: { icon: React.ReactNode; label: string; value: string; hint: string }) {
+function StatCard({ icon, label, value, hint }: { icon: React.ReactNode; label: string; value: React.ReactNode; hint: string }) {
     return (
         <Card>
             <CardContent className="flex flex-col gap-1">
@@ -90,13 +90,13 @@ async function AdminOverview() {
                 <StatCard
                     icon={<TrendingUp className="h-5 w-5" />}
                     label="Revenue"
-                    value={revenue ? formatMoney(revenue) : "—"}
+                    value={revenue ? <Price amount={revenue} /> : "—"}
                     hint="Gross sales amount"
                 />
                 <StatCard
                     icon={<Wallet className="h-5 w-5" />}
                     label="Commission"
-                    value={commission ? formatMoney(commission) : "—"}
+                    value={commission ? <Price amount={commission} /> : "—"}
                     hint="Platform share (10%)"
                 />
             </div>

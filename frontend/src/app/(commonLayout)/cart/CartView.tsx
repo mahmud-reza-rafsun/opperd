@@ -11,8 +11,10 @@ import { formatPrice } from '@/lib/product-images';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useCurrencyVersion } from '@/lib/currency';
 
 export default function CartView() {
+    useCurrencyVersion(); // location currency bodlale price update
     const { items, removeItem, changeQty, clearCart } = useCart();
     // Cart localStorage theke ashe — hydrate howar age empty-cart flash na
     // dekhiye skeleton shimmer dekhai.

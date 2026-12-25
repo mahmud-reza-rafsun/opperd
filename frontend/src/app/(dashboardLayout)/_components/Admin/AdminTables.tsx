@@ -40,6 +40,7 @@ import {
     type MyProduct,
     type Order,
 } from "@/types/order.type";
+import { useCurrencyVersion } from "@/lib/currency";
 
 export function AdminUsersTable({ users }: { users: DashboardUser[] }) {
     const pageSize = 10;
@@ -121,6 +122,7 @@ function ApproveButton({ product }: { product: MyProduct }) {
 }
 
 export function AdminProductsTable({ products }: { products: MyProduct[] }) {
+    useCurrencyVersion();
     const { user } = useUser();
     const pageSize = 10;
     const { page, setPage, totalPages, pageItems, total } = usePagination(products, pageSize);
@@ -264,6 +266,7 @@ function RefundButton({ order }: { order: Order }) {
 }
 
 export function AdminOrdersTable({ orders }: { orders: Order[] }) {
+    useCurrencyVersion();
     const pageSize = 10;
     const { page, setPage, totalPages, pageItems, total } = usePagination(orders, pageSize);
 

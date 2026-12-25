@@ -29,6 +29,7 @@ import {
     type PayoutRequest,
 } from "@/types/seller.type";
 import { KycBadge } from "../Customer/Seller/KycCard";
+import { useCurrencyVersion } from '@/lib/currency';
 
 // Admin sellers: shop list, KYC (NID + trade license — shudhu admin
 // page-ei dekha jay), suspend/activate, payout request approve.
@@ -39,6 +40,7 @@ export default function SellersAdmin({
     sellers: AdminSeller[];
     payoutRequests: PayoutRequest[];
 }) {
+    useCurrencyVersion();
     const router = useRouter();
     const [isPending, startTransition] = useTransition();
     const [busyKey, setBusyKey] = useState("");

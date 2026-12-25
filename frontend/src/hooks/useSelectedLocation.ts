@@ -1,5 +1,6 @@
 // hooks/useSelectedLocation.ts
 import { create } from "zustand";
+import { useDisplayCurrency } from "@/lib/currency";
 
 // User three-dot menu theke location select kore — localStorage-e save
 // thake, porer bar-eo oita-i dekhay. Select na korle detected location.
@@ -42,5 +43,10 @@ export const useSelectedLocation = create<SelectedLocationStore>()((set) => ({
             // storage na thakle shudhu state-e thakbe
         }
         set({ selected: location });
+        // Location-er desh onujayi display currency bodle jabe —
+        // Bangladesh hole ৳, onno desh hole oi desher currency.
+        useDisplayCurrency
+            .getState()
+            .setFromCountry(location?.countryCode ?? null);
     },
 }));

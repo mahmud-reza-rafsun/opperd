@@ -14,8 +14,10 @@ import { StatusBadge } from "@/components/orders/order-ui";
 import { OrderProgressMini } from "@/components/orders/order-timeline";
 import { PaginationControls, usePagination } from "@/components/orders/pagination-controls";
 import { formatDate, formatMoney, type Order } from "@/types/order.type";
+import { useCurrencyVersion } from '@/lib/currency';
 
 export function OrdersTable({ orders, pageSize = 10 }: { orders: Order[]; pageSize?: number }) {
+    useCurrencyVersion(); // location currency bodlale price update
     const { page, setPage, totalPages, pageItems, total } = usePagination(orders, pageSize);
 
     return (

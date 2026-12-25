@@ -6,8 +6,10 @@
 import Link from "next/link";
 import { ProductThumb } from "@/components/orders/product-thumb";
 import { formatMoney, prettyStatus, type MyProduct } from "@/types/order.type";
+import { useCurrencyVersion } from '@/lib/currency';
 
 export default function MyProducts({ products }: { products: MyProduct[] }) {
+    useCurrencyVersion();
     return (
         <ul data-profile-product-grid className="grid grid-cols-3 gap-1 sm:gap-2">
             {products.map((product) => (

@@ -12,8 +12,10 @@ import {
 } from "@/components/ui/table";
 import { PaginationControls, usePagination } from "@/components/orders/pagination-controls";
 import { formatDate, formatMoney, type Sale } from "@/types/order.type";
+import { useCurrencyVersion } from '@/lib/currency';
 
 export default function SalesHistory({ sales }: { sales: Sale[] }) {
+    useCurrencyVersion();
     const pageSize = 10;
     const { page, setPage, totalPages, pageItems, total } = usePagination(sales, pageSize);
 

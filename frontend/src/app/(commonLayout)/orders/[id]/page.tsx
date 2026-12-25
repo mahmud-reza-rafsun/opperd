@@ -12,11 +12,11 @@ import { orderService } from '@/service/order.service';
 import {
     formatDate,
     formatDateTime,
-    formatMoney,
     isOrderCancelled,
     normalizeOrder,
     prettyStatus,
 } from '@/types/order.type';
+import Price from "@/components/currency/Price";
 
 export const metadata: Metadata = {
     title: 'Track Order | Opperd',
@@ -147,10 +147,10 @@ async function OrderDetails({ id, payment }: { id: string; payment?: string }) {
                                         <p className="line-clamp-2 break-words font-medium">{item.title}</p>
                                     )}
                                     <p className="text-muted-foreground">
-                                        {formatMoney(item.price, order.currency)} × {item.quantity}
+                                        <Price amount={item.price} currency={order.currency} /> × {item.quantity}
                                     </p>
                                 </div>
-                                <p className="shrink-0 font-medium">{formatMoney(item.price * item.quantity, order.currency)}</p>
+                                <p className="shrink-0 font-medium"><Price amount={item.price * item.quantity} currency={order.currency} /></p>
                             </div>
                         ))
                     )}
@@ -158,12 +158,12 @@ async function OrderDetails({ id, payment }: { id: string; payment?: string }) {
                     <div className="flex flex-col gap-2 border-t pt-3 text-sm">
                         <div className="flex items-center justify-between">
                             <span className="text-muted-foreground">Subtotal</span>
-                            <span>{formatMoney(order.subtotal ?? itemsTotal, order.currency)}</span>
+                            <span><Price amount={order.subtotal ?? itemsTotal} currency={order.currency} /></span>
                         </div>
                         {order.deliveryCharge ? (
                             <div className="flex items-center justify-between">
                                 <span className="text-muted-foreground">Delivery charge</span>
-                                <span>{formatMoney(order.deliveryCharge, order.currency)}</span>
+                                <span><Price amount={order.deliveryCharge} currency={order.currency} /></span>
                             </div>
                         ) : null}
                         {order.discountAmount ? (
@@ -171,12 +171,12 @@ async function OrderDetails({ id, payment }: { id: string; payment?: string }) {
                                 <span>
                                     Discount{order.couponCode ? ` (${order.couponCode})` : ''}
                                 </span>
-                                <span>-{formatMoney(order.discountAmount, order.currency)}</span>
+                                <span>-<Price amount={order.discountAmount} currency={order.currency} /></span>
                             </div>
                         ) : null}
                         <div className="flex items-center justify-between text-base font-medium">
                             <span>Total</span>
-                            <span>{formatMoney(order.total || itemsTotal, order.currency)}</span>
+                            <span><Price amount={order.total || itemsTotal} currency={order.currency} /></span>
                         </div>
                     </div>
                 </CardContent>

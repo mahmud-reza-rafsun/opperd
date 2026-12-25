@@ -21,7 +21,6 @@ import {
     asList,
     COMMISSION_RATE,
     formatDate,
-    formatMoney,
     normalizeOrder,
     normalizeProduct,
     normalizeSale,
@@ -31,6 +30,7 @@ import {
 } from "@/types/order.type";
 import MyProducts from "../MyProducts/MyProducts";
 import SalesHistory from "../PaymentHistory/PaymentHistory";
+import Price from "@/components/currency/Price";
 
 function StatCard({
     icon,
@@ -40,8 +40,8 @@ function StatCard({
 }: {
     icon: React.ReactNode;
     label: string;
-    value: string;
-    hint: string;
+    value: React.ReactNode;
+    hint: React.ReactNode;
 }) {
     return (
         <Card>
@@ -163,10 +163,10 @@ export default async function CustomerDashboard() {
                                 { label: "Products", value: String(totalProducts) },
                                 { label: "Orders", value: String(totalOrders) },
                                 { label: "Sold", value: String(soldCount) },
-                                { label: "Earnings", value: formatMoney(sellerEarnings) },
+                                { label: "Earnings", value: <Price amount={sellerEarnings} /> },
                             ].map((stat) => (
                                 <div key={stat.label} className="min-w-0">
-                                    <dd className="truncate text-sm font-semibold sm:text-xl" title={stat.value}>{stat.value}</dd>
+                                    <dd className="truncate text-sm font-semibold sm:text-xl" title={typeof stat.value === "string" ? stat.value : undefined}>{stat.value}</dd>
                                     <dt className="truncate text-[11px] text-muted-foreground sm:text-xs">{stat.label}</dt>
                                 </div>
                             ))}
@@ -233,14 +233,14 @@ export default async function CustomerDashboard() {
                 <StatCard
                     icon={<TrendingUp className="h-5 w-5" />}
                     label="Total sales"
-                    value={formatMoney(grossSales)}
+                    value={<Price amount={grossSales} />}
                     hint={`${soldCount} item${soldCount === 1 ? "" : "s"} sold`}
                 />
                 <StatCard
                     icon={<Wallet className="h-5 w-5" />}
                     label="Your earnings"
-                    value={formatMoney(sellerEarnings)}
-                    hint={`After 10% commission (${formatMoney(commission)})`}
+                    value={<Price amount={sellerEarnings} />}
+                    hint={<>After 10% commission (<Price amount={commission} />)</>}
                 />
             </div>
 
@@ -301,15 +301,15 @@ export default async function CustomerDashboard() {
                     <div className="mb-5 grid grid-cols-1 gap-3 min-[480px]:grid-cols-3">
                         <div className="rounded-lg bg-muted/60 p-3 sm:p-4">
                             <p className="text-xs font-medium text-muted-foreground">Gross sales</p>
-                            <p className="mt-1 text-lg font-semibold break-words sm:text-xl">{formatMoney(grossSales)}</p>
+                            <p className="mt-1 text-lg font-semibold break-words sm:text-xl"><Price amount={grossSales} /></p>
                         </div>
                         <div className="rounded-lg bg-muted/60 p-3 sm:p-4">
                             <p className="text-xs font-medium text-muted-foreground">Platform commission (10%)</p>
-                            <p className="mt-1 text-lg font-semibold break-words sm:text-xl">−{formatMoney(commission)}</p>
+                            <p className="mt-1 text-lg font-semibold break-words sm:text-xl">−<Price amount={commission} /></p>
                         </div>
                         <div className="rounded-lg bg-primary/10 p-3 sm:p-4">
                             <p className="text-xs font-medium text-muted-foreground">You receive</p>
-                            <p className="mt-1 text-lg font-semibold break-words text-primary sm:text-xl">{formatMoney(sellerEarnings)}</p>
+                            <p className="mt-1 text-lg font-semibold break-words text-primary sm:text-xl"><Price amount={sellerEarnings} /></p>
                         </div>
                     </div>
                     {dashboardFailed ? (

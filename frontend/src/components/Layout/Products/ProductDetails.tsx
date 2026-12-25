@@ -20,8 +20,10 @@ import { Badge } from "@/components/ui/badge";
 import { useCart } from "@/hooks/useCart";
 import { conditionLabel, formatPrice, parseProductImages } from "@/lib/product-images";
 import type { ProductDetailsProps } from "@/types/products.type";
+import { useCurrencyVersion } from '@/lib/currency';
 
 export default function ProductDetails({ productDetails }: ProductDetailsProps) {
+    useCurrencyVersion(); // location currency bodlale price update
     const addItem = useCart((state) => state.addItem);
     const router = useRouter();
     const [selected, setSelected] = useState(0);

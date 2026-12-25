@@ -8,9 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatMoney } from "@/types/order.type";
+import { useCurrencyVersion } from '@/lib/currency';
 
 // Payout request: amount available balance-er beshi hote parbe na.
 export default function PayoutRequestForm({ availableBalance }: { availableBalance: number }) {
+    useCurrencyVersion();
     const router = useRouter();
     const [amount, setAmount] = useState("");
     const [error, setError] = useState("");

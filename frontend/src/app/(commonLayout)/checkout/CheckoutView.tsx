@@ -21,6 +21,7 @@ import type { PaymentMethodChoice } from '@/types/order.type';
 import { formatPrice } from '@/lib/product-images';
 import { isDemoProduct } from '@/data/demo-products';
 import { cn } from '@/lib/utils';
+import { formatOriginalPrice, useCurrencyVersion, useDisplayCurrency } from '@/lib/currency';
 
 const PAYMENT_OPTIONS: {
     value: PaymentMethodChoice;
@@ -45,6 +46,8 @@ const PAYMENT_OPTIONS: {
 ];
 
 export default function CheckoutView() {
+    useCurrencyVersion(); // location currency bodlale price update
+    const displayCurrency = useDisplayCurrency((state) => state.code);
     const { items, clearCart } = useCart();
     const [paymentMethod, setPaymentMethod] = useState<PaymentMethodChoice>('BKASH');
     const [isPlacing, setIsPlacing] = useState(false);
@@ -474,6 +477,12 @@ export default function CheckoutView() {
                                     <span>{formatPrice(appliedCoupon.totalAfterDiscount, couponCurrency)}</span>
                                 </div>
                             </>
+                        ) : null}
+                        {displayCurrency && cartCurrency && displayCurrency !== cartCurrency ? (
+                            <p className="text-xs text-muted-foreground">
+                                Prices are shown in {displayCurrency} (approx. conversion). You will be charged{' '}
+                                {formatOriginalPrice(appliedCoupon?.totalAfterDiscount ?? couponSubtotal, cartCurrency)}.
+                            </p>
                         ) : null}
                         <p className="text-xs text-muted-foreground">
                             Delivery charge, if any, is added by the server when the order is placed.

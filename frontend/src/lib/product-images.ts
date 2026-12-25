@@ -1,3 +1,5 @@
+import { formatDisplayPrice } from "@/lib/currency";
+
 // Product.images backend-e ekta string column. Multiple image thakle
 // JSON array string hishebe save hoy; purono single URL / comma-separated
 // value-o ekhane parse hoye jay, jate gallery/list sob jaygay kaj kore.
@@ -54,17 +56,8 @@ export function conditionLabel(condition?: string | null): string {
     return CONDITION_LABELS[condition] ?? condition.replace(/_/g, " ");
 }
 
+// Location select thakle oi desher currency-te convert kore dekhay
+// (Bangladesh = ৳), na thakle product-er nijer currency.
 export function formatPrice(price: unknown, currency?: string | null): string {
-    const value = Number(price);
-    if (!Number.isFinite(value)) return "Price on request";
-    const code = (currency || "EUR").toUpperCase();
-    try {
-        return new Intl.NumberFormat("en", {
-            style: "currency",
-            currency: code,
-            maximumFractionDigits: value % 1 === 0 ? 0 : 2,
-        }).format(value);
-    } catch {
-        return `${code} ${value}`;
-    }
+    return formatDisplayPrice(price, currency, "EUR");
 }
