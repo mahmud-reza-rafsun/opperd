@@ -1,6 +1,7 @@
 import ejs from "ejs";
 import status from "http-status";
 import nodemailer from "nodemailer";
+import fs from "fs";
 import path from "path";
 import { envVars } from "../../config/env";
 import { AppError } from "../errors/appError";
@@ -40,9 +41,12 @@ export const sendEmail = async ({
   attachments,
 }: SendEmailOptions) => {
   try {
-    const templatePath = path.resolve(
-      process.cwd(),
-      `src/templates/${templateName}.ejs`,
+    const templateCandidates = [
+      path.resolve(process.cwd(), `src/templates/${templateName}.ejs`),
+      path.resolve(process.cwd(), `server/src/templates/${templateName}.ejs`),
+    ];
+    const templatePath = templateCandidates.find((candidate) =>
+      fs.existsSync(candidate),
     );
 
     const td = templateData as Record<string, unknown>;
@@ -60,7 +64,9 @@ export const sendEmail = async ({
       ...td,
     };
 
-    const html = await ejs.renderFile(templatePath, templateDataWithDefaults);
+    const html = templatePath
+      ? await ejs.renderFile(templatePath, templateDataWithDefaults)
+      : `<p>Hi ${String(templateDataWithDefaults.userName ?? "there")},</p><p>Your ${String(templateDataWithDefaults.appName)} verification code is <strong>${String(templateDataWithDefaults.otp ?? "")}</strong>. It expires in ${expiresInMinutes} minutes.</p>`;
 
     await transporter.sendMail({
       from: envVars.EMAIL_SENDER.SMTP_FROM,
@@ -73,7 +79,11 @@ export const sendEmail = async ({
         contentType: attachment.contentType,
       })),
     });
-  } catch {
+  } catch (error) {
+    console.error(
+      `Failed to send email to ${to}:`,
+      error instanceof Error ? error.message : error,
+    );
     throw new AppError(status.INTERNAL_SERVER_ERROR, `Failed to send email to ${to}`);
   }
 };

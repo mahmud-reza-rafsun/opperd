@@ -213,30 +213,14 @@ const resendOTP = async (email: string) => {
   }
 
   try {
-    const sdk = auth.api as unknown as Record<
-      string,
-      (...args: unknown[]) => Promise<unknown>
-    >;
-
-    if (typeof sdk.requestEmailVerificationOTP === "function") {
-      await sdk.requestEmailVerificationOTP({ body: { email } } as unknown);
-    } else if (typeof sdk.requestVerificationEmailOTP === "function") {
-      await sdk.requestVerificationEmailOTP({ body: { email } } as unknown);
-    } else if (typeof sdk.requestEmailOTP === "function") {
-      await sdk.requestEmailOTP({
-        body: { email, type: "email-verification" },
-      } as unknown);
-    } else if (typeof sdk["requestSignInOTP"] === "function") {
-      await sdk["requestSignInOTP"]({ body: { email } } as unknown);
-    } else {
-      throw new Error(
-        "No suitable method available on auth SDK to request verification OTP",
-      );
-    }
-  } catch {
+    await auth.api.sendVerificationOTP({
+      body: { email, type: "email-verification" },
+    });
+  } catch (error) {
+    console.error("Resend verification OTP failed:", error);
     throw new AppError(
       status.INTERNAL_SERVER_ERROR,
-      "Failed to resend verification OTP",
+      "Failed to resend verification OTP. Please try again later.",
     );
   }
 };
@@ -401,13 +385,20 @@ const logoutUser = async (sessionToken: string) => {
 }
 
 const verifyEmail = async (email: string, otp: string) => {
-
-  const result = await auth.api.verifyEmailOTP({
-    body: {
-      email,
-      otp,
-    }
-  })
+  let result;
+  try {
+    result = await auth.api.verifyEmailOTP({
+      body: {
+        email,
+        otp,
+      },
+    });
+  } catch {
+    throw new AppError(
+      status.BAD_REQUEST,
+      "Invalid or expired OTP. Please check the code or request a new one.",
+    );
+  }
 
   if (result.status && !result.user.emailVerified) {
     await prisma.user.update({

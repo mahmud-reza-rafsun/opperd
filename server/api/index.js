@@ -269,6 +269,7 @@ import { Role, UserStatus } from "@prisma/client";
 import ejs from "ejs";
 import status2 from "http-status";
 import nodemailer from "nodemailer";
+import fs from "fs";
 import path2 from "path";
 var transporter = nodemailer.createTransport({
   host: envVars.EMAIL_SENDER.SMTP_HOST,
@@ -290,7 +291,11 @@ var sendEmail = async ({
   attachments
 }) => {
   try {
-    const templatePath = path2.resolve(process.cwd(), `src/templates/${templateName}.ejs`);
+    const templateCandidates = [
+      path2.resolve(process.cwd(), `src/templates/${templateName}.ejs`),
+      path2.resolve(process.cwd(), `server/src/templates/${templateName}.ejs`)
+    ];
+    const templatePath = templateCandidates.find((candidate) => fs.existsSync(candidate));
     const td = templateData;
     const expiresVal = td && Object.prototype.hasOwnProperty.call(td, "expiresInMinutes") ? td["expiresInMinutes"] : undefined;
     const expiresInMinutes = typeof expiresVal === "number" ? expiresVal : 5;
@@ -301,7 +306,7 @@ var sendEmail = async ({
       expiresInMinutes,
       ...td
     };
-    const html = await ejs.renderFile(templatePath, templateDataWithDefaults);
+    const html = templatePath ? await ejs.renderFile(templatePath, templateDataWithDefaults) : `<p>Hi ${String(templateDataWithDefaults.userName ?? "there")},</p><p>Your ${String(templateDataWithDefaults.appName)} verification code is <strong>${String(templateDataWithDefaults.otp ?? "")}</strong>. It expires in ${expiresInMinutes} minutes.</p>`;
     await transporter.sendMail({
       from: envVars.EMAIL_SENDER.SMTP_FROM,
       to,
@@ -313,7 +318,8 @@ var sendEmail = async ({
         contentType: attachment.contentType
       }))
     });
-  } catch {
+  } catch (error) {
+    console.error(`Failed to send email to ${to}:`, error instanceof Error ? error.message : error);
     throw new AppError(status2.INTERNAL_SERVER_ERROR, `Failed to send email to ${to}`);
   }
 };
@@ -409,7 +415,7 @@ var auth = betterAuth({
             return;
           }
           if (user && !user.emailVerified) {
-            sendEmail({
+            await sendEmail({
               to: email,
               subject: "Verify your email",
               templateName: "otp",
@@ -427,7 +433,7 @@ var auth = betterAuth({
             }
           });
           if (user) {
-            sendEmail({
+            await sendEmail({
               to: email,
               subject: "Password Reset OTP",
               templateName: "otp",
@@ -644,22 +650,12 @@ var resendOTP = async (email) => {
     throw new AppError(status3.TOO_MANY_REQUESTS, "A verification email was already sent recently. Please check your inbox or try again later.");
   }
   try {
-    const sdk = auth.api;
-    if (typeof sdk.requestEmailVerificationOTP === "function") {
-      await sdk.requestEmailVerificationOTP({ body: { email } });
-    } else if (typeof sdk.requestVerificationEmailOTP === "function") {
-      await sdk.requestVerificationEmailOTP({ body: { email } });
-    } else if (typeof sdk.requestEmailOTP === "function") {
-      await sdk.requestEmailOTP({
-        body: { email, type: "email-verification" }
-      });
-    } else if (typeof sdk["requestSignInOTP"] === "function") {
-      await sdk["requestSignInOTP"]({ body: { email } });
-    } else {
-      throw new Error("No suitable method available on auth SDK to request verification OTP");
-    }
-  } catch {
-    throw new AppError(status3.INTERNAL_SERVER_ERROR, "Failed to resend verification OTP");
+    await auth.api.sendVerificationOTP({
+      body: { email, type: "email-verification" }
+    });
+  } catch (error) {
+    console.error("Resend verification OTP failed:", error);
+    throw new AppError(status3.INTERNAL_SERVER_ERROR, "Failed to resend verification OTP. Please try again later.");
   }
 };
 var getMe = async (user) => {
@@ -793,12 +789,17 @@ var logoutUser = async (sessionToken) => {
   }
 };
 var verifyEmail = async (email, otp) => {
-  const result = await auth.api.verifyEmailOTP({
-    body: {
-      email,
-      otp
-    }
-  });
+  let result;
+  try {
+    result = await auth.api.verifyEmailOTP({
+      body: {
+        email,
+        otp
+      }
+    });
+  } catch {
+    throw new AppError(status3.BAD_REQUEST, "Invalid or expired OTP. Please check the code or request a new one.");
+  }
   if (result.status && !result.user.emailVerified) {
     await prisma.user.update({
       where: {
