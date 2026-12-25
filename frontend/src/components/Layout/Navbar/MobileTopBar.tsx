@@ -1,10 +1,11 @@
 "use client";
 
-// Mobile top bar — left-e logo, right-e three-dot menu.
-// Bottom nav ager motoi main navigation, eta shudhu logo + menu.
+// Mobile top bar — left-e shudhu logo, right-e dark/light theme
+// switch ar location set korar icon. Two-line menu nai.
 import Link from "next/link";
-import TopBarMenu from "./TopBarMenu";
+import { DesktopLocationMenu } from "./TopBarMenu";
 import LogoMark from "@/components/Layout/Logo";
+import Theme from "@/components/provider/Theme";
 
 export default function MobileTopBar() {
     return (
@@ -13,7 +14,10 @@ export default function MobileTopBar() {
                 <Link href="/" aria-label="Opperd home" className="flex min-h-10 shrink-0 items-center gap-2">
                     <LogoMark className="h-10 w-10" />
                 </Link>
-                <TopBarMenu />
+                <div className="flex shrink-0 items-center gap-1">
+                    <Theme />
+                    <DesktopLocationMenu mobile />
+                </div>
             </div>
         </header>
     );
