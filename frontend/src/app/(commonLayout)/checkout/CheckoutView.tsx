@@ -224,7 +224,7 @@ export default function CheckoutView() {
                         {/log in|login|unauthorized/i.test(error) ? (
                             <div className="mt-3">
                                 <Button asChild className="h-11 bg-blue-600 px-5 text-white hover:bg-blue-700">
-                                    <Link href="/login">Log in to place your order</Link>
+                                    <Link href="/login?redirect=/checkout">Log in to place your order</Link>
                                 </Button>
                                 <p className="mt-2 text-xs text-muted-foreground">
                                     Your cart items will stay saved while you log in.

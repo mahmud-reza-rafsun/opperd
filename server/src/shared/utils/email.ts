@@ -6,19 +6,23 @@ import path from "path";
 import { envVars } from "../../config/env";
 import { AppError } from "../errors/appError";
 
+// Pool: protibar notun SMTP connection na khule reuse hobe, OTP email
+// taratari jabe. Timeout: SMTP atke thakle request jeno minute dhore
+// na atke. Cold start-e verify() call kori na (oitao SMTP connect kore
+// prothom request slow kore dito).
 const transporter = nodemailer.createTransport({
   host: envVars.EMAIL_SENDER.SMTP_HOST,
-  secure: true,
+  secure: Number(envVars.EMAIL_SENDER.SMTP_PORT) === 465,
   auth: {
     user: envVars.EMAIL_SENDER.SMTP_USER,
     pass: envVars.EMAIL_SENDER.SMTP_PASS,
   },
   port: Number(envVars.EMAIL_SENDER.SMTP_PORT),
-});
-
-// SMTP down thakle server jeno crash na kore, sudhu log hobe
-transporter.verify().catch((error) => {
-  console.error("Email transporter verify failed:", error?.message ?? error);
+  pool: true,
+  maxConnections: 3,
+  connectionTimeout: 10_000,
+  greetingTimeout: 10_000,
+  socketTimeout: 20_000,
 });
 
 interface SendEmailOptions {

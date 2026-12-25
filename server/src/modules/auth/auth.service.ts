@@ -63,9 +63,8 @@ const registerUser = async (payload: IRegisterUserPayload) => {
 
   if (email) {
     const existingUser = await prisma.user.findUnique({
-      where: {
-        email: email,
-      },
+      where: { email },
+      select: { id: true },
     });
 
     if (existingUser) {
@@ -166,6 +165,11 @@ const loginUser = async (payload: ILoginUserPayload, requestHeaders: Headers,) =
   // user object-e oi field nai).
   let dbUser = await prisma.user.findUnique({
     where: { id: data.user.id },
+    select: {
+      id: true, role: true, name: true, email: true, status: true,
+      isDeleted: true, emailVerified: true, tokenVersion: true,
+      deactivatedAt: true,
+    },
   });
   if (dbUser?.deactivatedAt) {
     dbUser = await prisma.user.update({

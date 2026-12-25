@@ -87,9 +87,8 @@ export const auth = betterAuth({
       async sendVerificationOTP({ email, otp, type }) {
         if (type === "email-verification") {
           const user = await prisma.user.findUnique({
-            where: {
-              email,
-            },
+            where: { email },
+            select: { name: true, emailVerified: true },
           });
 
 
@@ -102,7 +101,9 @@ export const auth = betterAuth({
           }
 
           if (user && !user.emailVerified) {
-            await sendEmail({
+            // Email pathano response block korbe na: register/login
+            // OTP email-er jonno atke thakbe na, email pichone jabe.
+            void sendEmail({
               to: email,
               subject: "Verify your email",
               templateName: "otp",
@@ -111,19 +112,20 @@ export const auth = betterAuth({
                 appName: envVars.APP_NAME as string,
                 otp,
               },
-            });
+            }).catch((error) =>
+              console.error("OTP email send failed:", error?.message ?? error),
+            );
           }
         } else if (type === "forget-password") {
           const user = await prisma.user.findUnique({
-            where: {
-              email,
-            },
+            where: { email },
+            select: { name: true, emailVerified: true },
           });
 
 
 
           if (user) {
-            await sendEmail({
+            void sendEmail({
               to: email,
               subject: "Password Reset OTP",
               templateName: "otp",
@@ -132,7 +134,9 @@ export const auth = betterAuth({
                 appName: envVars.APP_NAME as string,
                 otp,
               },
-            });
+            }).catch((error) =>
+              console.error("OTP email send failed:", error?.message ?? error),
+            );
           }
         }
       },

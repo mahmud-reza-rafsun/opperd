@@ -75,6 +75,7 @@ export const config = {
         "/manage-orders/:path*",
         "/settings",
         "/sell",
+        "/checkout",
         "/orders/:path*",
     ],
 };

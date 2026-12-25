@@ -273,15 +273,17 @@ import fs from "fs";
 import path2 from "path";
 var transporter = nodemailer.createTransport({
   host: envVars.EMAIL_SENDER.SMTP_HOST,
-  secure: true,
+  secure: Number(envVars.EMAIL_SENDER.SMTP_PORT) === 465,
   auth: {
     user: envVars.EMAIL_SENDER.SMTP_USER,
     pass: envVars.EMAIL_SENDER.SMTP_PASS
   },
-  port: Number(envVars.EMAIL_SENDER.SMTP_PORT)
-});
-transporter.verify().catch((error) => {
-  console.error("Email transporter verify failed:", error?.message ?? error);
+  port: Number(envVars.EMAIL_SENDER.SMTP_PORT),
+  pool: true,
+  maxConnections: 3,
+  connectionTimeout: 1e4,
+  greetingTimeout: 1e4,
+  socketTimeout: 20000
 });
 var sendEmail = async ({
   subject,
@@ -406,16 +408,15 @@ var auth = betterAuth({
       async sendVerificationOTP({ email, otp, type }) {
         if (type === "email-verification") {
           const user = await prisma.user.findUnique({
-            where: {
-              email
-            }
+            where: { email },
+            select: { name: true, emailVerified: true }
           });
           if (!user) {
             console.error(`User with email ${email} not found. Cannot send verification OTP.`);
             return;
           }
           if (user && !user.emailVerified) {
-            await sendEmail({
+            sendEmail({
               to: email,
               subject: "Verify your email",
               templateName: "otp",
@@ -424,16 +425,15 @@ var auth = betterAuth({
                 appName: envVars.APP_NAME,
                 otp
               }
-            });
+            }).catch((error) => console.error("OTP email send failed:", error?.message ?? error));
           }
         } else if (type === "forget-password") {
           const user = await prisma.user.findUnique({
-            where: {
-              email
-            }
+            where: { email },
+            select: { name: true, emailVerified: true }
           });
           if (user) {
-            await sendEmail({
+            sendEmail({
               to: email,
               subject: "Password Reset OTP",
               templateName: "otp",
@@ -442,7 +442,7 @@ var auth = betterAuth({
                 appName: envVars.APP_NAME,
                 otp
               }
-            });
+            }).catch((error) => console.error("OTP email send failed:", error?.message ?? error));
           }
         }
       },
@@ -532,9 +532,8 @@ var registerUser = async (payload) => {
   }
   if (email) {
     const existingUser = await prisma.user.findUnique({
-      where: {
-        email
-      }
+      where: { email },
+      select: { id: true }
     });
     if (existingUser) {
       throw new AppError(status3.CONFLICT, "Email already exists");
@@ -613,7 +612,18 @@ var loginUser = async (payload, requestHeaders) => {
     throw new AppError(status3.NOT_FOUND, "User is deleted");
   }
   let dbUser = await prisma.user.findUnique({
-    where: { id: data.user.id }
+    where: { id: data.user.id },
+    select: {
+      id: true,
+      role: true,
+      name: true,
+      email: true,
+      status: true,
+      isDeleted: true,
+      emailVerified: true,
+      tokenVersion: true,
+      deactivatedAt: true
+    }
   });
   if (dbUser?.deactivatedAt) {
     dbUser = await prisma.user.update({
