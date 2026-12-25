@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, ShieldCheck, ShoppingCart } from 'lucide-react';
-import { BkashIcon, StripeIcon } from '@/components/payment/payment-icons';
+import { BkashIcon, CardBrandIcons, StripeIcon } from '@/components/payment/payment-icons';
 import { toast } from 'sonner';
 import { placeOrder } from '@/components/actions/order.action';
 import CouponApply from '@/components/coupon/CouponApply';
@@ -24,9 +24,7 @@ import { cn } from '@/lib/utils';
 const PAYMENT_OPTIONS: {
     value: PaymentMethodChoice;
     title: string;
-    description?: string;
-    note?: string;
-    badges?: string[];
+    cardIcons?: boolean;
     icon: React.ReactNode;
 }[] = [
     {
@@ -36,10 +34,8 @@ const PAYMENT_OPTIONS: {
     },
     {
         value: 'STRIPE',
-        title: 'International card — Stripe',
-        description: 'Pay with Visa, Mastercard or Amex from anywhere in the world via Stripe.',
-        note: 'Only for international (USD / non-BDT) priced products. Stripe cannot charge BDT orders — for BDT products please pay with bKash above.',
-        badges: ['Visa', 'Mastercard', 'Amex'],
+        title: 'Stripe',
+        cardIcons: true,
         icon: <StripeIcon className="h-9" />,
     },
 ];
@@ -332,22 +328,8 @@ export default function CheckoutView() {
                                         </span>
                                         <span className="min-w-0 flex-1">
                                             <span className="block text-sm font-semibold">{option.title}</span>
-                                            {option.description ? (
-                                                <span className="mt-0.5 block text-sm text-muted-foreground">{option.description}</span>
-                                            ) : null}
-                                            {option.note ? (
-                                                <span className="mt-1 block text-xs font-medium text-amber-600 dark:text-amber-500">{option.note}</span>
-                                            ) : null}
-                                            {option.badges ? (
-                                                <span className="mt-2 flex flex-wrap gap-1.5">
-                                                    {option.badges.map((badge) => (
-                                                        <span
-                                                            key={badge}
-                                                            className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                                                            {badge}
-                                                        </span>
-                                                    ))}
-                                                </span>
+                                            {option.cardIcons ? (
+                                                <CardBrandIcons className="mt-1.5" />
                                             ) : null}
                                         </span>
                                         <span

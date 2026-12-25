@@ -42,3 +42,43 @@ export function StripeIcon({ className = 'h-9' }: { className?: string }) {
         </span>
     );
 }
+
+// Card brand icon — Stripe option-er niche Amex / Visa / Mastercard
+export function AmexIcon({ className = 'h-5' }: { className?: string }) {
+    return (
+        <svg viewBox="0 0 38 24" className={className} role="img" aria-label="Amex">
+            <rect width="38" height="24" rx="3" fill="#2E77BC" />
+            <text x="19" y="15.5" textAnchor="middle" fontFamily="Arial, sans-serif" fontSize="7.5" fontWeight="800" fill="white">AMEX</text>
+        </svg>
+    );
+}
+
+export function VisaIcon({ className = 'h-5' }: { className?: string }) {
+    return (
+        <svg viewBox="0 0 38 24" className={className} role="img" aria-label="Visa">
+            <rect width="38" height="24" rx="3" fill="white" stroke="#D9D9D9" />
+            <text x="19" y="16" textAnchor="middle" fontFamily="Arial, sans-serif" fontSize="9" fontStyle="italic" fontWeight="800" fill="#1A1F71">VISA</text>
+        </svg>
+    );
+}
+
+export function MastercardIcon({ className = 'h-5' }: { className?: string }) {
+    return (
+        <svg viewBox="0 0 38 24" className={className} role="img" aria-label="Mastercard">
+            <rect width="38" height="24" rx="3" fill="white" stroke="#D9D9D9" />
+            <circle cx="15" cy="12" r="6.5" fill="#EB001B" />
+            <circle cx="23" cy="12" r="6.5" fill="#F79E1B" fillOpacity="0.85" />
+        </svg>
+    );
+}
+
+// Stripe-er niche card icon row — checkout + retry duijaygay same
+export function CardBrandIcons({ className = '' }: { className?: string }) {
+    return (
+        <span className={`flex items-center gap-1.5 ${className}`}>
+            <AmexIcon />
+            <VisaIcon />
+            <MastercardIcon />
+        </span>
+    );
+}

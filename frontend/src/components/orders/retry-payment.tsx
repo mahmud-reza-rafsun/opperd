@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BkashIcon, StripeIcon } from "@/components/payment/payment-icons";
+import { BkashIcon, CardBrandIcons, StripeIcon } from "@/components/payment/payment-icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { retryPayment } from "@/components/actions/order.action";
@@ -42,18 +42,21 @@ export function RetryPayment({ orderId }: { orderId: string }) {
                 )}
                 Pay with bKash
             </Button>
-            <Button
-                variant="outline"
-                className="h-11 flex-1 sm:h-10"
-                disabled={payingWith !== null}
-                onClick={() => pay("STRIPE")}>
-                {payingWith === "STRIPE" ? (
-                    <Skeleton className="h-4 w-10" />
-                ) : (
-                    <StripeIcon className="h-6" />
-                )}
-                Pay with Stripe
-            </Button>
+            <div className="flex flex-1 flex-col gap-1.5">
+                <Button
+                    variant="outline"
+                    className="h-11 w-full sm:h-10"
+                    disabled={payingWith !== null}
+                    onClick={() => pay("STRIPE")}>
+                    {payingWith === "STRIPE" ? (
+                        <Skeleton className="h-4 w-10" />
+                    ) : (
+                        <StripeIcon className="h-6" />
+                    )}
+                    Pay with Stripe
+                </Button>
+                <CardBrandIcons className="justify-center" />
+            </div>
         </div>
     );
 }
