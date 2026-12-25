@@ -89,7 +89,7 @@ export default function GoogleButton({ redirectTo = '/' }: { redirectTo?: string
                     {isLoading ? 'Signing in...' : 'Continue with Google'}
                 </span>
                 {width > 0 && !isLoading && (
-                    <div className="absolute inset-0 flex cursor-pointer justify-center opacity-0">
+                    <div className="absolute inset-0 flex cursor-pointer items-center justify-center opacity-0">
                         <GoogleLogin
                             onSuccess={handleSuccess}
                             onError={() => setError('Google login failed. Please try again.')}
