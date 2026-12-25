@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useUser } from '@/hooks/useUser';
 import { User } from '@/types/user.type';
-import { LogoutAction } from '../auth/actions/LogoutAction';
+import { LogoutAction } from '../auth/auth-client';
 
 export default function UserSession() {
     const [isLoggingOut, setIsLoggingOut] = useState(false);

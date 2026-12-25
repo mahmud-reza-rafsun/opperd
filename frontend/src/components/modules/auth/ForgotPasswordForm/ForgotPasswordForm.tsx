@@ -3,7 +3,7 @@ import Link from 'next/link';
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { toast } from 'sonner';
-import { ForgetPasswordAction, ResetPasswordAction } from '../actions/ForgotPasswordActions';
+import { ForgetPasswordAction, ResetPasswordAction } from '../auth-client';
 
 type Step = 'email' | 'otp' | 'password' | 'done';
 

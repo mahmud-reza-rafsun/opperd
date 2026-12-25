@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import React, { useState } from 'react';
 import { toast } from 'sonner';
-import { LoginAction } from '../actions/LoginAction';
+import { LoginAction } from '../auth-client';
 import GoogleButton from '../GoogleButton';
 import { Button } from '@/components/ui/button';
 import AuthShell, { AuthDivider, AuthField } from '../AuthShell';
