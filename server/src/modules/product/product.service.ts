@@ -150,31 +150,94 @@ const getAllProducts = async (query: Record<string, unknown> = {}) => {
         ];
     }
 
-    // Cache key: version + filter + page. Product change hole version
-    // bere purono key invalid hoye jay.
+    // Location set thakle kacher product age: product location ba
+    // seller city match korle first, baki pore — hide hoy na.
+    const location =
+        typeof query.location === "string" ? query.location.trim().slice(0, 80) : "";
+
+    // Cache key: version + filter + page + location. Product change
+    // hole version bere purono key invalid hoye jay.
     const version = await getCacheVersion(PRODUCT_CACHE_NAMESPACE);
-    const cacheKey = `products:v${version}:${JSON.stringify({ where, page, limit })}`;
+    const cacheKey = `products:v${version}:${JSON.stringify({ where, page, limit, location: location.toLowerCase() })}`;
     const cached = await cacheGet<{
         data: unknown[];
         meta: ReturnType<typeof buildPaginationMeta>;
     }>(cacheKey);
     if (cached) return cached;
 
-    const [data, total] = await Promise.all([
-        prisma.product.findMany({
-            where,
-            include: {
-                // List-e seller email lage na (payload + privacy),
-                // card-er avatar-er jonno image lage.
-                seller: { select: { id: true, name: true, image: true } },
-                category: { select: { id: true, name: true } },
-            },
-            orderBy: { createdAt: "desc" },
-            skip,
-            take,
-        }),
-        prisma.product.count({ where }),
-    ]);
+    const include = {
+        // List-e seller email lage na (payload + privacy),
+        // card-er avatar-er jonno image lage.
+        seller: { select: { id: true, name: true, image: true } },
+        category: { select: { id: true, name: true } },
+    } as const;
+
+    let data;
+    let total: number;
+    if (location) {
+        // Match condition: product location / seller city / seller
+        // profile city — case-insensitive contains.
+        const matchWhere: Prisma.ProductWhereInput = {
+            OR: [
+                { location: { contains: location, mode: "insensitive" } },
+                { seller: { city: { contains: location, mode: "insensitive" } } },
+                {
+                    seller: {
+                        sellerProfile: {
+                            city: { contains: location, mode: "insensitive" },
+                        },
+                    },
+                },
+            ],
+        };
+        const nearWhere: Prisma.ProductWhereInput = { AND: [where, matchWhere] };
+        const farWhere: Prisma.ProductWhereInput = {
+            AND: [where, { NOT: matchWhere }],
+        };
+        const [nearTotal, totalCount] = await Promise.all([
+            prisma.product.count({ where: nearWhere }),
+            prisma.product.count({ where }),
+        ]);
+        total = totalCount;
+        // Pagination near+far mile: page slice prothome near theke,
+        // near shesh hole far theke baki ongsho.
+        const nearSkip = Math.min(skip, nearTotal);
+        const nearTake = Math.max(0, Math.min(take, nearTotal - skip));
+        const farSkip = Math.max(0, skip - nearTotal);
+        const farTake = take - nearTake;
+        const [near, far] = await Promise.all([
+            nearTake > 0
+                ? prisma.product.findMany({
+                      where: nearWhere,
+                      include,
+                      orderBy: { createdAt: "desc" },
+                      skip: nearSkip,
+                      take: nearTake,
+                  })
+                : Promise.resolve([]),
+            farTake > 0
+                ? prisma.product.findMany({
+                      where: farWhere,
+                      include,
+                      orderBy: { createdAt: "desc" },
+                      skip: farSkip,
+                      take: farTake,
+                  })
+                : Promise.resolve([]),
+        ]);
+        data = [...near, ...far];
+    } else {
+        [data, total] = await Promise.all([
+            prisma.product.findMany({
+                where,
+                include,
+                orderBy: { createdAt: "desc" },
+                skip,
+                take,
+            }),
+            prisma.product.count({ where }),
+        ]);
+    }
 
     // Card-e description-er prothom ongshoi dekhay; full Text
     // prottek item-e pathale list payload onek boro hoy.

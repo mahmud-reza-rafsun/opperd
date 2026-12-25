@@ -25,6 +25,7 @@ import { formatPrice, parseProductImages } from "@/lib/product-images";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useNavPanels } from "@/hooks/useNavPanels";
+import { useLanguage } from "@/hooks/useLanguage";
 
 type Product = {
     id: string;
@@ -38,6 +39,8 @@ type Product = {
 // Open state shared: bottom nav-er Search-o eki popup khole.
 export default function SearchBar({ withDialog = true }: { withDialog?: boolean }) {
     const router = useRouter();
+    const t = useLanguage((state) => state.t);
+    useLanguage((state) => state.code);
     const open = useNavPanels((state) => state.searchOpen);
     const setOpen = useNavPanels((state) => state.setSearchOpen);
     const [searchTerm, setSearchTerm] = React.useState("");
@@ -154,7 +157,7 @@ export default function SearchBar({ withDialog = true }: { withDialog?: boolean 
                         value={searchTerm}
                         onValueChange={setSearchTerm}
                         className="h-14 text-sm"
-                        placeholder="Search products..."
+                        placeholder={t("searchPlaceholder")}
                     />
 
                     <CommandList className="max-h-105">

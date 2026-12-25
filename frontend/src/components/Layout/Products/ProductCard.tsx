@@ -18,9 +18,12 @@ import { cn } from '@/lib/utils';
 import type { ProductItem } from '@/types/products.type';
 import { useCart } from '@/hooks/useCart';
 import { useProductReactions } from '@/hooks/useProductReactions';
+import { useLanguage } from '@/hooks/useLanguage';
 
 export default function ProductCard({ product }: { product: ProductItem }) {
     const router = useRouter();
+    const t = useLanguage((state) => state.t);
+    useLanguage((state) => state.code);
     const addItem = useCart((state) => state.addItem);
     const liked = useProductReactions((state) => state.likedIds.includes(product.id));
     const saved = useProductReactions((state) => state.savedIds.includes(product.id));
@@ -225,7 +228,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                     className="h-9 w-full bg-blue-600 px-2 text-[13px] font-medium text-white hover:bg-blue-700 sm:text-sm"
                 >
                     <Zap className="h-4 w-4 shrink-0" />
-                    Buy Now
+                    {t('buyNow')}
                 </Button>
                 <div className="grid grid-cols-2 gap-1.5">
                     <Button
@@ -233,7 +236,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                         variant="outline"
                         className="h-9 min-w-0 border-blue-600/30 px-1 text-[11px] font-medium text-blue-600 hover:bg-blue-50 sm:px-2 sm:text-[13px] dark:hover:bg-blue-950"
                     >
-                        <Link href={href} aria-label={`View details: ${product.productTitle}`} className="truncate">View Details</Link>
+                        <Link href={href} aria-label={`View details: ${product.productTitle}`} className="truncate">{t('viewDetails')}</Link>
                     </Button>
                     <Button
                         type="button"
@@ -259,7 +262,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                         ) : (
                             <>
                                 <ShoppingCart className="h-4 w-4 shrink-0" />
-                                <span className="truncate">Add to Cart</span>
+                                <span className="truncate">{t('addToCart')}</span>
                             </>
                         )}
                     </Button>

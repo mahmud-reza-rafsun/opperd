@@ -9,6 +9,7 @@ import { ResendOtpAction, VerifyOtpAction } from '../auth-client';
 import { Button } from '@/components/ui/button';
 import GoogleButton from '../GoogleButton';
 import AuthShell, { AuthDivider, AuthField } from '../AuthShell';
+import { useLanguage } from '@/hooks/useLanguage';
 import { Landmark, MapPin, Phone, ShieldCheck, Store, Wallet } from 'lucide-react';
 import DocumentUpload from '@/components/seller/DocumentUpload';
 import {
@@ -72,6 +73,7 @@ export const GoogleIcon: React.FC = () => (
 );
 
 const JoinForm: React.FC = () => {
+    useLanguage((state) => state.code);
     const router = useRouter();
     const searchParams = useSearchParams();
     // ?redirect=/sell — shudhu nijer site-er path-i allow kori.
@@ -611,7 +613,7 @@ const JoinForm: React.FC = () => {
                             disabled={isLoading}
                             className="inline-flex h-12 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-(--brand-700)"
                         >
-                            {isLoading ? "Creating Account..." : isSeller ? "Create Seller Account" : "Create Account"}
+                            {isLoading ? "Creating Account..." : isSeller ? "Create Seller Account" : useLanguage.getState().t("createAccount")}
                         </Button>
                     </form>
 

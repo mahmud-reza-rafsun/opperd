@@ -11,9 +11,12 @@ import { useCart } from "@/hooks/useCart";
 import { useNavPanels } from "@/hooks/useNavPanels";
 import { useUser } from "@/hooks/useUser";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/hooks/useLanguage";
 
 export default function MobileBottomNav() {
     const pathname = usePathname() ?? "/";
+    const t = useLanguage((state) => state.t);
+    useLanguage((state) => state.code);
     const { user, loading } = useUser();
     // Search/Cart route-e jabe na — top navbar-er moto popup/drawer khulbe
     const searchOpen = useNavPanels((state) => state.searchOpen);
@@ -66,7 +69,7 @@ export default function MobileBottomNav() {
                     className={linkClass(pathname === "/")}
                 >
                     <Home className="h-6 w-6" strokeWidth={pathname === "/" ? 2.1 : 1.6} aria-hidden="true" />
-                    Home
+                    {t("home")}
                 </Link>
                 <button
                     type="button"
@@ -76,7 +79,7 @@ export default function MobileBottomNav() {
                     className={cn(linkClass(searchActive), "cursor-pointer")}
                 >
                     <Search className="h-6 w-6" strokeWidth={searchActive ? 2.1 : 1.6} aria-hidden="true" />
-                    Search
+                    {t("search")}
                 </button>
 
                 {/* Majhkhane Sell — blue circle, ektu prominent */}
@@ -95,7 +98,7 @@ export default function MobileBottomNav() {
                         <Plus className="h-6 w-6" strokeWidth={2.2} aria-hidden="true" />
                     </span>
                     <span className={cn(pathname.startsWith("/sell") && "text-blue-600 dark:text-blue-400")}>
-                        Sell
+                        {t("sell")}
                     </span>
                 </Link>
 
@@ -114,7 +117,7 @@ export default function MobileBottomNav() {
                             </span>
                         )}
                     </span>
-                    Cart
+                    {t("cart")}
                 </button>
                 <Link
                     href={profileHref}
@@ -126,7 +129,7 @@ export default function MobileBottomNav() {
                         strokeWidth={pathname.startsWith("/profile") ? 2.1 : 1.6}
                         aria-hidden="true"
                     />
-                    Profile
+                    {t("profile")}
                 </Link>
             </div>
         </nav>

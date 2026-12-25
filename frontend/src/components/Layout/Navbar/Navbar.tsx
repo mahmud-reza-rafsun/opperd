@@ -11,10 +11,14 @@ import UserMenu from "@/components/modules/user/User";
 import SearchBar from "../SearchBar/SearchBar";
 import { CartDrawer } from "./AddToCard";
 import { DesktopLocationMenu } from "./TopBarMenu";
+import LanguageMenu from "./LanguageMenu";
+import { useLanguage } from "@/hooks/useLanguage";
 import LogoMark from "@/components/Layout/Logo";
 
 export default function Navbar() {
     const { user, loading } = useUser();
+    const t = useLanguage((state) => state.t);
+    useLanguage((state) => state.code);
     // Mobile-e top navbar nai — bottom nav-i main navigation,
     // duita navbar eksathe biroktikor. Desktop-e (md+) ager motoi.
     return (
@@ -42,7 +46,8 @@ export default function Navbar() {
                             <SearchBar withDialog={false} />
                         </div>
                         <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-                            {/* Location icon — click korle location list */}
+                            {/* Order: language, location, dark/light switch */}
+                            <LanguageMenu />
                             <DesktopLocationMenu />
                             <span className="hidden shrink-0 sm:flex"><Theme /></span>
                             <CartDrawer />
@@ -66,7 +71,7 @@ export default function Navbar() {
                             >
                                 <Link href="/join">
                                 <UserRoundPlus size={17} className="shrink-0" />
-                                <span className="hidden sm:inline">Sign up</span>
+                                <span className="hidden sm:inline">{t("signUp")}</span>
                                 </Link>
                             </Button>
                         )}

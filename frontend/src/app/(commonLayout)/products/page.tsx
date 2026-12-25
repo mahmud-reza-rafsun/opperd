@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import type { CategoryItem } from '@/types/category.type';
 import { demoCategories, searchDemoProducts } from '@/data/demo-products';
 import CategorySelect from './CategorySelect';
+import T from '@/components/i18n/T';
 
 export const metadata: Metadata = {
     title: 'Products | Opperd',
@@ -111,14 +112,6 @@ async function ProductListFetcher({
         );
     }
 
-    // Search thakle porer batch ei server function diye ashe — search +
-    // category filter closure-te bandha, client shudhu page number pathay.
-    async function loadNextSearchPage(nextPage: number): Promise<ProductPageResult> {
-        'use server';
-        const page = Math.min(10000, Math.max(1, Math.floor(nextPage) || 1));
-        return fetchSearchPage(search ?? '', categoryId, page);
-    }
-
     return (
         <div className="pb-10">
             <ProductListClient
@@ -127,7 +120,7 @@ async function ProductListFetcher({
                 initialHasMore={result.success ? result.hasMore : false}
                 categoryId={categoryId}
                 demoItems={demoItems}
-                loadNextPage={search && !isDemoCategory ? loadNextSearchPage : undefined}
+                searchTerm={search}
             />
         </div>
     );
@@ -222,7 +215,7 @@ export default async function Page({
                         ? `Results for "${searchTerm}"`
                         : activeCategory
                           ? activeCategory.name
-                          : 'All Products'}
+                          : <T k="allProducts" />}
                 </h1>
                 <p className="mt-2 text-sm text-muted-foreground sm:text-base">
                     Browse second-hand and new products listed on Opperd.

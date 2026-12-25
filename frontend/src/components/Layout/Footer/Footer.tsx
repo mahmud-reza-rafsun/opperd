@@ -8,6 +8,8 @@ import LegalModal from "@/components/modules/FooterModal/FooterModal";
 import { COMPANY_DATA } from "@/components/data/company";
 import { SUPPORT_DATA } from "@/components/data/support";
 import LogoMark from "@/components/Layout/Logo";
+import { useLanguage } from "@/hooks/useLanguage";
+import type { TranslationKey } from "@/lib/i18n-data";
 
 const ADDRESS = "Dhaka, Bangladesh";
 const PHONE = "+880 162-87455220";
@@ -24,12 +26,14 @@ type LinkItem =
 
 type LinkGroup = {
     title: string;
+    titleKey: TranslationKey;
     links: LinkItem[];
 };
 
 const LINK_GROUPS: LinkGroup[] = [
     {
         title: "Company",
+        titleKey: "company",
         links: [
             { label: "About Us", key: "about" },
             { label: "Career", key: "career" },
@@ -38,6 +42,7 @@ const LINK_GROUPS: LinkGroup[] = [
     },
     {
         title: "Support",
+        titleKey: "support",
         links: [
             { label: "FAQ", key: "faq" },
             { label: "Support", key: "support" },
@@ -45,6 +50,7 @@ const LINK_GROUPS: LinkGroup[] = [
     },
     {
         title: "Legal Policies",
+        titleKey: "legal",
         links: [
             { label: "Terms & Conditions", key: "terms" },
             { label: "Privacy Policy", key: "privacy" },
@@ -54,6 +60,8 @@ const LINK_GROUPS: LinkGroup[] = [
 ];
 
 export default function Footer() {
+    const t = useLanguage((state) => state.t);
+    useLanguage((state) => state.code);
     const [activePolicy, setActivePolicy] = useState<PolicyData | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -117,9 +125,9 @@ export default function Footer() {
                         {/* Company & Support (Mobile e pasapashi) */}
                         <div className="grid grid-cols-2 gap-6 sm:gap-8 lg:contents">
                             {LINK_GROUPS.slice(0, 2).map((group) => (
-                                <div key={group.title} className="lg:text-right">
+                                <div key={t(group.titleKey)} className="lg:text-right">
                                     <h4 className="text-sm font-semibold text-neutral-950 dark:text-white">
-                                        {group.title}
+                                        {t(group.titleKey)}
                                     </h4>
                                     <ul className="mt-5 space-y-1.5">
                                         {group.links.map((link) => (
@@ -149,9 +157,9 @@ export default function Footer() {
 
                         {/* Legal Policy (Mobile e niche) */}
                         {LINK_GROUPS.slice(2).map((group) => (
-                            <div key={group.title} className="lg:text-right">
+                            <div key={t(group.titleKey)} className="lg:text-right">
                                 <h4 className="text-sm font-semibold text-neutral-950 dark:text-white">
-                                    {group.title}
+                                    {t(group.titleKey)}
                                 </h4>
                                 <ul className="mt-5 space-y-1.5">
                                     {group.links.map((link) => (

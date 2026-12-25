@@ -4,6 +4,7 @@
 // switch ar location set korar icon. Two-line menu nai.
 import Link from "next/link";
 import { DesktopLocationMenu } from "./TopBarMenu";
+import LanguageMenu from "./LanguageMenu";
 import LogoMark from "@/components/Layout/Logo";
 import Theme from "@/components/provider/Theme";
 
@@ -15,6 +16,7 @@ export default function MobileTopBar() {
                     <LogoMark className="h-10 w-10" />
                 </Link>
                 <div className="flex shrink-0 items-center gap-1">
+                    <LanguageMenu mobile />
                     <DesktopLocationMenu mobile />
                     <Theme />
                 </div>

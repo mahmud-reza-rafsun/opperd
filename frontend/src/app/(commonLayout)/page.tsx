@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { productService } from "@/service/product.service";
+import T from "@/components/i18n/T";
 
 export const metadata: Metadata = {
     title: "Opperd — Buy and Sell Second-Hand Products",
@@ -21,7 +22,7 @@ async function LatestProducts() {
     const response = await productService.getAllProducts();
     const products = response.data || [];
 
-    return <Products products={products} withDemo />;
+    return <Products products={products} withDemo refetchWithLocation />;
 }
 
 function ProductsSkeleton() {
@@ -51,9 +52,9 @@ export default function Home() {
 
             <section className="container mx-auto px-4 pt-4 sm:px-5 lg:px-0">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="min-w-0 text-xl font-semibold break-words lg:text-2xl">Latest listings</h2>
+                    <h2 className="min-w-0 text-xl font-semibold break-words lg:text-2xl"><T k="latestListings" /></h2>
                     <Button asChild variant="outline" className="min-h-10 shrink-0">
-                        <Link href="/products">View all products</Link>
+                        <Link href="/products"><T k="viewAll" /></Link>
                     </Button>
                 </div>
             </section>
@@ -62,12 +63,12 @@ export default function Home() {
             </Suspense>
 
             <section className="container mx-auto px-4 py-8 sm:px-5 sm:py-10 lg:px-0">
-                <h2 className="mb-6 text-center text-xl font-semibold lg:text-2xl">How Opperd works</h2>
+                <h2 className="mb-6 text-center text-xl font-semibold lg:text-2xl"><T k="howItWorks" /></h2>
                 <div className="grid gap-4 sm:grid-cols-3 lg:gap-6">
                     <Card className="min-w-0">
                         <CardHeader>
                             <Search className="h-8 w-8 text-primary" aria-hidden="true" />
-                            <CardTitle>Find a deal</CardTitle>
+                            <CardTitle><T k="findDeal" /></CardTitle>
                         </CardHeader>
                         <CardContent className="text-sm break-words text-muted-foreground">
                             Search and browse second-hand products by category, condition and price.
@@ -76,7 +77,7 @@ export default function Home() {
                     <Card className="min-w-0">
                         <CardHeader>
                             <Tag className="h-8 w-8 text-primary" aria-hidden="true" />
-                            <CardTitle>Sell what you don&apos;t use</CardTitle>
+                            <CardTitle><T k="sellUnused" /></CardTitle>
                         </CardHeader>
                         <CardContent className="text-sm break-words text-muted-foreground">
                             Post your unused items in minutes and reach buyers looking for a fair price.
@@ -85,7 +86,7 @@ export default function Home() {
                     <Card className="min-w-0">
                         <CardHeader>
                             <ShieldCheck className="h-8 w-8 text-primary" aria-hidden="true" />
-                            <CardTitle>Buy with confidence</CardTitle>
+                            <CardTitle><T k="buyConfidence" /></CardTitle>
                         </CardHeader>
                         <CardContent className="text-sm break-words text-muted-foreground">
                             Check product condition and seller details before you order, and track your order after checkout.
@@ -94,7 +95,7 @@ export default function Home() {
                 </div>
                 <div className="mt-8 text-center">
                     <Button asChild size="lg" className="min-h-11 max-w-full whitespace-normal">
-                        <Link href="/sell">Sell a product</Link>
+                        <Link href="/sell"><T k="sellProduct" /></Link>
                     </Button>
                 </div>
             </section>

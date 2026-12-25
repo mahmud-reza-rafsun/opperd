@@ -7,6 +7,8 @@ import { LoginAction } from '../auth-client';
 import GoogleButton from '../GoogleButton';
 import { Button } from '@/components/ui/button';
 import AuthShell, { AuthDivider, AuthField } from '../AuthShell';
+import T from '@/components/i18n/T';
+import { translate } from '@/hooks/useLanguage';
 
 const MailIcon: React.FC = () => (
     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -106,7 +108,7 @@ const LoginForm: React.FC = () => {
         <AuthShell>
             <div className="mb-8">
                 <h1 className="text-3xl font-semibold tracking-tight text-neutral-950 dark:text-white">
-                    Welcome Back!
+                    <T k="welcomeBack" />
                 </h1>
                 <p className="mt-2 text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">
                     Sign in to your Opperd account to buy and sell
@@ -125,7 +127,7 @@ const LoginForm: React.FC = () => {
             <form onSubmit={handleSubmit} noValidate className="space-y-5">
                 <AuthField
                     id="email"
-                    label="Email"
+                    label={translate("email")}
                     type="email"
                     name="email"
                     autoComplete="email"
@@ -138,7 +140,7 @@ const LoginForm: React.FC = () => {
                 <div>
                     <AuthField
                         id="password"
-                        label="Password"
+                        label={translate("password")}
                         type={showPassword ? "text" : "password"}
                         name="password"
                         autoComplete="current-password"
@@ -155,7 +157,7 @@ const LoginForm: React.FC = () => {
                             href="/forgot-password"
                             className="py-1 font-medium text-primary transition-colors hover:text-(--brand-700)"
                         >
-                            Forgot Password?
+                            <T k="forgotPassword" />
                         </Link>
                     </div>
                 </div>
@@ -171,7 +173,7 @@ const LoginForm: React.FC = () => {
                     disabled={isLoading}
                     className="inline-flex h-12 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-(--brand-700)"
                 >
-                    {isLoading ? "Signing In..." : "Sign In"}
+                    {isLoading ? "Signing In..." : translate("signIn")}
                 </Button>
             </form>
 
@@ -185,7 +187,7 @@ const LoginForm: React.FC = () => {
                     href={redirectParam ? `/join?redirect=${encodeURIComponent(redirectTo)}` : '/join'}
                     className="font-medium text-primary transition-colors hover:text-(--brand-700)"
                 >
-                    Sign Up
+                    <T k="signUp" />
                 </Link>
             </p>
         </AuthShell>

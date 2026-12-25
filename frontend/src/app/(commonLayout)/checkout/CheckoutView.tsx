@@ -1,5 +1,6 @@
 'use client';
 
+import T from '@/components/i18n/T';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, ShieldCheck, ShoppingCart } from 'lucide-react';
@@ -237,7 +238,7 @@ export default function CheckoutView() {
 
     return (
         <div className="container mx-auto max-w-5xl px-4 py-6 sm:py-8">
-            <h1 className="text-2xl font-bold sm:text-3xl">Checkout</h1>
+            <h1 className="text-2xl font-bold sm:text-3xl"><T k="checkout" /></h1>
 
             {error ? (
                 <div
@@ -422,7 +423,7 @@ export default function CheckoutView() {
                 {/* order summary */}
                 <Card className="h-fit lg:sticky lg:top-24">
                     <CardHeader>
-                        <CardTitle>Order Summary</CardTitle>
+                        <CardTitle><T k="orderSummary" /></CardTitle>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-3">
                         {items.map((item) => (

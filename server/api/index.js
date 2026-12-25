@@ -2463,24 +2463,74 @@ var getAllProducts = async (query = {}) => {
       { description: { contains: term, mode: "insensitive" } }
     ];
   }
+  const location = typeof query.location === "string" ? query.location.trim().slice(0, 80) : "";
   const version = await getCacheVersion(PRODUCT_CACHE_NAMESPACE);
-  const cacheKey = `products:v${version}:${JSON.stringify({ where, page, limit })}`;
+  const cacheKey = `products:v${version}:${JSON.stringify({ where, page, limit, location: location.toLowerCase() })}`;
   const cached = await cacheGet(cacheKey);
   if (cached)
     return cached;
-  const [data, total] = await Promise.all([
-    prisma.product.findMany({
-      where,
-      include: {
-        seller: { select: { id: true, name: true, image: true } },
-        category: { select: { id: true, name: true } }
-      },
-      orderBy: { createdAt: "desc" },
-      skip,
-      take
-    }),
-    prisma.product.count({ where })
-  ]);
+  const include = {
+    seller: { select: { id: true, name: true, image: true } },
+    category: { select: { id: true, name: true } }
+  };
+  let data;
+  let total;
+  if (location) {
+    const matchWhere = {
+      OR: [
+        { location: { contains: location, mode: "insensitive" } },
+        { seller: { city: { contains: location, mode: "insensitive" } } },
+        {
+          seller: {
+            sellerProfile: {
+              city: { contains: location, mode: "insensitive" }
+            }
+          }
+        }
+      ]
+    };
+    const nearWhere = { AND: [where, matchWhere] };
+    const farWhere = {
+      AND: [where, { NOT: matchWhere }]
+    };
+    const [nearTotal, totalCount] = await Promise.all([
+      prisma.product.count({ where: nearWhere }),
+      prisma.product.count({ where })
+    ]);
+    total = totalCount;
+    const nearSkip = Math.min(skip, nearTotal);
+    const nearTake = Math.max(0, Math.min(take, nearTotal - skip));
+    const farSkip = Math.max(0, skip - nearTotal);
+    const farTake = take - nearTake;
+    const [near, far] = await Promise.all([
+      nearTake > 0 ? prisma.product.findMany({
+        where: nearWhere,
+        include,
+        orderBy: { createdAt: "desc" },
+        skip: nearSkip,
+        take: nearTake
+      }) : Promise.resolve([]),
+      farTake > 0 ? prisma.product.findMany({
+        where: farWhere,
+        include,
+        orderBy: { createdAt: "desc" },
+        skip: farSkip,
+        take: farTake
+      }) : Promise.resolve([])
+    ]);
+    data = [...near, ...far];
+  } else {
+    [data, total] = await Promise.all([
+      prisma.product.findMany({
+        where,
+        include,
+        orderBy: { createdAt: "desc" },
+        skip,
+        take
+      }),
+      prisma.product.count({ where })
+    ]);
+  }
   const trimmed = data.map((product) => ({
     ...product,
     description: product.description.length > 280 ? `${product.description.slice(0, 280)}…` : product.description

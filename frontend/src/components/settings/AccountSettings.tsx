@@ -35,6 +35,8 @@ import type {
     Appearance,
     UpdatePreferencesPayload,
 } from "@/service/account.service";
+import { LANGUAGES } from "@/lib/i18n-data";
+import { useLanguage } from "@/hooks/useLanguage";
 import {
     AlertDialog,
     AlertDialogCancel,
@@ -779,21 +781,25 @@ export default function AccountSettings() {
                         </Label>
                         <Select
                             value={data.language || "en"}
-                            onValueChange={(value) =>
+                            onValueChange={(value) => {
+                                useLanguage.getState().setCode(value);
                                 void savePreference({ language: value }, (prev) => ({
                                     ...prev,
                                     language: value,
                                 })).then((ok) => {
                                     if (ok) toast.success("Language saved.");
-                                })
-                            }
+                                });
+                            }}
                         >
                             <SelectTrigger id="settings-language" className="h-11 w-full px-3 sm:h-9">
                                 <SelectValue />
                             </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="en">English</SelectItem>
-                                <SelectItem value="bn">বাংলা (Bangla)</SelectItem>
+                            <SelectContent className="max-h-72">
+                                {LANGUAGES.map((lang) => (
+                                    <SelectItem key={lang.code} value={lang.code}>
+                                        {lang.name}
+                                    </SelectItem>
+                                ))}
                             </SelectContent>
                         </Select>
                     </div>

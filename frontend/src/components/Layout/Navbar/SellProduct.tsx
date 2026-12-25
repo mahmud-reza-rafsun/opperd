@@ -9,9 +9,12 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useUser } from "@/hooks/useUser";
+import { useLanguage } from "@/hooks/useLanguage";
 
 export default function SellProduct() {
     const { user, loading } = useUser();
+    const t = useLanguage((state) => state.t);
+    useLanguage((state) => state.code);
     const href = !loading && !user ? "/login?redirect=/sell" : "/sell";
 
     return (
@@ -22,7 +25,7 @@ export default function SellProduct() {
             <Link href={href} aria-label="Sell a product">
                 <Plus size={20} className="shrink-0" />
                 {/* lg-te search bar-er jayga rakhte label shudhu xl theke */}
-                <span className="hidden xl:inline">Sell a product</span>
+                <span className="hidden xl:inline">{t("sellProduct")}</span>
             </Link>
         </Button>
     );

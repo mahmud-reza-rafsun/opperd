@@ -13,8 +13,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useLocation } from "@/hooks/useLocation";
 import { useSelectedLocation, type SelectedLocation } from "@/hooks/useSelectedLocation";
+import { useLanguage } from "@/hooks/useLanguage";
 
 const LOCATIONS: SelectedLocation[] = [
+    { country: "Bangladesh", countryCode: "BD", city: "Pabna" },
     { country: "Bangladesh", countryCode: "BD", city: "Dhaka" },
     { country: "Bangladesh", countryCode: "BD", city: "Chattogram" },
     { country: "Bangladesh", countryCode: "BD", city: "Khulna" },
@@ -81,6 +83,8 @@ function LocationList({ indent = true }: { indent?: boolean }) {
 // Desktop location icon — click korle location list khule.
 // Desktop-e two-line menu nai, theme toggle alada icon-ei ache.
 export function DesktopLocationMenu({ mobile = false }: { mobile?: boolean } = {}) {
+    const t = useLanguage((state) => state.t);
+    useLanguage((state) => state.code);
     const { location: detected } = useLocation();
     const { selected } = useSelectedLocation();
 
@@ -102,7 +106,7 @@ export function DesktopLocationMenu({ mobile = false }: { mobile?: boolean } = {
                 )}
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" collisionPadding={8} className="w-60 max-w-[calc(100vw-1rem)]">
-                <DropdownMenuLabel>Location</DropdownMenuLabel>
+                <DropdownMenuLabel>{t("location")}</DropdownMenuLabel>
                 <LocationList indent={false} />
             </DropdownMenuContent>
         </DropdownMenu>

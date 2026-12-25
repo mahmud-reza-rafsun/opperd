@@ -6,6 +6,8 @@ import Products from '@/components/Layout/Products/Products';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ProductItem } from '@/types/products.type';
+import { useSelectedLocation } from '@/hooks/useSelectedLocation';
+import { useLanguage } from '@/hooks/useLanguage';
 
 // Backend-e batch hishebe jay (scale-er jonno limit thake), kintu user
 // pagination dekhe na — scroll niche gelei porer batch auto load hoy.
@@ -35,16 +37,19 @@ export default function ProductListClient({
     initialHasMore,
     categoryId,
     demoItems,
-    loadNextPage,
+    searchTerm,
 }: {
     initialItems: ProductItem[];
     initialHasMore: boolean;
     categoryId?: string;
     // category/search onujayi filter kora demo product — real list-er pore boshe
     demoItems?: ProductItem[];
-    // search filter shoho porer batch anar server function (page.tsx theke)
-    loadNextPage?: (page: number) => Promise<ProductPageResult>;
+    searchTerm?: string;
 }) {
+    const selected = useSelectedLocation((state) => state.selected);
+    const city = selected?.city;
+    const t = useLanguage((state) => state.t);
+    useLanguage((state) => state.code);
     const [items, setItems] = useState<ProductItem[]>(initialItems);
     const [hasMore, setHasMore] = useState(initialHasMore);
     const [loading, setLoading] = useState(false);
@@ -65,6 +70,48 @@ export default function ProductListClient({
         hasMoreRef.current = hasMore;
     }, [hasMore]);
 
+    // Location bodlale (ba prothom load-e set thakle) list kacher
+    // product age sajiye prothom batch theke abar ana hoy.
+    const firstCityRef = useRef<string | undefined>(undefined);
+    useEffect(() => {
+        if (firstCityRef.current === undefined) {
+            firstCityRef.current = city ?? '';
+            if (!city) return;
+        } else if (firstCityRef.current === (city ?? '')) {
+            return;
+        } else {
+            firstCityRef.current = city ?? '';
+        }
+        let cancelled = false;
+        loadingRef.current = true;
+        setLoading(true);
+        getProductsPage({
+            page: 1,
+            limit: PRODUCTS_PAGE_SIZE,
+            categoryId,
+            searchTerm,
+            location: city,
+        })
+            .then((result) => {
+                if (cancelled || !result.success) return;
+                itemsRef.current = result.items;
+                setItems(result.items);
+                pageRef.current = 1;
+                setHasMore(result.hasMore && result.items.length > 0);
+                setError('');
+            })
+            .catch(() => {})
+            .finally(() => {
+                if (!cancelled) {
+                    loadingRef.current = false;
+                    setLoading(false);
+                }
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [city, categoryId, searchTerm]);
+
     const loadMore = useCallback(async () => {
         if (loadingRef.current || !hasMoreRef.current) return;
         loadingRef.current = true;
@@ -72,13 +119,13 @@ export default function ProductListClient({
         setError('');
         const nextPage = pageRef.current + 1;
         try {
-            const result: ProductPageResult = loadNextPage
-                ? await loadNextPage(nextPage)
-                : await getProductsPage({
-                      page: nextPage,
-                      limit: PRODUCTS_PAGE_SIZE,
-                      categoryId,
-                  });
+            const result: ProductPageResult = await getProductsPage({
+                page: nextPage,
+                limit: PRODUCTS_PAGE_SIZE,
+                categoryId,
+                searchTerm,
+                location: city,
+            });
             if (!result.success) {
                 setError(result.error || 'Failed to load more products.');
                 return;
@@ -99,7 +146,7 @@ export default function ProductListClient({
             loadingRef.current = false;
             setLoading(false);
         }
-    }, [categoryId, loadNextPage]);
+    }, [categoryId, searchTerm, city]);
 
     // Sentinel viewport-er 600px kache ele porer batch agei load shuru hoy,
     // tai scroll-e atke thakte hoy na. Loading/error/hasMore bodlale
@@ -166,7 +213,7 @@ export default function ProductListClient({
                         disabled={loading}
                         className="mt-4 h-11 min-w-36 bg-blue-600 px-6 font-medium text-white hover:bg-blue-700"
                     >
-                        Try again
+                        {t('tryAgain')}
                     </Button>
                 </div>
             )}
@@ -191,7 +238,7 @@ export default function ProductListClient({
                 >
                     <span aria-hidden="true" className="h-px flex-1 bg-border" />
                     <p className="text-sm font-medium text-muted-foreground">
-                        You&apos;ve seen all products
+                        {t('seenAll')}
                     </p>
                     <span aria-hidden="true" className="h-px flex-1 bg-border" />
                 </div>

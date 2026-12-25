@@ -1,5 +1,6 @@
 'use client';
 
+import T from '@/components/i18n/T';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -98,7 +99,7 @@ export default function CartView() {
 
     return (
         <div className="container mx-auto max-w-5xl px-4 py-6 sm:py-8">
-            <h1 className="text-2xl font-semibold sm:text-3xl">Your Cart</h1>
+            <h1 className="text-2xl font-semibold sm:text-3xl"><T k="yourCart" /></h1>
 
             <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
                 {/* cart items list */}
@@ -167,7 +168,7 @@ export default function CartView() {
                 {/* order summary */}
                 <Card className="h-fit lg:sticky lg:top-24">
                     <CardHeader>
-                        <CardTitle>Order Summary</CardTitle>
+                        <CardTitle><T k="orderSummary" /></CardTitle>
                     </CardHeader>
                     <CardContent className="flex flex-col gap-3">
                         <div className="flex items-center justify-between text-sm">
@@ -185,7 +186,7 @@ export default function CartView() {
                             Delivery charge will be calculated at checkout.
                         </p>
                         <Button asChild className="mt-2 h-11 w-full bg-blue-600 text-white hover:bg-blue-700 sm:h-10">
-                            <Link href="/checkout">Proceed to Checkout</Link>
+                            <Link href="/checkout"><T k="checkout" /></Link>
                         </Button>
                         <Button asChild variant="outline" className="h-11 w-full sm:h-10">
                             <Link href="/products">Continue shopping</Link>

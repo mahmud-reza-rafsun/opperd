@@ -118,6 +118,8 @@ export async function getProductsPage(params: {
     page: number;
     limit: number;
     categoryId?: string;
+    searchTerm?: string;
+    location?: string;
 }) {
     const page = Math.max(1, params.page || 1);
     const limit = Math.min(48, Math.max(1, params.limit || 12));
@@ -126,6 +128,8 @@ export async function getProductsPage(params: {
             page,
             limit,
             categoryId: params.categoryId,
+            searchTerm: params.searchTerm,
+            location: params.location,
         });
 
         if (!res.error && res.data) {
@@ -135,6 +139,8 @@ export async function getProductsPage(params: {
         // fallback: page/limit chara
         const fallback = await productService.getAllProducts({
             categoryId: params.categoryId,
+            searchTerm: params.searchTerm,
+            location: params.location,
         });
         if (fallback.error || !fallback.data) {
             return {
