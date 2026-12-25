@@ -1,7 +1,39 @@
 import type { NextConfig } from "next";
 
+const backendUrl =
+  process.env.BACKEND_URL ||
+  process.env.NEXT_PUBLIC_BACKEND_URL ||
+  (process.env.NODE_ENV === "production"
+    ? "https://opperd-server-one.vercel.app"
+    : "http://localhost:5000");
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Auth/notification Next serverless proxy diye na giye edge rewrite-e
+  // soja backend-e jay — ekta cold-start hop kome, login fast hoy.
+  // Cookie backend thekei ashe, opperd.com domain-ei set hoy.
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source:
+            "/api/auth/:action(login|register|google-login|verify-email|resend-otp|forget-password|reset-password|logout)",
+          destination: `${backendUrl}/api/v1/auth/:action`,
+        },
+        {
+          source: "/api/notifications",
+          destination: `${backendUrl}/api/v1/notifications?limit=20`,
+        },
+        {
+          source: "/api/notifications/:path*",
+          destination: `${backendUrl}/api/v1/notifications/:path*`,
+        },
+        {
+          source: "/api/health",
+          destination: `${backendUrl}/health`,
+        },
+      ],
+    };
+  },
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,

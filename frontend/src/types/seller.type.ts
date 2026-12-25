@@ -5,7 +5,12 @@
 
 export type PayoutMethod = "BKASH" | "BANK";
 export type SellerStatus = "ACTIVE" | "SUSPENDED";
-export type KycStatus = "NOT_SUBMITTED" | "PENDING" | "VERIFIED" | "REJECTED";
+export type KycStatus =
+    | "NOT_SUBMITTED"
+    | "NID_SUBMITTED"
+    | "PENDING"
+    | "VERIFIED"
+    | "REJECTED";
 export type PayoutRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "PAID";
 
 export interface SellerProfile {
@@ -21,7 +26,7 @@ export interface SellerProfile {
     city?: string;
     country?: string;
     status: SellerStatus;
-    // KYC — NID must, trade license optional.
+    // KYC — NID diye account, Verified Seller hote trade license-o must.
     // NID number/card shudhu nijer dashboard + admin page-e dekha jay,
     // public kothao na.
     nidNumber?: string;
@@ -148,8 +153,28 @@ function list(...values: any[]): any[] {
 
 function kycStatus(value: any): KycStatus {
     const key = str(value).toUpperCase();
-    if (key === "PENDING" || key === "VERIFIED" || key === "REJECTED") return key;
+    if (
+        key === "NID_SUBMITTED" ||
+        key === "PENDING" ||
+        key === "VERIFIED" ||
+        key === "REJECTED"
+    )
+        return key;
     return "NOT_SUBMITTED";
+}
+
+/** Trade license number + document dutai submit kora ache kina. */
+export function hasTradeLicense(profile: SellerProfile): boolean {
+    return Boolean(profile.tradeLicenseNumber && profile.tradeLicenseDocUrl);
+}
+
+/** Verified Seller shudhu NID + trade license verify holei. */
+export function isVerifiedSeller(profile: SellerProfile): boolean {
+    return (
+        profile.kycStatus === "VERIFIED" &&
+        Boolean(profile.nidNumber && profile.nidCardUrl) &&
+        hasTradeLicense(profile)
+    );
 }
 
 /** { profile } wrapper ba direct profile — profile na thakle null. */
@@ -351,7 +376,12 @@ export function isValidNidNumber(value: string): boolean {
 
 export function validateSellerForm(
     values: SellerFormValues,
-    options: { nidCardFile?: File | null; hasNidCard?: boolean } = {},
+    options: {
+        nidCardFile?: File | null;
+        hasNidCard?: boolean;
+        tradeLicenseFile?: File | null;
+        hasTradeLicenseDoc?: boolean;
+    } = {},
 ): string {
     if (values.shopName.trim().length < 2) return "Please enter your shop name.";
     if (values.phone.replace(/\D/g, "").length < 6) return "Please enter a valid phone number.";
@@ -371,6 +401,15 @@ export function validateSellerForm(
     }
     if (!options.hasNidCard && !options.nidCardFile) {
         return "NID card image is required to become a seller. Please upload a photo of your NID card.";
+    }
+    // Trade license ekhon na dile pore seller settings theke deya
+    // jabe, kintu dile number + document dutai lagbe.
+    const hasTradeLicenseNumber = Boolean(values.tradeLicenseNumber.trim());
+    const hasTradeLicenseDocument = Boolean(
+        options.hasTradeLicenseDoc || options.tradeLicenseFile,
+    );
+    if (hasTradeLicenseNumber !== hasTradeLicenseDocument) {
+        return "To become a Verified Seller, both trade license number and document are required. You can add them later from seller settings.";
     }
     return "";
 }
@@ -404,6 +443,7 @@ export function sellerPayloadFromValues(
 
 export const KYC_LABELS: Record<KycStatus, string> = {
     NOT_SUBMITTED: "Not submitted",
+    NID_SUBMITTED: "NID submitted — trade license required",
     PENDING: "Pending",
     VERIFIED: "Verified",
     REJECTED: "Rejected",

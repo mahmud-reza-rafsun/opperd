@@ -27,7 +27,7 @@ export interface ISellerProfilePayload {
   // NID must — egula chara seller account hobe na
   nidNumber?: string;
   nidCardUrl?: string;
-  // Trade license optional
+  // Trade license poreo deya jay, kintu Verified Seller hote lagbei
   tradeLicenseNumber?: string;
   tradeLicenseDocUrl?: string;
 }
@@ -80,6 +80,14 @@ export const validateSellerPayload = (payload: ISellerProfilePayload) => {
       "NID card image is required to create a seller account",
     );
   }
+  // Trade license ekhon na dile account hobe, kintu dile number +
+  // document dutai lagbe — ekta diye Verified Seller howa jabe na.
+  if (Boolean(data.tradeLicenseNumber) !== Boolean(data.tradeLicenseDocUrl)) {
+    throw new AppError(
+      status.BAD_REQUEST,
+      "Both trade license number and document are required for Verified Seller KYC. You can add them later from seller settings.",
+    );
+  }
   if (
     data.payoutMethod !== SellerPayoutMethod.BKASH &&
     data.payoutMethod !== SellerPayoutMethod.BANK
@@ -114,6 +122,16 @@ export const validateSellerPayload = (payload: ISellerProfilePayload) => {
   };
 };
 
+// Shudhu NID thakle NID_SUBMITTED (trade license baki), dutai
+// thakle admin review-er jonno PENDING.
+const kycStatusForDocuments = (data: {
+  tradeLicenseNumber?: string;
+  tradeLicenseDocUrl?: string;
+}) =>
+  data.tradeLicenseNumber && data.tradeLicenseDocUrl
+    ? SellerKycStatus.PENDING
+    : SellerKycStatus.NID_SUBMITTED;
+
 const notifySellerCreated = async (userId: string, shopName: string) => {
   await notifyUsers([
     {
@@ -134,8 +152,8 @@ const notifySellerCreated = async (userId: string, shopName: string) => {
   });
 };
 
-// Seller create: free, auto ACTIVE. NID submit hoy bole KYC PENDING-e jay
-// (trade license thakuk ba na thakuk). Register thekeo ei function-i chole.
+// Seller create: free, auto ACTIVE. Shudhu NID thakle
+// NID_SUBMITTED, trade license shoho thakle PENDING review.
 export const createSellerProfile = async (
   userId: string,
   payload: ISellerProfilePayload,
@@ -172,7 +190,7 @@ export const createSellerProfile = async (
       tradeLicenseNumber: data.tradeLicenseNumber ?? null,
       tradeLicenseDocUrl: data.tradeLicenseDocUrl ?? null,
       status: SellerStatus.ACTIVE,
-      kycStatus: SellerKycStatus.PENDING,
+      kycStatus: kycStatusForDocuments(data),
     },
   });
 
@@ -250,8 +268,10 @@ const updateMyProfile = async (
       country: data.country ?? null,
       tradeLicenseNumber: data.tradeLicenseNumber ?? null,
       tradeLicenseDocUrl: data.tradeLicenseDocUrl ?? null,
-      ...(documentChanged
-        ? { kycStatus: SellerKycStatus.PENDING, kycNote: null }
+      ...(documentChanged ||
+      (existing.kycStatus === SellerKycStatus.VERIFIED &&
+        kycStatusForDocuments(data) !== SellerKycStatus.PENDING)
+        ? { kycStatus: kycStatusForDocuments(data), kycNote: null }
         : {}),
     },
   });
@@ -628,6 +648,20 @@ const updateSellerKyc = async (
   }
 
   const existing = await findProfileByIdOrUserId(id);
+  // Verified Seller mane NID + trade license dutai verify kora —
+  // trade license chara admin-o VERIFIED korte parbe na.
+  if (
+    nextStatus === SellerKycStatus.VERIFIED &&
+    (!existing.nidNumber ||
+      !existing.nidCardUrl ||
+      !existing.tradeLicenseNumber ||
+      !existing.tradeLicenseDocUrl)
+  ) {
+    throw new AppError(
+      status.BAD_REQUEST,
+      "Trade license number and document are required before a seller can be verified",
+    );
+  }
   const profile = await prisma.sellerProfile.update({
     where: { id: existing.id },
     data: {
@@ -646,7 +680,7 @@ const updateSellerKyc = async (
           : "KYC rejected",
       message:
         nextStatus === SellerKycStatus.VERIFIED
-          ? "Your seller KYC has been verified."
+          ? "Your NID and trade license have been verified. You are now a Verified Seller."
           : `Your seller KYC was rejected.${profile.kycNote ? ` Reason: ${profile.kycNote}` : " Please resubmit your documents."}`,
       link: "/dashboard/seller",
       dedupeKey: `seller:${profile.userId}:kyc:${nextStatus}:${Date.now()}`,

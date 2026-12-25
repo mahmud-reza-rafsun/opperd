@@ -133,7 +133,7 @@ var cors = createCors({
 
 // src/config/logger.ts
 import morgan from "morgan";
-var httpLogger = envVars.NODE_ENV === "production" ? morgan("combined") : morgan("dev");
+var httpLogger = envVars.NODE_ENV === "production" ? morgan("combined", { skip: (_req, res) => res.statusCode < 400 }) : morgan("dev");
 var logger = {
   error: (...args) => {
     console.error(`[ERROR] ${new Date().toISOString()}`, ...args);
@@ -255,7 +255,13 @@ import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 var globalForPrisma = globalThis;
 var connectionString = `${process.env.DATABASE_URL}`;
-var adapter = new PrismaPg({ connectionString });
+var adapter = new PrismaPg({
+  connectionString,
+  max: 5,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 5000,
+  keepAlive: true
+});
 var prisma = new PrismaClient({ adapter });
 if (true)
   globalForPrisma.prisma = prisma;
@@ -663,6 +669,9 @@ var validateSellerPayload = (payload) => {
   if (!data.nidCardUrl) {
     throw new AppError(status3.BAD_REQUEST, "NID card image is required to create a seller account");
   }
+  if (Boolean(data.tradeLicenseNumber) !== Boolean(data.tradeLicenseDocUrl)) {
+    throw new AppError(status3.BAD_REQUEST, "Both trade license number and document are required for Verified Seller KYC. You can add them later from seller settings.");
+  }
   if (data.payoutMethod !== SellerPayoutMethod.BKASH && data.payoutMethod !== SellerPayoutMethod.BANK) {
     throw new AppError(status3.BAD_REQUEST, "Payout method must be BKASH or BANK");
   }
@@ -676,6 +685,7 @@ var validateSellerPayload = (payload) => {
   }
   return data;
 };
+var kycStatusForDocuments = (data) => data.tradeLicenseNumber && data.tradeLicenseDocUrl ? SellerKycStatus.PENDING : SellerKycStatus.NID_SUBMITTED;
 var notifySellerCreated = async (userId, shopName) => {
   await notifyUsers([
     {
@@ -717,7 +727,7 @@ var createSellerProfile = async (userId, payload) => {
       tradeLicenseNumber: data.tradeLicenseNumber ?? null,
       tradeLicenseDocUrl: data.tradeLicenseDocUrl ?? null,
       status: SellerStatus.ACTIVE,
-      kycStatus: SellerKycStatus.PENDING
+      kycStatus: kycStatusForDocuments(data)
     }
   });
   await notifySellerCreated(userId, profile.shopName);
@@ -766,7 +776,7 @@ var updateMyProfile = async (userId, payload) => {
       country: data.country ?? null,
       tradeLicenseNumber: data.tradeLicenseNumber ?? null,
       tradeLicenseDocUrl: data.tradeLicenseDocUrl ?? null,
-      ...documentChanged ? { kycStatus: SellerKycStatus.PENDING, kycNote: null } : {}
+      ...documentChanged || existing.kycStatus === SellerKycStatus.VERIFIED && kycStatusForDocuments(data) !== SellerKycStatus.PENDING ? { kycStatus: kycStatusForDocuments(data), kycNote: null } : {}
     }
   });
   return { profile };
@@ -1054,6 +1064,9 @@ var updateSellerKyc = async (id, payload) => {
     throw new AppError(status3.BAD_REQUEST, "KYC status must be VERIFIED or REJECTED");
   }
   const existing = await findProfileByIdOrUserId(id);
+  if (nextStatus === SellerKycStatus.VERIFIED && (!existing.nidNumber || !existing.nidCardUrl || !existing.tradeLicenseNumber || !existing.tradeLicenseDocUrl)) {
+    throw new AppError(status3.BAD_REQUEST, "Trade license number and document are required before a seller can be verified");
+  }
   const profile = await prisma.sellerProfile.update({
     where: { id: existing.id },
     data: {
@@ -1066,7 +1079,7 @@ var updateSellerKyc = async (id, payload) => {
       userId: profile.userId,
       type: "SELLER_KYC",
       title: nextStatus === SellerKycStatus.VERIFIED ? "KYC verified" : "KYC rejected",
-      message: nextStatus === SellerKycStatus.VERIFIED ? "Your seller KYC has been verified." : `Your seller KYC was rejected.${profile.kycNote ? ` Reason: ${profile.kycNote}` : " Please resubmit your documents."}`,
+      message: nextStatus === SellerKycStatus.VERIFIED ? "Your NID and trade license have been verified. You are now a Verified Seller." : `Your seller KYC was rejected.${profile.kycNote ? ` Reason: ${profile.kycNote}` : " Please resubmit your documents."}`,
       link: "/dashboard/seller",
       dedupeKey: `seller:${profile.userId}:kyc:${nextStatus}:${Date.now()}`
     }

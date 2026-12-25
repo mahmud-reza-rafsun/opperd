@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { LoginAction } from '../auth-client';
 import GoogleButton from '../GoogleButton';
@@ -54,6 +54,13 @@ const LoginForm: React.FC = () => {
         redirectParam.startsWith('/') && !redirectParam.startsWith('//')
             ? redirectParam
             : '/dashboard';
+
+    // Page khullei backend warm + login-er porer page prefetch —
+    // submit-er por wait kom lage.
+    useEffect(() => {
+        fetch('/api/health', { cache: 'no-store' }).catch(() => null);
+        router.prefetch(redirectTo);
+    }, [router, redirectTo]);
 
     const togglePasswordVisibility = () => {
         setShowPassword(!showPassword);

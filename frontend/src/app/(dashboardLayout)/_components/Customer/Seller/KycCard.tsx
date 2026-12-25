@@ -16,13 +16,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
+    hasTradeLicense,
     isValidNidNumber,
+    isVerifiedSeller,
     KYC_LABELS,
     type KycStatus,
     type SellerProfile,
 } from "@/types/seller.type";
 
 const KYC_STYLES: Record<KycStatus, string> = {
+    NID_SUBMITTED: "bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300",
     NOT_SUBMITTED: "bg-slate-200 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300",
     PENDING: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
     VERIFIED: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
@@ -37,9 +40,9 @@ export function KycBadge({ status }: { status: KycStatus }) {
     );
 }
 
-// KYC status card: NID diye verification pending/verified bojha jay.
-// Complete na hole ekhan thekei pore submit kora jay —
-// NID must, trade license optional.
+// KYC status card: NID diye account, kintu Verified Seller hote
+// trade license number + document dutai lagbe. Trade license
+// ekhane dashboard/settings theke shobshomoy upload/update kora jay.
 export default function KycCard({ profile }: { profile: SellerProfile }) {
     const router = useRouter();
     const nidComplete = Boolean(profile.nidNumber && profile.nidCardUrl);
@@ -73,27 +76,32 @@ export default function KycCard({ profile }: { profile: SellerProfile }) {
             setError("NID card image is required for KYC verification. Please upload a photo of your NID card.");
             return;
         }
-        // Backend /seller/kyc trade license number + document dutai chay.
-        // Trade license optional — na dile NID diyei KYC pending thakbe,
-        // kintu ekta dile dutai dite hobe.
+        // Verified Seller hote trade license number + document dutai
+        // lagbe. Ekta dile dutai dite hobe; na dile status thakbe
+        // NID submitted — trade license required.
         const tradeLicenseProvided = Boolean(tradeLicenseNumber.trim() || tradeLicenseFile);
         if (
             tradeLicenseProvided &&
             (!tradeLicenseNumber.trim() || (!tradeLicenseFile && !profile.tradeLicenseDocUrl))
         ) {
             setError(
-                "To submit a trade license, both the trade license number and document image are required. Trade license is optional — you can leave both empty.",
+                "Both trade license number and document image are required to become a Verified Seller.",
             );
             return;
         }
         const nidChanged =
             Boolean(nidCardFile) ||
             nidNumber.replace(/[\s-]/g, "") !== (profile.nidNumber ?? "");
-        if (!nidChanged && !tradeLicenseProvided) {
+        const tradeLicenseChanged =
+            Boolean(tradeLicenseFile) ||
+            tradeLicenseNumber.trim() !== (profile.tradeLicenseNumber ?? "");
+        if (!nidChanged && !tradeLicenseChanged) {
             setError(
-                profile.kycStatus === "PENDING"
-                    ? "Your NID is already submitted and verification is pending. You can add a trade license (optional) or update your NID document."
-                    : "Please update your NID document or add a trade license (number + document) to submit KYC again.",
+                isVerifiedSeller(profile)
+                    ? "Your NID and trade license are already verified. Update a document only if it has changed."
+                    : profile.kycStatus === "PENDING"
+                      ? "Your NID and trade license are already submitted and verification is pending."
+                      : "Please upload your trade license number and document to become a Verified Seller.",
             );
             return;
         }
@@ -115,7 +123,7 @@ export default function KycCard({ profile }: { profile: SellerProfile }) {
                 if (!patch.success) throw new Error(patch.error);
             }
 
-            if (tradeLicenseProvided && tradeLicenseDocUrl) {
+            if (tradeLicenseProvided && tradeLicenseChanged && tradeLicenseDocUrl) {
                 const result = await submitSellerKycAction({
                     tradeLicenseNumber: tradeLicenseNumber.trim(),
                     tradeLicenseDocUrl,
@@ -123,7 +131,11 @@ export default function KycCard({ profile }: { profile: SellerProfile }) {
                 if (!result.success) throw new Error(result.error);
             }
 
-            toast.success("KYC submitted. Verification is now pending.");
+            toast.success(
+                tradeLicenseProvided
+                    ? "KYC submitted. Verification is now pending."
+                    : "NID submitted. Upload your trade license to become a Verified Seller.",
+            );
             setNidCardFile(null);
             setTradeLicenseFile(null);
             router.refresh();
@@ -143,20 +155,20 @@ export default function KycCard({ profile }: { profile: SellerProfile }) {
                     <ShieldCheck className="h-5 w-5 text-primary" />
                     Seller Verification (KYC)
                     <KycBadge status={profile.kycStatus} />
-                    {profile.kycStatus === "VERIFIED" && (
+                    {isVerifiedSeller(profile) && (
                         <Badge variant="secondary" className="border-transparent bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300">
                             <BadgeCheck className="h-3.5 w-3.5" /> Verified Seller
                         </Badge>
                     )}
                 </CardTitle>
                 <CardDescription>
-                    {profile.kycStatus === "VERIFIED"
-                        ? "Your NID is verified. Buyers can see the Verified Seller badge on your shop."
-                        : profile.kycStatus === "PENDING"
-                          ? "Your NID documents are with Opperd admin for verification. You can still sell while it is pending."
+                    {isVerifiedSeller(profile)
+                        ? "Your NID and trade license are verified. Buyers can see the Verified Seller badge on your shop."
+                        : profile.kycStatus === "PENDING" && hasTradeLicense(profile)
+                          ? "Your NID and trade license are with Opperd admin for verification. You can still sell while it is pending."
                           : profile.kycStatus === "REJECTED"
                             ? "Your KYC was rejected. Please check your documents and submit again."
-                            : "Submit your NID to verify your seller account. Trade license is optional."}
+                            : "Your account is created with NID. Upload your trade license here to become a Verified Seller."}
                 </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
@@ -177,15 +189,15 @@ export default function KycCard({ profile }: { profile: SellerProfile }) {
                     </div>
                     <div>
                         <dt className="text-muted-foreground">Trade license number</dt>
-                        <dd className="font-medium break-all">{profile.tradeLicenseNumber || "— (optional)"}</dd>
+                        <dd className="font-medium break-all">{profile.tradeLicenseNumber || "Not submitted — required for Verified Seller"}</dd>
                     </div>
                     <div>
                         <dt className="text-muted-foreground">Trade license document</dt>
-                        <dd className="font-medium">{profile.tradeLicenseDocUrl ? "Uploaded" : "— (optional)"}</dd>
+                        <dd className="font-medium">{profile.tradeLicenseDocUrl ? "Uploaded" : "Not submitted — required for Verified Seller"}</dd>
                     </div>
                 </dl>
 
-                {profile.kycStatus !== "VERIFIED" && (
+                {/* Trade license upload/update shobshomoy ekhane thakbe */}
                     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4 border-t border-border/60 pt-4">
                         {error && (
                             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm break-words text-red-600 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
@@ -216,12 +228,12 @@ export default function KycCard({ profile }: { profile: SellerProfile }) {
                         </div>
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div className="grid min-w-0 gap-2">
-                                <Label htmlFor="kyc-tradeLicenseNumber">Trade License Number (optional)</Label>
+                                <Label htmlFor="kyc-tradeLicenseNumber">Trade License Number</Label>
                                 <Input
                                     id="kyc-tradeLicenseNumber"
                                     value={tradeLicenseNumber}
                                     onChange={(e) => setTradeLicenseNumber(e.target.value)}
-                                    placeholder="Enter trade license number (optional)"
+                                    placeholder="Enter trade license number"
                                     className="h-11 px-4"
                                     disabled={busy}
                                 />
@@ -233,14 +245,13 @@ export default function KycCard({ profile }: { profile: SellerProfile }) {
                                 onChange={setTradeLicenseFile}
                                 existingUrl={profile.tradeLicenseDocUrl}
                                 disabled={busy}
-                                hint="Optional — KYC can be verified with NID only."
+                                hint="Required for Verified Seller. Upload now or update it here anytime."
                             />
                         </div>
                         <Button type="submit" disabled={busy} className="h-11 w-full font-semibold sm:w-auto sm:px-8">
                             {busy ? "Submitting..." : "Submit KYC"}
                         </Button>
                     </form>
-                )}
             </CardContent>
         </Card>
     );

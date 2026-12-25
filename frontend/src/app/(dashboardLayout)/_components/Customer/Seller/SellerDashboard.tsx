@@ -26,6 +26,7 @@ import { sellerService } from "@/service/seller.service";
 import { formatDate, formatMoney } from "@/types/order.type";
 import {
     normalizeSellerDashboard,
+    isVerifiedSeller,
     normalizeSellerProfile,
 } from "@/types/seller.type";
 import KycCard from "./KycCard";
@@ -176,7 +177,7 @@ export default async function SellerDashboard() {
                             <h1 className="flex flex-wrap items-center gap-2 text-xl font-bold break-words sm:text-2xl">
                                 <Store className="h-6 w-6 shrink-0 text-primary" />
                                 {profile.shopName}
-                                {profile.kycStatus === "VERIFIED" && (
+                                {isVerifiedSeller(profile) && (
                                     <Badge variant="secondary" className="border-transparent bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300">
                                         <BadgeCheck className="h-3.5 w-3.5" /> Verified Seller
                                     </Badge>

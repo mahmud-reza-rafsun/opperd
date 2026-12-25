@@ -7,11 +7,8 @@ export const categoryService = {
         try {
             const response = await fetch(`${NEXT_PUBLIC_BACKEND_URL}/api/v1/categories`, {
                 method: "GET",
-                headers: {
-                    "Content-Type": "application/json",
-                    Cookie: cookieStore.toString(),
-                },
-                cache: "no-store",
+                headers: { "Content-Type": "application/json" },
+                next: { revalidate: 60 },
             });
 
             if (!response.ok) {

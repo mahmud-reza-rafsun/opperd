@@ -31,7 +31,7 @@ export const sellerService = {
     requestPayout: (amount: number) =>
         apiFetch("/seller/payout-requests", { method: "POST", body: { amount } }),
 
-    // KYC submit: NID must, trade license optional.
+    // KYC submit: Verified Seller hote trade license number + document must.
     submitKyc: (payload: KycPayload) =>
         apiFetch("/seller/kyc", { method: "POST", body: payload }),
 

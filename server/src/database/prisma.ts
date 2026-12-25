@@ -9,7 +9,15 @@ import { PrismaPg } from '@prisma/adapter-pg'
 
 const connectionString = `${process.env.DATABASE_URL}`
 
-const adapter = new PrismaPg({ connectionString })
+// Serverless-e pool chhoto rakhi: beshi connection mane DB-te chap,
+// kom hole queue. 5 ta ek instance-er jonno jothesto.
+const adapter = new PrismaPg({
+  connectionString,
+  max: 5,
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 5_000,
+  keepAlive: true,
+})
 const prisma = new PrismaClient({ adapter })
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma
 

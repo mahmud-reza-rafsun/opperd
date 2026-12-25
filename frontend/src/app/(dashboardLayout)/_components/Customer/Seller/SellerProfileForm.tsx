@@ -30,7 +30,8 @@ import {
 } from "@/types/seller.type";
 
 // Seller setup (profile nai) + shop/payout edit — ek-i form.
-// NID number + NID card image must, trade license optional.
+// NID diye account; Verified Seller hote trade license lagbe,
+// ekhon ba pore ei settings form thekei upload kora jabe.
 export default function SellerProfileForm({
     mode,
     profile,
@@ -64,6 +65,8 @@ export default function SellerProfileForm({
         const validationError = validateSellerForm(values, {
             nidCardFile,
             hasNidCard: Boolean(profile?.nidCardUrl),
+            tradeLicenseFile,
+            hasTradeLicenseDoc: Boolean(profile?.tradeLicenseDocUrl),
         });
         if (validationError) {
             setError(validationError);
@@ -91,7 +94,9 @@ export default function SellerProfileForm({
 
             toast.success(
                 mode === "create"
-                    ? "Your seller account is ready! KYC is pending verification."
+                    ? values.tradeLicenseNumber.trim()
+                        ? "Your seller account is ready! KYC is pending verification."
+                        : "Your seller account is ready! Upload your trade license from seller settings to become a Verified Seller."
                     : "Shop details updated.",
             );
             setNidCardFile(null);
@@ -189,8 +194,8 @@ export default function SellerProfileForm({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {textField(
                     "tradeLicenseNumber",
-                    "Trade License Number (optional)",
-                    "Enter trade license number (optional)",
+                    "Trade License Number",
+                    "Enter trade license number",
                 )}
                 <DocumentUpload
                     id={`${mode}-tradeLicenseDoc`}
@@ -199,7 +204,7 @@ export default function SellerProfileForm({
                     onChange={setTradeLicenseFile}
                     existingUrl={profile?.tradeLicenseDocUrl}
                     disabled={busy}
-                    hint="Optional — you can become a seller without a trade license."
+                    hint="Required for Verified Seller. You can create your account with NID now and upload it later from seller settings."
                 />
             </div>
 

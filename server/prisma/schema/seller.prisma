@@ -1,6 +1,7 @@
 // Seller account: free seller profile + payout request.
 // NID number + NID card image must — egula chara seller account hobe na.
-// Trade license optional, thakle KYC review-te jay.
+// NID diye account khola jay, kintu Verified Seller hote
+// trade license number + document dutai lagbe admin verify shoho.
 // Document field (nidNumber, nidCardUrl, tradeLicenseDocUrl) public
 // API-te kokhono jabe na — shudhu nijer profile ar admin list-e.
 
@@ -16,6 +17,7 @@ enum SellerStatus {
 
 enum SellerKycStatus {
   NOT_SUBMITTED
+  NID_SUBMITTED
   PENDING
   VERIFIED
   REJECTED
@@ -46,7 +48,7 @@ model SellerProfile {
   bankAccountName   String?
   bankAccountNumber String?
 
-  // KYC: NID must, trade license optional
+  // KYC: NID must account-er jonno; Verified hote trade license-o must
   nidNumber           String
   nidCardUrl          String
   tradeLicenseNumber  String?

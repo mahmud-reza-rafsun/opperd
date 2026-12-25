@@ -22,7 +22,12 @@ import {
 } from "@/components/ui/table";
 import { EmptyState, StatusBadge } from "@/components/orders/order-ui";
 import { formatDate, formatMoney } from "@/types/order.type";
-import type { AdminSeller, PayoutRequest } from "@/types/seller.type";
+import {
+    hasTradeLicense,
+    isVerifiedSeller,
+    type AdminSeller,
+    type PayoutRequest,
+} from "@/types/seller.type";
 import { KycBadge } from "../Customer/Seller/KycCard";
 
 // Admin sellers: shop list, KYC (NID + trade license — shudhu admin
@@ -248,12 +253,17 @@ export default function SellersAdmin({
                                                             </>
                                                         )}
                                                     </p>
-                                                    {seller.kycStatus !== "VERIFIED" && (
+                                                    {!hasTradeLicense(seller) && (
+                                                        <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                                                            Trade license required for Verified Seller
+                                                        </p>
+                                                    )}
+                                                    {!isVerifiedSeller(seller) && (
                                                         <div className="flex flex-wrap gap-1.5">
                                                             <Button
                                                                 size="sm"
                                                                 className="h-9 px-3 sm:h-8"
-                                                                disabled={isPending}
+                                                                disabled={isPending || !hasTradeLicense(seller)}
                                                                 onClick={() =>
                                                                     run(`kyc-${seller.id}`, () => setSellerKycAction(seller.id, "VERIFIED"), "KYC verified")
                                                                 }>

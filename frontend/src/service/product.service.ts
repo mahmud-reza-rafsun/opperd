@@ -94,7 +94,8 @@ export const productService = {
         categoryId?: string;
     }) {
         try {
-            const cookieStore = await cookies();
+            // Public list: cookie na porle Next data cache kaj kore,
+            // homepage/products protibar backend-e jay na.
             const query = new URLSearchParams();
             if (params?.page) query.set("page", String(params.page));
             if (params?.limit) query.set("limit", String(params.limit));
@@ -105,11 +106,8 @@ export const productService = {
                 `${BACKEND_URL}/api/v1/products${qs ? `?${qs}` : ""}`,
                 {
                     method: "GET",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Cookie: cookieStore.toString(),
-                    },
-                    cache: "no-store",
+                    headers: { "Content-Type": "application/json" },
+                    next: { revalidate: 30 },
                 }
             );
 
@@ -133,15 +131,10 @@ export const productService = {
     },
     getSingleProducts: async function ({ id }: { id: string }) {
         try {
-            const cookieStore = await cookies();
-
             const response = await fetch(`${BACKEND_URL}/api/v1/products/${id}`, {
                 method: "GET",
-                headers: {
-                    "Content-Type": "application/json",
-                    Cookie: cookieStore.toString(),
-                },
-                cache: "no-store",
+                headers: { "Content-Type": "application/json" },
+                next: { revalidate: 30 },
             });
 
             const data = await response.json().catch(() => null);
@@ -168,17 +161,12 @@ export const productService = {
 
     searchProducts: async function ({ searchTerm }: { searchTerm: string }) {
         try {
-            const cookieStore = await cookies();
-
             const response = await fetch(
                 `${BACKEND_URL}/api/v1/products/search?searchTerm=${encodeURIComponent(searchTerm)}`,
                 {
                     method: "GET",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Cookie: cookieStore.toString(),
-                    },
-                    cache: "no-store",
+                    headers: { "Content-Type": "application/json" },
+                    next: { revalidate: 15 },
                 }
             );
 

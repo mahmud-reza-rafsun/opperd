@@ -1,7 +1,12 @@
 import morgan from "morgan";
 import { envVars } from "./env";
 
-const httpLogger = envVars.NODE_ENV === "production" ? morgan("combined") : morgan("dev");
+// Production-e shudhu error log — prottek request log korle
+// serverless function-e extra kaj hoy.
+const httpLogger =
+  envVars.NODE_ENV === "production"
+    ? morgan("combined", { skip: (_req, res) => res.statusCode < 400 })
+    : morgan("dev");
 
 const logger = {
   error: (...args: unknown[]) => {

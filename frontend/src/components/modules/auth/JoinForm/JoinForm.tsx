@@ -132,6 +132,11 @@ const JoinForm: React.FC = () => {
         setShowPassword(!showPassword);
     };
 
+    // Page khullei backend warm — register/OTP submit fast hobe.
+    useEffect(() => {
+        fetch('/api/health', { cache: 'no-store' }).catch(() => null);
+    }, []);
+
     useEffect(() => {
         if (step === 'otp') {
             const t = setTimeout(() => otpRefs.current[0]?.focus(), 350);
@@ -162,8 +167,12 @@ const JoinForm: React.FC = () => {
             return;
         }
         if (isSeller) {
-            // NID number + NID card image must, trade license optional.
-            const sellerError = validateSellerForm(sellerValues, { nidCardFile });
+            // NID diye account; Verified Seller hote trade license lagbe,
+            // ekhon ba pore seller settings theke upload kora jabe.
+            const sellerError = validateSellerForm(sellerValues, {
+                nidCardFile,
+                tradeLicenseFile,
+            });
             if (sellerError) {
                 setFormError(sellerError);
                 return;
@@ -203,7 +212,7 @@ const JoinForm: React.FC = () => {
     };
 
     // OTP verify-er por login hoye jay, tokhon NID card (must) ar
-    // trade license document (optional) upload kore seller account
+    // trade license document (dile) upload kore seller account
     // toiri kori. Fail hole user account thakbei — seller dashboard
     // theke setup form diye abar khola jabe.
     const createSellerAccount = async () => {
@@ -224,7 +233,11 @@ const JoinForm: React.FC = () => {
                 sellerPayloadFromValues(sellerValues, { nidCardUrl, tradeLicenseDocUrl }),
             );
             if (!created.success) throw new Error(created.error);
-            toast.success('Your seller account is ready! KYC is pending verification.');
+            toast.success(
+                sellerValues.tradeLicenseNumber.trim()
+                    ? 'Your seller account is ready! KYC is pending verification.'
+                    : 'Your seller account is ready! Upload your trade license from seller settings to become a Verified Seller.',
+            );
         } catch {
             toast.warning(
                 'Account created, but your seller account could not be opened. Please complete it from your Seller dashboard.',
@@ -555,12 +568,12 @@ const JoinForm: React.FC = () => {
                                 />
                                 <AuthField
                                     id="tradeLicenseNumber"
-                                    label="Trade License Number (optional)"
+                                    label="Trade License Number"
                                     type="text"
                                     name="tradeLicenseNumber"
                                     value={sellerValues.tradeLicenseNumber}
                                     onChange={(e) => setSellerField('tradeLicenseNumber', e.target.value)}
-                                    placeholder="Enter trade license number (optional)"
+                                    placeholder="Enter trade license number"
                                     icon={<Store className="h-4 w-4" />}
                                 />
                                 <DocumentUpload
@@ -568,7 +581,7 @@ const JoinForm: React.FC = () => {
                                     label="Trade License Document"
                                     file={tradeLicenseFile}
                                     onChange={setTradeLicenseFile}
-                                    hint="Optional — you can become a seller without a trade license."
+                                    hint="Required for Verified Seller. You can create your account with NID now and upload it later from seller settings."
                                 />
                             </>
                         )}
