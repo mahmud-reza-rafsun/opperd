@@ -8,6 +8,7 @@ import { RegisterAction } from '../actions/RegisterAction';
 import { ResendOtpAction, VerifyOtpAction } from '../actions/OtpActions';
 import { Button } from '@/components/ui/button';
 import GoogleButton from '../GoogleButton';
+import AuthShell, { AuthDivider, AuthField } from '../AuthShell';
 
 const OTP_LENGTH = 6;
 const RESEND_SECONDS = 60;
@@ -57,57 +58,6 @@ export const GoogleIcon: React.FC = () => (
     </svg>
 );
 
-const FloatingLabelInput: React.FC<{
-    id: string;
-    type: string;
-    value: string;
-    name: string;
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-    placeholder: string;
-    icon: React.ReactNode;
-    rightIcon?: React.ReactNode;
-    onRightIconClick?: () => void;
-}> = ({ id, type, value, name, onChange, placeholder, icon, rightIcon, onRightIconClick }) => {
-    const [isFocused, setIsFocused] = useState(false);
-
-    return (
-        <div className="relative group">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-neutral-500 dark:text-neutral-400 transition-colors group-focus-within:text-neutral-900 dark:group-focus-within:text-white">
-                {icon}
-            </div>
-            <input
-                id={id}
-                type={type}
-                value={value}
-                name={name}
-                onChange={onChange}
-                onFocus={() => setIsFocused(true)}
-                onBlur={() => setIsFocused(false)}
-                className="flex h-11 w-full rounded-md border border-neutral-100 bg-white text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white pl-10 pr-11 py-2 text-base sm:text-sm ring-offset-white dark:ring-offset-neutral-950 file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all duration-200 peer placeholder-transparent"
-                placeholder={placeholder}
-            />
-            <label
-                htmlFor={id}
-                className={`absolute left-10 transition-all duration-200 pointer-events-none text-sm font-medium ${isFocused || value
-                    ? '-top-2 text-xs bg-white dark:bg-neutral-950 px-2 text-neutral-900 dark:text-white rounded-sm'
-                    : 'top-3 text-neutral-500 dark:text-neutral-400'
-                    }`}
-            >
-                {placeholder}
-            </label>
-            {rightIcon && (
-                <button
-                    type="button"
-                    onClick={onRightIconClick}
-                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors focus:outline-none focus:text-neutral-900 dark:focus:text-white"
-                >
-                    {rightIcon}
-                </button>
-            )}
-        </div>
-    );
-};
-
 const JoinForm: React.FC = () => {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -133,8 +83,6 @@ const JoinForm: React.FC = () => {
     const [isVerifying, setIsVerifying] = useState<boolean>(false);
     const [resendTimer, setResendTimer] = useState<number>(0);
     const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
-
-    const cardRef = useRef<HTMLDivElement>(null);
 
     const togglePasswordVisibility = () => {
         setShowPassword(!showPassword);
@@ -286,7 +234,7 @@ const JoinForm: React.FC = () => {
     };
 
     return (
-        <div className="fixed inset-0 z-40 flex overflow-y-auto p-4 pt-20 sm:p-6 sm:pt-24 bg-white dark:bg-neutral-950 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <AuthShell>
             <style>{`
                 @keyframes stepInRight {
                     from { opacity: 0; transform: translateX(24px); }
@@ -297,185 +245,161 @@ const JoinForm: React.FC = () => {
                     to { opacity: 1; transform: translateX(0); }
                 }
             `}</style>
-            <div className="w-full max-w-sm relative m-auto">
-                <div
-                    ref={cardRef}
-                    className="relative bg-white dark:bg-neutral-950 border border-neutral-100 dark:border-white/10 rounded-lg p-5 transition-all sm:p-6 duration-200 overflow-hidden"
-                >
-                    {step === 'register' ? (
-                        <div
-                            key="register"
-                            style={{ animation: 'stepInLeft 0.35s ease-out' }}
+            {step === 'register' ? (
+                <div key="register" style={{ animation: 'stepInLeft 0.35s ease-out' }}>
+                    <div className="mb-8">
+                        <h1 className="text-3xl font-semibold tracking-tight text-neutral-950 dark:text-white">
+                            Create your account
+                        </h1>
+                        <p className="mt-2 text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">
+                            Join Opperd to buy quality pre-loved products and
+                            sell what you no longer need.
+                        </p>
+                    </div>
+
+                    {redirectTo === '/sell' && (
+                        <p role="status" className="mb-6 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm text-blue-800 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-200">
+                            You need an account to sell a product. Log in or create
+                            your account first — after that you can post your product
+                            for sale. You will be taken to the sell page right after.
+                        </p>
+                    )}
+
+                    <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                        <AuthField
+                            id="fullName"
+                            label="Full Name"
+                            type="text"
+                            name="fullName"
+                            autoComplete="name"
+                            value={fullName}
+                            onChange={(e) => setFullName(e.target.value)}
+                            placeholder="Enter your full name"
+                            icon={<UserIcon />}
+                        />
+                        <AuthField
+                            id="email"
+                            label="Email"
+                            type="email"
+                            name="email"
+                            autoComplete="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            placeholder="Enter your email"
+                            icon={<MailIcon />}
+                        />
+                        <AuthField
+                            id="password"
+                            label="Password"
+                            type={showPassword ? "text" : "password"}
+                            name="password"
+                            autoComplete="new-password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="Enter your password"
+                            icon={<LockIcon />}
+                            rightIcon={showPassword ? <EyeOffIcon /> : <EyeIcon />}
+                            onRightIconClick={togglePasswordVisibility}
+                            rightIconLabel={showPassword ? "Hide password" : "Show password"}
+                        />
+
+                        {formError && (
+                            <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm break-words text-red-600 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+                                {formError}
+                            </p>
+                        )}
+                        <Button
+                            variant="default"
+                            type="submit"
+                            disabled={isLoading}
+                            className="inline-flex h-12 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-lg bg-[#0074E8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#005FBF]"
                         >
-                            <div className="flex flex-col space-y-2 text-center mb-6">
-                                <h1 className="text-2xl font-semibold tracking-tight text-neutral-950 dark:text-white">
-                                    Create an account
-                                </h1>
-                                <p className="text-sm text-neutral-600 dark:text-neutral-300">
-                                    Enter your details below to create your account
-                                </p>
-                            </div>
+                            {isLoading ? "Creating Account..." : "Create Account"}
+                        </Button>
+                    </form>
 
-                            {redirectTo === '/sell' && (
-                                <p role="status" className="mb-6 rounded-md border border-blue-200 bg-blue-50 px-3 py-2.5 text-sm text-blue-800 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-200">
-                                    You need an account to sell a product. Log in or create
-                                    your account first — after that you can post your product
-                                    for sale. You will be taken to the sell page right after.
-                                </p>
-                            )}
+                    <AuthDivider />
 
-                            <GoogleButton redirectTo={redirectTo} />
+                    <GoogleButton redirectTo={redirectTo} />
 
-                            <div className="relative my-6">
-                                <div className="absolute inset-0 flex items-center">
-                                    <span className="w-full border-t border-neutral-100 dark:border-white/10" />
-                                </div>
-                                <div className="relative flex justify-center text-xs uppercase">
-                                    <span className="bg-white dark:bg-neutral-950 px-2 text-neutral-500 dark:text-neutral-400">
-                                        Or
-                                    </span>
-                                </div>
-                            </div>
-
-                            <form onSubmit={handleSubmit} noValidate className="space-y-4">
-                                <div className="space-y-2">
-                                    <FloatingLabelInput
-                                        id="fullName"
-                                        type="text"
-                                        value={fullName}
-                                        name="fullName"
-                                        onChange={(e) => setFullName(e.target.value)}
-                                        placeholder="Full Name"
-                                        icon={<UserIcon />}
-                                    />
-                                </div>
-
-                                <div className="space-y-2">
-                                    <FloatingLabelInput
-                                        id="email"
-                                        type="email"
-                                        name="email"
-                                        value={email}
-                                        onChange={(e) => setEmail(e.target.value)}
-                                        placeholder="Email"
-                                        icon={<MailIcon />}
-                                    />
-                                </div>
-
-                                <div className="space-y-2">
-                                    <FloatingLabelInput
-                                        id="password"
-                                        type={showPassword ? "text" : "password"}
-                                        name="password"
-                                        value={password}
-                                        onChange={(e) => setPassword(e.target.value)}
-                                        placeholder="Password"
-                                        icon={<LockIcon />}
-                                        rightIcon={showPassword ? <EyeOffIcon /> : <EyeIcon />}
-                                        onRightIconClick={togglePasswordVisibility}
-                                    />
-                                </div>
-
-                                {formError && (
-                                    <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm break-words text-red-600 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-                                        {formError}
-                                    </p>
-                                )}
-                                <Button
-                                    variant="default"
-                                    type="submit"
-                                    disabled={isLoading}
-                                    className="inline-flex h-11 w-full cursor-pointer sm:h-10 items-center justify-center whitespace-nowrap rounded-md px-4 py-2 text-sm text-white bg-blue-500 hover:bg-blue-500/90 font-semibold"
-                                >
-                                    {isLoading ? "Creating Account..." : "Create Account"}
-                                </Button>
-                            </form>
-
-                            <div className="mt-6 text-center text-sm">
-                                <span className="text-neutral-600 dark:text-neutral-300">
-                                    Already have an account?{' '}
-                                    <Link
-                                        href={redirectParam ? `/login?redirect=${encodeURIComponent(redirectTo)}` : '/login'}
-                                        className="text-neutral-900 dark:text-white underline underline-offset-4 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
-                                    >
-                                        Log in
-                                    </Link>
-                                </span>
-                            </div>
-                        </div>
-                    ) : (
-                        <div
-                            key="otp"
-                            style={{ animation: 'stepInRight 0.35s ease-out' }}
+                    <p className="mt-8 text-center text-sm text-neutral-600 dark:text-neutral-300">
+                        Already have an account?{' '}
+                        <Link
+                            href={redirectParam ? `/login?redirect=${encodeURIComponent(redirectTo)}` : '/login'}
+                            className="font-medium text-[#0074E8] transition-colors hover:text-[#005FBF]"
                         >
-                            <div className="flex flex-col space-y-2 text-center mb-6">
-                                <h1 className="text-2xl font-semibold tracking-tight text-neutral-950 dark:text-white">
-                                    Verify your email
-                                </h1>
-                                <p className="text-sm text-neutral-600 dark:text-neutral-300">
-                                    We sent a 6-digit code to
-                                </p>
-                                <p className="text-sm font-medium text-neutral-900 dark:text-white break-all">
-                                    {email}
-                                </p>
-                            </div>
+                            Sign In
+                        </Link>
+                    </p>
+                </div>
+            ) : (
+                <div key="otp" style={{ animation: 'stepInRight 0.35s ease-out' }}>
+                    <div className="mb-8">
+                        <h1 className="text-3xl font-semibold tracking-tight text-neutral-950 dark:text-white">
+                            Verify your email
+                        </h1>
+                        <p className="mt-2 text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">
+                            We sent a 6-digit code to
+                        </p>
+                        <p className="mt-1 text-sm font-medium text-neutral-900 break-all dark:text-white">
+                            {email}
+                        </p>
+                    </div>
 
-                            <div className="flex justify-between gap-1.5 mb-6 sm:gap-2">
-                                {otp.map((digit, index) => (
-                                    <input
-                                        key={index}
-                                        ref={(el) => {
-                                            otpRefs.current[index] = el;
-                                        }}
-                                        type="text"
-                                        inputMode="numeric"
-                                        autoComplete={index === 0 ? "one-time-code" : "off"}
-                                        maxLength={1}
-                                        value={digit}
-                                        disabled={isVerifying}
-                                        onChange={(e) => handleOtpChange(index, e.target.value)}
-                                        onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                                        onPaste={handleOtpPaste}
-                                        onFocus={(e) => e.target.select()}
-                                        className="h-12 w-full min-w-0 rounded-md border border-neutral-100 bg-white text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white text-center text-lg font-semibold ring-offset-white dark:ring-offset-neutral-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900/30 dark:focus-visible:ring-white/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 transition-all duration-200"
-                                    />
-                                ))}
-                            </div>
+                    <div className="mb-6 flex justify-between gap-1.5 sm:gap-2">
+                        {otp.map((digit, index) => (
+                            <input
+                                key={index}
+                                ref={(el) => {
+                                    otpRefs.current[index] = el;
+                                }}
+                                type="text"
+                                inputMode="numeric"
+                                autoComplete={index === 0 ? "one-time-code" : "off"}
+                                maxLength={1}
+                                value={digit}
+                                disabled={isVerifying}
+                                onChange={(e) => handleOtpChange(index, e.target.value)}
+                                onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                                onPaste={handleOtpPaste}
+                                onFocus={(e) => e.target.select()}
+                                className="h-12 w-full min-w-0 rounded-lg border border-neutral-200 bg-white text-center text-lg font-semibold text-neutral-900 outline-none transition focus:border-[#0074E8] focus:ring-2 focus:ring-[#0074E8]/25 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:bg-white/5 dark:text-white"
+                            />
+                        ))}
+                    </div>
 
+                    <button
+                        type="button"
+                        disabled={isVerifying || otp.some((d) => d === '')}
+                        onClick={() => verifyOtp(otp.join(''))}
+                        className="inline-flex h-12 w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-lg bg-[#0074E8] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#005FBF] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                        {isVerifying ? "Verifying..." : "Verify & Continue"}
+                    </button>
+
+                    <div className="mt-8 flex flex-col items-center gap-2 text-sm">
+                        <span className="text-neutral-600 dark:text-neutral-300">
+                            Didn&apos;t receive the code?{' '}
                             <button
                                 type="button"
-                                disabled={isVerifying || otp.some((d) => d === '')}
-                                onClick={() => verifyOtp(otp.join(''))}
-                                className="inline-flex h-11 w-full cursor-pointer sm:h-10 items-center justify-center whitespace-nowrap rounded-md px-4 py-2 text-sm text-white bg-blue-500 hover:bg-blue-500/90 font-semibold"
+                                onClick={handleResend}
+                                disabled={resendTimer > 0}
+                                className="cursor-pointer font-medium text-[#0074E8] transition-colors hover:text-[#005FBF] disabled:cursor-not-allowed disabled:opacity-50"
                             >
-                                {isVerifying ? "Verifying..." : "Verify & Continue"}
+                                {resendTimer > 0 ? `Resend in ${resendTimer}s` : "Resend"}
                             </button>
-
-                            <div className="mt-6 flex flex-col items-center gap-2 text-sm">
-                                <span className="text-neutral-600 dark:text-neutral-300">
-                                    Didn't receive the code?{' '}
-                                    <button
-                                        type="button"
-                                        onClick={handleResend}
-                                        disabled={resendTimer > 0}
-                                        className="text-neutral-900 dark:text-white underline underline-offset-4 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors disabled:no-underline disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                                    >
-                                        {resendTimer > 0 ? `Resend in ${resendTimer}s` : "Resend"}
-                                    </button>
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={handleBack}
-                                    className="text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white transition-colors cursor-pointer"
-                                >
-                                    ← Change email
-                                </button>
-                            </div>
-                        </div>
-                    )}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={handleBack}
+                            className="cursor-pointer text-neutral-500 transition-colors hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white"
+                        >
+                            ← Change email
+                        </button>
+                    </div>
                 </div>
-            </div>
-        </div>
+            )}
+        </AuthShell>
     );
 };
 

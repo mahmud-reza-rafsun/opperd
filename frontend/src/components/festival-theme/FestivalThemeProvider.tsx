@@ -33,11 +33,11 @@ interface ThemeStyle {
 // jate dark/light duitatei button text pora jay (foreground-o set hoy).
 const THEMES: Record<FestivalTheme, ThemeStyle> = {
     NORMAL: {
-        primary: "oklch(0.55 0.21 262)", // blue (existing)
+        primary: "#0074E8", // brand blue
         primaryForeground: "oklch(0.985 0 0)",
-        ring: "oklch(0.65 0.18 262)",
-        accent: "oklch(0.95 0.03 262)",
-        accentForeground: "oklch(0.45 0.18 262)",
+        ring: "#0074E8",
+        accent: "#E6F1FD",
+        accentForeground: "#0074E8",
         banner: null,
         bannerClass: "",
         decoration: null,
