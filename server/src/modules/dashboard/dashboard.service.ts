@@ -13,7 +13,7 @@ import {
   buildPaginationMeta,
   getPagination,
 } from "../../shared/utils/pagination";
-import { bumpCacheVersion, cacheGet, cacheSet } from "../../config/cache";
+import { bumpCacheVersion, cacheGet, cacheSet, getCacheVersion } from "../../config/cache";
 import { PRODUCT_CACHE_NAMESPACE } from "../product/product.service";
 
 const decimalToNumber = (value: Prisma.Decimal | null | undefined) =>
@@ -25,6 +25,14 @@ const getCustomerDashboard = async (
   query: Record<string, unknown> = {},
 ) => {
   const { limit } = getPagination(query, 10);
+
+  // 20s cache per user: dashboard/profile prottekbar 8-ta DB query
+  // chalato. Product/order change-e PRODUCT version bump hoy, tai
+  // key bodle fresh data ashe — stale thakbe na.
+  const version = await getCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  const cacheKey = `customer-dashboard:${userId}:${limit}:v${version}`;
+  const cached = await cacheGet<Record<string, unknown>>(cacheKey);
+  if (cached) return cached;
 
   const [
     productCounts,
@@ -109,7 +117,7 @@ const getCustomerDashboard = async (
       0,
     );
 
-  return {
+  const result = {
     summary: {
       totalProducts: productCounts.reduce(
         (sum, row) => sum + row._count._all,
@@ -149,6 +157,8 @@ const getCustomerDashboard = async (
     })),
     earnings: recentEarnings,
   };
+  await cacheSet(cacheKey, result, 20);
+  return result;
 };
 
 // Admin overview: user/product/order/revenue/commission

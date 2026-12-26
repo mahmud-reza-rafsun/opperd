@@ -1,10 +1,12 @@
+import { cache } from "react";
 import { env } from "@/lib/env";
 import { cookies } from "next/headers";
 
 const NEXT_PUBLIC_BACKEND_URL = env.NEXT_PUBLIC_BACKEND_URL;
 
-export const userService = {
-    getMe: async function () {
+// React cache(): ek request-e layout + page dujonei getMe() call
+// korleo backend-e ekbar-i jabe (dashboard layout + dashboard page).
+const getMeCached = cache(async function () {
         try {
             const cookieStore = await cookies();
             const response = await fetch(`${NEXT_PUBLIC_BACKEND_URL}/api/v1/auth/me`, {
@@ -29,7 +31,10 @@ export const userService = {
         } catch (error: any) {
             return { data: null, error: error?.message || "Something went wrong" };
         }
-    },
+});
+
+export const userService = {
+    getMe: getMeCached,
 
     getSession: async function () {
         try {

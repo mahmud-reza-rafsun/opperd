@@ -5306,6 +5306,11 @@ import {
 var decimalToNumber = (value) => value ? Number(value) : 0;
 var getCustomerDashboard = async (userId, query = {}) => {
   const { limit } = getPagination(query, 10);
+  const version = await getCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  const cacheKey = `customer-dashboard:${userId}:${limit}:v${version}`;
+  const cached = await cacheGet(cacheKey);
+  if (cached)
+    return cached;
   const [
     productCounts,
     totalOrders,
@@ -5375,7 +5380,7 @@ var getCustomerDashboard = async (userId, query = {}) => {
   const earningFor = (status) => earningByStatus.find((row) => row.status === status);
   const earningRows = earningByStatus.filter((row) => row.status !== SellerEarningStatus3.CANCELLED);
   const sumEarning = (key) => earningRows.reduce((sum, row) => sum + decimalToNumber(row._sum[key]), 0);
-  return {
+  const result = {
     summary: {
       totalProducts: productCounts.reduce((sum, row) => sum + row._count._all, 0),
       activeProducts: countFor(ProductStatus6.ACTIVE),
@@ -5408,6 +5413,8 @@ var getCustomerDashboard = async (userId, query = {}) => {
     })),
     earnings: recentEarnings
   };
+  await cacheSet(cacheKey, result, 20);
+  return result;
 };
 var getAdminDashboard = async () => {
   const cached = await cacheGet("admin-dashboard:v1");

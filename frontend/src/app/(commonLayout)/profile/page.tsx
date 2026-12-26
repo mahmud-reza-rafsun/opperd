@@ -8,7 +8,6 @@ import { EmptyState, ErrorState, StatusBadge } from "@/components/orders/order-u
 import { accountService } from "@/service/account.service";
 import { dashboardService } from "@/service/dashboard.service";
 import { sellerService } from "@/service/seller.service";
-import { userService } from "@/service/user.service";
 import {
     asList,
     formatDate,
@@ -26,26 +25,26 @@ export const metadata: Metadata = {
 // Nijer profile page — mobile bottom nav-er Profile icon ekhane ashe,
 // dashboard-e noy. Dashboard/Settings top menu theke alada jay.
 export default async function ProfilePage() {
-    const [meRes, settingsRes, dashboardRes, sellerRes] = await Promise.all([
-        userService.getMe(),
+    // Settings-ei name/email/image/username/bio sob ache — alada
+    // getMe call bad, ekta backend round-trip kom.
+    const [settingsRes, dashboardRes, sellerRes] = await Promise.all([
         accountService.getSettings(),
         dashboardService.getCustomerDashboard(),
         sellerService.getMe(),
     ]);
 
-    const profile = unwrap(meRes.data) ?? null;
     const account = settingsRes.data;
     const dashboard = unwrap(dashboardRes.data) ?? {};
     const sellerPayload = unwrap(sellerRes.data) ?? null;
     const seller = sellerPayload?.profile ?? sellerPayload;
 
-    const name = pickString(account?.name, profile?.name);
-    const email = pickString(account?.email, profile?.email);
-    const image = pickString(account?.image, profile?.image, profile?.avatarUrl);
-    const role = pickString(account?.role, profile?.role, "CUSTOMER");
-    const username = pickString(account?.username, profile?.username);
-    const bio = pickString(account?.bio, profile?.bio);
-    const memberSince = pickString(account?.createdAt, profile?.createdAt);
+    const name = pickString(account?.name);
+    const email = pickString(account?.email);
+    const image = pickString(account?.image);
+    const role = pickString(account?.role, "CUSTOMER");
+    const username = pickString(account?.username);
+    const bio = pickString(account?.bio);
+    const memberSince = pickString(account?.createdAt);
     const location = [pickString(account?.city), pickString(account?.countryName)]
         .filter(Boolean)
         .join(", ");
@@ -55,14 +54,14 @@ export default async function ProfilePage() {
     const soldCount = products.filter((product) => product.status === "SOLD").length;
     const isVerifiedSeller = seller?.kycStatus === "VERIFIED";
 
-    if (!profile && !account) {
+    if (!account) {
         return (
             <main className="mx-auto w-full max-w-3xl px-3 py-6 sm:px-6">
                 <Card>
                     <CardContent>
                         <ErrorState
                             title="Could not load your profile"
-                            message={meRes.error || settingsRes.error || "Please try again."}
+                            message={settingsRes.error || "Please try again."}
                             showLogin={settingsRes.status === 401}
                         />
                     </CardContent>

@@ -15,7 +15,6 @@ import { EmptyState, ErrorState, StatusBadge } from "@/components/orders/order-u
 import { OrdersTable } from "@/components/orders/orders-table";
 import { accountService } from "@/service/account.service";
 import { dashboardService } from "@/service/dashboard.service";
-import { orderService } from "@/service/order.service";
 import { userService } from "@/service/user.service";
 import {
     asList,
@@ -60,9 +59,10 @@ function StatCard({
 export default async function CustomerDashboard() {
     // Settings theke username/bio ashe; endpoint fail hole profile
     // header ager me/dashboard data diyei cholbe, page bhangbe na.
-    const [dashboardRes, ordersRes, meRes, settingsRes] = await Promise.all([
+    // Orders dashboard payload-ei ache — alada /orders/my call bad,
+    // ekta backend round-trip kom. getMe layout-er sathe dedupe hoy.
+    const [dashboardRes, meRes, settingsRes] = await Promise.all([
         dashboardService.getCustomerDashboard(),
-        orderService.getMyOrders(),
         userService.getMe(),
         accountService.getSettings(),
     ]);
@@ -72,10 +72,7 @@ export default async function CustomerDashboard() {
 
     const products = asList(dashboard, ["products", "myProducts", "listings", "myListings"]).map(normalizeProduct);
 
-    // orders: /orders/my primary, dashboard payload fallback
-    const orders = ordersRes.error
-        ? asList(dashboard, ["orders", "myOrders", "recentOrders"]).map(normalizeOrder)
-        : asList(ordersRes.data, ["orders", "myOrders"]).map(normalizeOrder);
+    const orders = asList(dashboard, ["orders", "myOrders", "recentOrders"]).map(normalizeOrder);
 
     // sales: API sales list, na thakle SOLD product theke derive (real data thekei)
     let sales = asList(dashboard, ["sales", "mySales", "soldProducts"]).map(normalizeSale);
@@ -124,8 +121,8 @@ export default async function CustomerDashboard() {
     const totalOrders = pickNumber(stats.totalOrders) || orders.length;
 
     const dashboardFailed = Boolean(dashboardRes.error);
-    const ordersFailed = Boolean(ordersRes.error) && orders.length === 0;
-    const needsLogin = dashboardRes.status === 401 || ordersRes.status === 401;
+    const ordersFailed = dashboardFailed && orders.length === 0;
+    const needsLogin = dashboardRes.status === 401;
 
     if (dashboardFailed && ordersFailed && !profile) {
         return (
@@ -134,7 +131,7 @@ export default async function CustomerDashboard() {
                     <CardContent>
                         <ErrorState
                             title="Could not load your dashboard"
-                            message={dashboardRes.error || ordersRes.error || "Please try again."}
+                            message={dashboardRes.error || "Please try again."}
                             showLogin={needsLogin}
                         />
                     </CardContent>
@@ -278,7 +275,7 @@ export default async function CustomerDashboard() {
                 </CardHeader>
                 <CardContent>
                     {ordersFailed ? (
-                        <ErrorState message={ordersRes.error || "Could not load your orders."} showLogin={needsLogin} />
+                        <ErrorState message={dashboardRes.error || "Could not load your orders."} showLogin={needsLogin} />
                     ) : orders.length === 0 ? (
                         <EmptyState
                             title="No orders yet"
