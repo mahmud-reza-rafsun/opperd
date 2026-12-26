@@ -1,8 +1,9 @@
 'use client';
 
 // Feed-style product card: upore seller row, compact chobi (4/3).
-// Price-er dan pashe heart + like count (Instagram style), like
-// backend-e save hoy, optimistic instant update, guest hole login.
+// Chobir niche ager jaygay like (bame, count heart-er niche) + save
+// (dane), Instagram style. Double-tap-e majhkhane heart burst.
+// Like backend-e save hoy, optimistic instant, guest hole login.
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -136,7 +137,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
             void handleLike(true);
             setBurstKey((key) => key + 1);
             if (burstTimer.current) clearTimeout(burstTimer.current);
-            burstTimer.current = setTimeout(() => setBurstKey(0), 750);
+            burstTimer.current = setTimeout(() => setBurstKey(0), 850);
             return;
         }
         tapTimer.current = setTimeout(() => {
@@ -196,14 +197,35 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                                 aria-hidden="true"
                                 className="heart-burst pointer-events-none absolute inset-0 flex items-center justify-center"
                             >
-                                <Heart className="h-14 w-14 fill-white text-white drop-shadow-[0_4px_16px_rgba(37,99,235,0.55)]" />
+                                <Heart className="h-20 w-20 fill-white text-white drop-shadow-[0_6px_24px_rgba(0,0,0,0.35)]" />
                             </span>
                         )}
                     </button>
                 </CardContent>
 
-                {/* Save action row — like price-er dan pashe */}
-                <div className="flex items-center justify-end px-1.5 pt-0.5 sm:px-2">
+                {/* Like / save action row — ager jayga: like bame
+                    (count heart-er niche choto kore), save dane */}
+                <div className="flex items-start justify-between px-1.5 pt-0.5 sm:px-2">
+                    <button
+                        type="button"
+                        onClick={() => void handleLike()}
+                        aria-pressed={liked}
+                        aria-label={liked ? `Unlike ${product.productTitle}` : `Like ${product.productTitle}`}
+                        className="flex min-w-9 cursor-pointer flex-col items-center gap-0 rounded-2xl px-1 py-1 transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
+                    >
+                        <Heart
+                            key={liked ? 'liked' : 'unliked'}
+                            className={cn(
+                                'h-5 w-5 transition-colors',
+                                liked
+                                    ? 'heart-pop fill-blue-600 text-blue-600 dark:fill-blue-400 dark:text-blue-400'
+                                    : 'text-foreground',
+                            )}
+                        />
+                        <span className="text-[11px] leading-tight font-medium tabular-nums text-foreground">
+                            {formatCount(likeCount)}
+                        </span>
+                    </button>
                     <button
                         type="button"
                         onClick={() => toggleSave(product.id)}
@@ -241,30 +263,10 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                             </span>
                         </p>
                     )}
-                    <div className="mt-1.5 flex items-center justify-between gap-2">
-                        <span className="min-w-0 text-base font-semibold break-all text-foreground sm:text-lg">
+                    <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <span className="text-base font-semibold break-all text-foreground sm:text-lg">
                             {formatPrice(product.price, product.currency)}
                         </span>
-                        <button
-                            type="button"
-                            onClick={() => void handleLike()}
-                            aria-pressed={liked}
-                            aria-label={liked ? `Unlike ${product.productTitle}` : `Like ${product.productTitle}`}
-                            className="flex shrink-0 cursor-pointer flex-col items-center gap-0 rounded-full px-1.5 py-0.5 transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
-                        >
-                            <Heart
-                                key={liked ? 'liked' : 'unliked'}
-                                className={cn(
-                                    'h-5 w-5 transition-colors',
-                                    liked
-                                        ? 'heart-pop fill-blue-600 text-blue-600 dark:fill-blue-400 dark:text-blue-400'
-                                        : 'text-foreground',
-                                )}
-                            />
-                            <span className="text-[11px] leading-tight font-medium tabular-nums text-foreground">
-                                {formatCount(likeCount)}
-                            </span>
-                        </button>
                     </div>
                     <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] font-medium text-muted-foreground sm:text-xs">
                         {product.location ? (
