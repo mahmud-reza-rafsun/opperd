@@ -1,8 +1,8 @@
 'use client';
 
 // Feed-style product card: upore seller row, compact chobi (4/3).
-// Chobir niche ager jaygay like (bame, count heart-er niche) + save
-// (dane), Instagram style. Double-tap-e majhkhane heart burst.
+// Chobir niche ager jaygay like (bame, count heart-er pashe ek line-e)
+// + save (dane), Instagram style. Double-tap-e majhkhane heart burst.
 // Like backend-e save hoy, optimistic instant, guest hole login.
 import Image from 'next/image';
 import Link from 'next/link';
@@ -204,14 +204,14 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                 </CardContent>
 
                 {/* Like / save action row — ager jayga: like bame
-                    (count heart-er niche choto kore), save dane */}
-                <div className="flex items-start justify-between px-1.5 pt-0.5 sm:px-2">
+                    (count heart-er pashe ek line-e), save dane */}
+                <div className="flex items-center justify-between px-1.5 sm:px-2">
                     <button
                         type="button"
                         onClick={() => void handleLike()}
                         aria-pressed={liked}
                         aria-label={liked ? `Unlike ${product.productTitle}` : `Like ${product.productTitle}`}
-                        className="flex min-w-9 cursor-pointer flex-col items-center gap-0 rounded-2xl px-1 py-1 transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
+                        className="flex h-9 cursor-pointer items-center gap-1 rounded-full px-1.5 transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
                     >
                         <Heart
                             key={liked ? 'liked' : 'unliked'}
@@ -222,7 +222,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                                     : 'text-foreground',
                             )}
                         />
-                        <span className="text-[11px] leading-tight font-medium tabular-nums text-foreground">
+                        <span className="text-xs leading-none font-medium tabular-nums text-foreground">
                             {formatCount(likeCount)}
                         </span>
                     </button>
