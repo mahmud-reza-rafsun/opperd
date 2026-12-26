@@ -572,7 +572,7 @@ const JoinForm: React.FC = () => {
                                     icon={<MapPin className="h-4 w-4" />}
                                 />
                                 </div>
-                                <div className="grid gap-5 sm:grid-cols-2">
+                                <div className="grid gap-5">
                                 <AuthField
                                     id="nidNumber"
                                     label="NID Number *"
@@ -592,7 +592,7 @@ const JoinForm: React.FC = () => {
                                     hint="Required for seller verification (KYC). Only Opperd admin can see it."
                                 />
                                 </div>
-                                <div className="grid gap-5 sm:grid-cols-2">
+                                <div className="grid gap-5">
                                 <AuthField
                                     id="tradeLicenseNumber"
                                     label="Trade License Number"
