@@ -21,6 +21,11 @@ export type ProductItem = {
         image?: string | null;
     } | null;
     status?: string;
+    likeCount?: number;
+    viewCount?: number;
+    ratingAvg?: number;
+    ratingCount?: number;
+    sellerId?: string;
     createdAt?: string;
 };
 

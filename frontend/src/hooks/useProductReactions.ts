@@ -1,7 +1,7 @@
 // hooks/useProductReactions.ts
-// Like/save ekhono backend-e nai — tai shudhu ei device-er localStorage-e
-// thake (zustand persist, cart-er motoi). Server success bole fake kichu
-// dekhano hoy na; backend API ele ekhane sync jog hobe.
+// Like backend-e save hoy (ProductLike), store shudhu instant UI-r
+// jonno. Login hole server theke liked id sync hoy (product-likes.ts).
+// Save ekhono localStorage-ei thake.
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
@@ -12,6 +12,7 @@ interface ReactionsStore {
     // double-tap-e shudhu like hoy, unlike hoy na (feed vibe)
     like: (id: string) => void;
     toggleSave: (id: string) => void;
+    setLikedIds: (ids: string[]) => void;
 }
 
 const toggle = (list: string[], id: string) =>
@@ -30,6 +31,7 @@ export const useProductReactions = create<ReactionsStore>()(
                         : { likedIds: [...state.likedIds, id] },
                 ),
             toggleSave: (id) => set((state) => ({ savedIds: toggle(state.savedIds, id) })),
+            setLikedIds: (ids) => set({ likedIds: ids }),
         }),
         {
             name: 'opperd-reactions',

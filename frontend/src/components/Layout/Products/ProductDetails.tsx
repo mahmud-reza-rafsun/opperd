@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,7 +19,14 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useCart } from "@/hooks/useCart";
 import { conditionLabel, formatPrice, parseProductImages } from "@/lib/product-images";
-import type { ProductDetailsProps } from "@/types/products.type";
+import type { ProductDetailsProps, ProductItem } from "@/types/products.type";
+import { useProductReactions } from "@/hooks/useProductReactions";
+import { useUser } from "@/hooks/useUser";
+import { isDemoId, recordProductView, syncMyLikes, toggleLikeApi } from "@/lib/product-likes";
+import ProductCard from "./ProductCard";
+import ProductReviewsComments from "./ProductReviewsComments";
+import { formatCount } from "@/lib/format-count";
+import { Star } from "lucide-react";
 import { useCurrencyVersion } from '@/lib/currency';
 
 export default function ProductDetails({ productDetails }: ProductDetailsProps) {
@@ -27,9 +34,40 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
     const addItem = useCart((state) => state.addItem);
     const router = useRouter();
     const [selected, setSelected] = useState(0);
-    const [wishlisted, setWishlisted] = useState(false);
+    const { user, loading: userLoading } = useUser();
+    const [likeCount, setLikeCount] = useState(0);
+    const [similar, setSimilar] = useState<ProductItem[]>([]);
 
     const product = productDetails?.data;
+    const wishlisted = useProductReactions((state) =>
+        product ? state.likedIds.includes(product.id) : false,
+    );
+    const toggleLikeStore = useProductReactions((state) => state.toggleLike);
+
+    // Click/view count + nijer like sync + similar suggestion
+    useEffect(() => {
+        if (!product) return;
+        setLikeCount(product.likeCount ?? 0);
+        recordProductView(product.id);
+        if (isDemoId(product.id)) return;
+        const query = new URLSearchParams({ limit: "4", excludeId: product.id });
+        if (product.categoryId || product.category?.id) {
+            query.set("categoryId", product.categoryId || product.category!.id);
+        }
+        fetch(`/api/products/recommended?${query.toString()}`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((result) => {
+                const items = Array.isArray(result?.data) ? result.data : [];
+                setSimilar(items);
+            })
+            .catch(() => undefined);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [product?.id]);
+
+    useEffect(() => {
+        if (user) void syncMyLikes();
+    }, [user]);
+
     if (!product) {
         return (
             <div className="container mx-auto px-4 py-16 text-center break-words">
@@ -94,6 +132,29 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
         }
     };
 
+    const handleLike = async () => {
+        if (isDemoId(product.id)) {
+            toggleLikeStore(product.id);
+            setLikeCount((count) => Math.max(0, count + (wishlisted ? -1 : 1)));
+            return;
+        }
+        if (!userLoading && !user) {
+            router.push(`/login?redirect=${encodeURIComponent(`/products/${product.id}`)}`);
+            return;
+        }
+        const wasLiked = wishlisted;
+        toggleLikeStore(product.id);
+        setLikeCount((count) => Math.max(0, count + (wasLiked ? -1 : 1)));
+        const result = await toggleLikeApi(product.id);
+        if (result) {
+            setLikeCount(result.likeCount);
+        } else {
+            toggleLikeStore(product.id);
+            setLikeCount((count) => Math.max(0, count + (wasLiked ? 1 : -1)));
+            toast.error("Could not update like. Please try again.");
+        }
+    };
+
     return (
         <div className="container mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
             <Link
@@ -142,12 +203,7 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                                 type="button"
                                 aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
                                 aria-pressed={wishlisted}
-                                onClick={() => {
-                                    setWishlisted((value) => !value);
-                                    toast.success(
-                                        wishlisted ? "Removed from wishlist" : "Added to wishlist",
-                                    );
-                                }}
+                                onClick={() => void handleLike()}
                                 className="flex size-11 items-center justify-center rounded-full border border-border/40 bg-background/80 backdrop-blur-md transition hover:bg-background"
                             >
                                 <Heart
@@ -243,6 +299,13 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                                 </span>
                             ) : null}
                             <span>Condition: {conditionLabel(product.productCondition)}</span>
+                            {(product.ratingCount ?? 0) > 0 && (
+                                <span className="flex items-center gap-1 font-medium text-foreground">
+                                    <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                                    {(product.ratingAvg ?? 0).toFixed(1)} (
+                                    {formatCount(product.ratingCount ?? 0)} reviews)
+                                </span>
+                            )}
                         </div>
                     </div>
 
@@ -276,9 +339,23 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                     <hr className="border-border/40" />
 
                     <div className="flex flex-col gap-1.5">
-                        <span className="text-2xl font-semibold break-words text-foreground sm:text-3xl">
-                            {formatPrice(product.price, product.currency)}
-                        </span>
+                        <div className="flex items-center justify-between gap-3">
+                            <span className="min-w-0 text-2xl font-semibold break-words text-foreground sm:text-3xl">
+                                {formatPrice(product.price, product.currency)}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => void handleLike()}
+                                aria-pressed={wishlisted}
+                                aria-label={wishlisted ? "Unlike this product" : "Like this product"}
+                                className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2 py-1.5 transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
+                            >
+                                <Heart
+                                    className={`h-6 w-6 ${wishlisted ? "fill-blue-600 text-blue-600 dark:fill-blue-400 dark:text-blue-400" : "text-foreground"}`}
+                                />
+                                <span className="text-base font-medium tabular-nums">{formatCount(likeCount)}</span>
+                            </button>
+                        </div>
                         {product.status && (
                             <div className={`text-xs font-medium ${unavailable ? "text-destructive" : "text-emerald-600 dark:text-emerald-400"}`}>
                                 {unavailable
@@ -341,15 +418,35 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                             <Button
                                 variant="outline"
                                 aria-pressed={wishlisted}
-                                onClick={() => setWishlisted((value) => !value)}
+                                onClick={() => void handleLike()}
                                 className="min-h-11 w-full rounded-full border-blue-600/30 px-2 py-5 font-medium whitespace-normal text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950"
                             >
-                                {wishlisted ? "Wishlisted" : "Wishlist"}
+                                {wishlisted ? `Liked · ${likeCount}` : `Like · ${likeCount}`}
                             </Button>
                         </div>
                     </div>
                 </div>
             </div>
+
+            {!isDemoId(product.id) && (
+                <ProductReviewsComments
+                    productId={product.id}
+                    sellerId={product.sellerId || product.seller?.id}
+                    ratingAvg={product.ratingAvg}
+                    ratingCount={product.ratingCount}
+                />
+            )}
+
+            {similar.length > 0 && (
+                <section className="pt-10">
+                    <h2 className="text-xl font-semibold lg:text-2xl">You may also like</h2>
+                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-6">
+                        {similar.map((item) => (
+                            <ProductCard key={item.id} product={item} />
+                        ))}
+                    </div>
+                </section>
+            )}
         </div>
     );
 }

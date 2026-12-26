@@ -89,11 +89,67 @@ const deleteProduct = catchAsync(async (req: Request, res: Response) => {
     });
 });
 
+const toggleLike = catchAsync(async (req: Request, res: Response) => {
+    const data = await productService.toggleLike(req.user.id, req.params.id as string);
+    sendResponse(res, { status: status.OK, success: true, message: data.liked ? "Liked" : "Unliked", data });
+});
+
+const getMyLikes = catchAsync(async (req: Request, res: Response) => {
+    const data = await productService.getMyLikes(req.user.id);
+    sendResponse(res, { status: status.OK, success: true, message: "My likes fetched", data });
+});
+
+const recordView = catchAsync(async (req: Request, res: Response) => {
+    const data = await productService.recordView(req.params.id as string);
+    sendResponse(res, { status: status.OK, success: true, message: "View recorded", data });
+});
+
+const getRecommended = catchAsync(async (req: Request, res: Response) => {
+    const data = await productService.getRecommended(req.query);
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=30");
+    sendResponse(res, { status: status.OK, success: true, message: "Recommended products fetched", data });
+});
+
+const getReviews = catchAsync(async (req: Request, res: Response) => {
+    const data = await productService.getReviews(req.params.id as string);
+    sendResponse(res, { status: status.OK, success: true, message: "Reviews fetched", data });
+});
+const upsertReview = catchAsync(async (req: Request, res: Response) => {
+    const data = await productService.upsertReview(req.user.id, req.params.id as string, req.body);
+    sendResponse(res, { status: status.OK, success: true, message: "Review saved", data });
+});
+const deleteReview = catchAsync(async (req: Request, res: Response) => {
+    const data = await productService.deleteReview(req.user, req.params.id as string, req.params.reviewId as string);
+    sendResponse(res, { status: status.OK, success: true, message: "Review deleted", data });
+});
+const getComments = catchAsync(async (req: Request, res: Response) => {
+    const data = await productService.getComments(req.params.id as string);
+    sendResponse(res, { status: status.OK, success: true, message: "Comments fetched", data });
+});
+const createComment = catchAsync(async (req: Request, res: Response) => {
+    const data = await productService.createComment(req.user.id, req.params.id as string, req.body);
+    sendResponse(res, { status: status.CREATED, success: true, message: "Comment posted", data });
+});
+const deleteComment = catchAsync(async (req: Request, res: Response) => {
+    const data = await productService.deleteComment(req.user, req.params.id as string, req.params.commentId as string);
+    sendResponse(res, { status: status.OK, success: true, message: "Comment deleted", data });
+});
+
 export const productController = {
     createProduct,
     getAllProducts,
     getProductById,
     updateProduct,
     deleteProduct,
-    searchProducts
+    searchProducts,
+    toggleLike,
+    getMyLikes,
+    recordView,
+    getRecommended,
+    getReviews,
+    upsertReview,
+    deleteReview,
+    getComments,
+    createComment,
+    deleteComment
 };

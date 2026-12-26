@@ -28,6 +28,11 @@ const nextConfig: NextConfig = {
           destination: `${backendUrl}/api/v1/notifications/:path*`,
         },
         {
+          // Like/view/recommended client theke same-origin-e backend-e jay
+          source: "/api/products/:path*",
+          destination: `${backendUrl}/api/v1/products/:path*`,
+        },
+        {
           source: "/api/health",
           destination: `${backendUrl}/health`,
         },

@@ -2706,13 +2706,272 @@ var deleteProduct = async (id, user) => {
   await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
   return data;
 };
+var toggleLike = async (userId, productId) => {
+  const product = await prisma.product.findFirst({
+    where: { id: productId, isDeleted: false },
+    select: { id: true }
+  });
+  if (!product)
+    throw new AppError(status7.NOT_FOUND, "Product not found");
+  const existing = await prisma.productLike.findUnique({
+    where: { userId_productId: { userId, productId } },
+    select: { id: true }
+  });
+  const [, updated] = await prisma.$transaction([
+    existing ? prisma.productLike.delete({ where: { id: existing.id } }) : prisma.productLike.create({ data: { userId, productId } }),
+    prisma.product.update({
+      where: { id: productId },
+      data: { likeCount: existing ? { decrement: 1 } : { increment: 1 } },
+      select: { likeCount: true }
+    })
+  ]);
+  const likeCount = Math.max(0, updated.likeCount);
+  if (updated.likeCount < 0) {
+    await prisma.product.update({ where: { id: productId }, data: { likeCount: 0 } });
+  }
+  return { liked: !existing, likeCount };
+};
+var getMyLikes = async (userId) => {
+  const rows = await prisma.productLike.findMany({
+    where: { userId },
+    select: { productId: true },
+    orderBy: { createdAt: "desc" },
+    take: 500
+  });
+  return rows.map((row) => row.productId);
+};
+var recordView = async (productId) => {
+  const updated = await prisma.product.updateMany({
+    where: { id: productId, isDeleted: false },
+    data: { viewCount: { increment: 1 } }
+  });
+  if (updated.count === 0)
+    throw new AppError(status7.NOT_FOUND, "Product not found");
+  return { ok: true };
+};
+var getRecommended = async (query = {}) => {
+  const limit = Math.min(24, Math.max(1, Number(query.limit) || 12));
+  const location = typeof query.location === "string" ? query.location.trim().slice(0, 80) : "";
+  const categoryId = typeof query.categoryId === "string" ? query.categoryId : "";
+  const excludeId = typeof query.excludeId === "string" ? query.excludeId : "";
+  const version = await getCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  const cacheKey = `products-recommended:v${version}:${JSON.stringify({ limit, location: location.toLowerCase(), categoryId, excludeId })}`;
+  const cached = await cacheGet(cacheKey);
+  if (cached)
+    return cached;
+  const rows = await prisma.$queryRaw`
+        SELECT p."id",
+            (
+                COALESCE(sales.cnt, 0) * 50
+                + p."likeCount" * 10
+                + p."ratingAvg" * LN(1 + p."ratingCount") * 8
+                + LN(1 + p."viewCount") * 5
+                + 20 * EXP(-EXTRACT(EPOCH FROM (NOW() - p."createdAt")) / 86400 / 14)
+                + CASE WHEN ${location} <> '' AND p."location" ILIKE '%' || ${location} || '%' THEN 25 ELSE 0 END
+                + CASE WHEN ${categoryId} <> '' AND p."categoryId" = ${categoryId} THEN 30 ELSE 0 END
+            )::float AS score
+        FROM "product" p
+        LEFT JOIN (
+            SELECT oi."productId", COUNT(*)::int AS cnt
+            FROM "order_item" oi
+            JOIN "order" o ON o."id" = oi."orderId"
+            WHERE o."status" IN ('PAID', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED')
+            GROUP BY oi."productId"
+        ) sales ON sales."productId" = p."id"
+        WHERE p."isDeleted" = false
+          AND p."status" = 'ACTIVE'
+          AND (${excludeId} = '' OR p."id" <> ${excludeId})
+        ORDER BY score DESC, p."createdAt" DESC
+        LIMIT ${limit}
+    `;
+  if (rows.length === 0)
+    return [];
+  const products = await prisma.product.findMany({
+    where: { id: { in: rows.map((row) => row.id) } },
+    include: {
+      seller: { select: { id: true, name: true, image: true } },
+      category: { select: { id: true, name: true } }
+    }
+  });
+  const byId = new Map(products.map((product) => [product.id, product]));
+  const data = rows.map((row) => byId.get(row.id)).filter(Boolean).map((product) => ({
+    ...product,
+    description: product.description.length > 280 ? `${product.description.slice(0, 280)}…` : product.description
+  }));
+  await cacheSet(cacheKey, data, 60);
+  return data;
+};
+var recomputeRating = async (productId) => {
+  const agg = await prisma.productReview.aggregate({
+    where: { productId },
+    _avg: { rating: true },
+    _count: { rating: true }
+  });
+  const ratingAvg = agg._avg.rating ?? 0;
+  const ratingCount = agg._count.rating;
+  await prisma.product.update({
+    where: { id: productId },
+    data: { ratingAvg, ratingCount }
+  });
+  return { ratingAvg, ratingCount };
+};
+var getReviews = async (productId) => {
+  const reviews = await prisma.productReview.findMany({
+    where: { productId },
+    include: { user: { select: { id: true, name: true, image: true } } },
+    orderBy: { createdAt: "desc" },
+    take: 100
+  });
+  return reviews;
+};
+var upsertReview = async (userId, productId, payload) => {
+  const rating = Number(payload.rating);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    throw new AppError(status7.BAD_REQUEST, "Rating must be between 1 and 5");
+  }
+  const text = typeof payload.text === "string" ? payload.text.trim().slice(0, 1000) : "";
+  const product = await prisma.product.findFirst({
+    where: { id: productId, isDeleted: false },
+    select: { id: true, sellerId: true, productTitle: true }
+  });
+  if (!product)
+    throw new AppError(status7.NOT_FOUND, "Product not found");
+  if (product.sellerId === userId) {
+    throw new AppError(status7.FORBIDDEN, "You cannot review your own product");
+  }
+  const existing = await prisma.productReview.findUnique({
+    where: { userId_productId: { userId, productId } },
+    select: { id: true }
+  });
+  const review = await prisma.productReview.upsert({
+    where: { userId_productId: { userId, productId } },
+    create: { userId, productId, rating, text: text || null },
+    update: { rating, text: text || null },
+    include: { user: { select: { id: true, name: true, image: true } } }
+  });
+  const summary = await recomputeRating(productId);
+  if (!existing) {
+    await notifyUsers([
+      {
+        userId: product.sellerId,
+        type: "PRODUCT_REVIEW",
+        title: "New review on your product",
+        message: `${product.productTitle} got a ${rating}-star review.`,
+        link: `/products/${productId}`,
+        dedupeKey: `review:${review.id}`
+      }
+    ]).catch(() => {
+      return;
+    });
+  }
+  return { review, ...summary };
+};
+var deleteReview = async (user, productId, reviewId) => {
+  const review = await prisma.productReview.findFirst({
+    where: { id: reviewId, productId },
+    select: { id: true, userId: true }
+  });
+  if (!review)
+    throw new AppError(status7.NOT_FOUND, "Review not found");
+  if (review.userId !== user.id && !isAdmin(user.role)) {
+    throw new AppError(status7.FORBIDDEN, "You can only delete your own review");
+  }
+  await prisma.productReview.delete({ where: { id: reviewId } });
+  const summary = await recomputeRating(productId);
+  return { deleted: true, ...summary };
+};
+var commentInclude = {
+  user: { select: { id: true, name: true, image: true } }
+};
+var getComments = async (productId) => {
+  return prisma.productComment.findMany({
+    where: { productId, parentId: null },
+    include: {
+      ...commentInclude,
+      replies: {
+        include: commentInclude,
+        orderBy: { createdAt: "asc" }
+      }
+    },
+    orderBy: { createdAt: "desc" },
+    take: 100
+  });
+};
+var createComment = async (userId, productId, payload) => {
+  const text = typeof payload.text === "string" ? payload.text.trim().slice(0, 1000) : "";
+  if (!text)
+    throw new AppError(status7.BAD_REQUEST, "Comment cannot be empty");
+  const product = await prisma.product.findFirst({
+    where: { id: productId, isDeleted: false },
+    select: { id: true, sellerId: true, productTitle: true }
+  });
+  if (!product)
+    throw new AppError(status7.NOT_FOUND, "Product not found");
+  let parentId = null;
+  let parentAuthorId = null;
+  if (typeof payload.parentId === "string" && payload.parentId) {
+    const parent = await prisma.productComment.findFirst({
+      where: { id: payload.parentId, productId },
+      select: { id: true, parentId: true, userId: true }
+    });
+    if (!parent)
+      throw new AppError(status7.BAD_REQUEST, "Parent comment not found");
+    parentId = parent.parentId ?? parent.id;
+    parentAuthorId = parent.userId;
+  }
+  const comment = await prisma.productComment.create({
+    data: { userId, productId, parentId, text },
+    include: commentInclude
+  });
+  const notifyTargets = new Set;
+  if (product.sellerId !== userId)
+    notifyTargets.add(product.sellerId);
+  if (parentAuthorId && parentAuthorId !== userId)
+    notifyTargets.add(parentAuthorId);
+  if (notifyTargets.size > 0) {
+    await notifyUsers([...notifyTargets].map((targetId) => ({
+      userId: targetId,
+      type: parentId ? "COMMENT_REPLY" : "PRODUCT_COMMENT",
+      title: parentId ? "Reply to your comment" : "New comment on your product",
+      message: `${product.productTitle}: ${text.slice(0, 80)}`,
+      link: `/products/${productId}`,
+      dedupeKey: `comment:${comment.id}:${targetId}`
+    }))).catch(() => {
+      return;
+    });
+  }
+  return comment;
+};
+var deleteComment = async (user, productId, commentId) => {
+  const comment = await prisma.productComment.findFirst({
+    where: { id: commentId, productId },
+    select: { id: true, userId: true }
+  });
+  if (!comment)
+    throw new AppError(status7.NOT_FOUND, "Comment not found");
+  if (comment.userId !== user.id && !isAdmin(user.role)) {
+    throw new AppError(status7.FORBIDDEN, "You can only delete your own comment");
+  }
+  await prisma.productComment.delete({ where: { id: commentId } });
+  return { deleted: true };
+};
 var productService = {
   createProduct,
   getAllProducts,
   getProductById,
   updateProduct,
   deleteProduct,
-  searchProducts
+  searchProducts,
+  toggleLike,
+  getMyLikes,
+  recordView,
+  getRecommended,
+  getReviews,
+  upsertReview,
+  deleteReview,
+  getComments,
+  createComment,
+  deleteComment
 };
 
 // src/modules/product/product.controller.ts
@@ -2780,13 +3039,64 @@ var deleteProduct2 = catchAsync(async (req, res) => {
     data
   });
 });
+var toggleLike2 = catchAsync(async (req, res) => {
+  const data = await productService.toggleLike(req.user.id, req.params.id);
+  sendResponse(res, { status: status8.OK, success: true, message: data.liked ? "Liked" : "Unliked", data });
+});
+var getMyLikes2 = catchAsync(async (req, res) => {
+  const data = await productService.getMyLikes(req.user.id);
+  sendResponse(res, { status: status8.OK, success: true, message: "My likes fetched", data });
+});
+var recordView2 = catchAsync(async (req, res) => {
+  const data = await productService.recordView(req.params.id);
+  sendResponse(res, { status: status8.OK, success: true, message: "View recorded", data });
+});
+var getRecommended2 = catchAsync(async (req, res) => {
+  const data = await productService.getRecommended(req.query);
+  res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=30");
+  sendResponse(res, { status: status8.OK, success: true, message: "Recommended products fetched", data });
+});
+var getReviews2 = catchAsync(async (req, res) => {
+  const data = await productService.getReviews(req.params.id);
+  sendResponse(res, { status: status8.OK, success: true, message: "Reviews fetched", data });
+});
+var upsertReview2 = catchAsync(async (req, res) => {
+  const data = await productService.upsertReview(req.user.id, req.params.id, req.body);
+  sendResponse(res, { status: status8.OK, success: true, message: "Review saved", data });
+});
+var deleteReview2 = catchAsync(async (req, res) => {
+  const data = await productService.deleteReview(req.user, req.params.id, req.params.reviewId);
+  sendResponse(res, { status: status8.OK, success: true, message: "Review deleted", data });
+});
+var getComments2 = catchAsync(async (req, res) => {
+  const data = await productService.getComments(req.params.id);
+  sendResponse(res, { status: status8.OK, success: true, message: "Comments fetched", data });
+});
+var createComment2 = catchAsync(async (req, res) => {
+  const data = await productService.createComment(req.user.id, req.params.id, req.body);
+  sendResponse(res, { status: status8.CREATED, success: true, message: "Comment posted", data });
+});
+var deleteComment2 = catchAsync(async (req, res) => {
+  const data = await productService.deleteComment(req.user, req.params.id, req.params.commentId);
+  sendResponse(res, { status: status8.OK, success: true, message: "Comment deleted", data });
+});
 var productController = {
   createProduct: createProduct2,
   getAllProducts: getAllProducts2,
   getProductById: getProductById2,
   updateProduct: updateProduct2,
   deleteProduct: deleteProduct2,
-  searchProducts: searchProducts2
+  searchProducts: searchProducts2,
+  toggleLike: toggleLike2,
+  getMyLikes: getMyLikes2,
+  recordView: recordView2,
+  getRecommended: getRecommended2,
+  getReviews: getReviews2,
+  upsertReview: upsertReview2,
+  deleteReview: deleteReview2,
+  getComments: getComments2,
+  createComment: createComment2,
+  deleteComment: deleteComment2
 };
 
 // src/modules/product/product.route.ts
@@ -2857,7 +3167,17 @@ var productValidation = {
 var router2 = Router2();
 router2.get("/", productController.getAllProducts);
 router2.get("/search", productController.searchProducts);
+router2.get("/recommended", productController.getRecommended);
+router2.get("/likes/mine", checkAuth(Role7.SUPER_ADMIN, Role7.CX_ADMIN, Role7.CUSTOMER), productController.getMyLikes);
 router2.get("/:id", productController.getProductById);
+router2.post("/:id/like", checkAuth(Role7.SUPER_ADMIN, Role7.CX_ADMIN, Role7.CUSTOMER), productController.toggleLike);
+router2.post("/:id/view", productController.recordView);
+router2.get("/:id/reviews", productController.getReviews);
+router2.post("/:id/reviews", checkAuth(Role7.SUPER_ADMIN, Role7.CX_ADMIN, Role7.CUSTOMER), productController.upsertReview);
+router2.delete("/:id/reviews/:reviewId", checkAuth(Role7.SUPER_ADMIN, Role7.CX_ADMIN, Role7.CUSTOMER), productController.deleteReview);
+router2.get("/:id/comments", productController.getComments);
+router2.post("/:id/comments", checkAuth(Role7.SUPER_ADMIN, Role7.CX_ADMIN, Role7.CUSTOMER), productController.createComment);
+router2.delete("/:id/comments/:commentId", checkAuth(Role7.SUPER_ADMIN, Role7.CX_ADMIN, Role7.CUSTOMER), productController.deleteComment);
 router2.post("/", checkAuth(Role7.SUPER_ADMIN, Role7.CX_ADMIN, Role7.CUSTOMER), validateRequest(productValidation.createProductSchema), productController.createProduct);
 router2.patch("/:id", checkAuth(Role7.SUPER_ADMIN, Role7.CX_ADMIN, Role7.CUSTOMER), validateRequest(productValidation.updateProductSchema), productController.updateProduct);
 router2.delete("/:id", checkAuth(Role7.SUPER_ADMIN, Role7.CX_ADMIN, Role7.CUSTOMER), productController.deleteProduct);

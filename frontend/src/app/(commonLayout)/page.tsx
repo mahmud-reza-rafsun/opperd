@@ -6,6 +6,7 @@ import HeroBanner from "@/components/Layout/Banner/HeroBanner";
 import BannerHero from "@/components/Layout/BannerHero/BannerHero";
 import Category from "@/components/Layout/Category/Category";
 import Products from "@/components/Layout/Products/Products";
+import SuggestedProducts from "@/components/Layout/Products/SuggestedProducts";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -49,6 +50,8 @@ export default function Home() {
         <main className="min-w-0 overflow-x-clip">
             <HeroBanner />
             <Category />
+
+            <SuggestedProducts />
 
             <section className="container mx-auto px-4 pt-4 sm:px-5 lg:px-0">
                 <div className="flex flex-wrap items-center justify-between gap-3">

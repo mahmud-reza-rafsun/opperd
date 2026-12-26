@@ -18,6 +18,9 @@ model Product {
   isDeleted        Boolean          @default(false)
   deletedAt        DateTime?
   viewCount        Int              @default(0)
+  likeCount        Int              @default(0)
+  ratingAvg        Float            @default(0)
+  ratingCount      Int              @default(0)
   expiresAt        DateTime?
 
   createdAt DateTime @default(now())
@@ -29,6 +32,9 @@ model Product {
   payments   Payment[]
   cartItems  CartItem[]
   orderItems OrderItem[]
+  likes      ProductLike[]
+  reviews    ProductReview[]
+  comments   ProductComment[]
 
   @@index([sellerId, status, productTitle])
   @@index([sellerId, createdAt])
@@ -38,5 +44,63 @@ model Product {
   @@index([isDeleted, status, createdAt])
   @@index([isFeatured, status, createdAt])
   @@index([status, isDeleted, price])
+  @@index([status, isDeleted, likeCount])
+  @@index([status, isDeleted, viewCount])
   @@map("product")
+}
+
+// Real like: ek user ek product-e ekbar-i like dite parbe.
+// likeCount product-e denormalized, card-e count instant dekhano jay.
+model ProductLike {
+  id        String   @id @default(uuid())
+  userId    String
+  productId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@index([productId, createdAt])
+  @@index([userId, createdAt])
+  @@map("product_like")
+}
+
+// Review: ek user ek product-e ekta review, edit kora jay.
+// ratingAvg/ratingCount product-e denormalized — card-e star instant.
+model ProductReview {
+  id        String   @id @default(uuid())
+  userId    String
+  productId String
+  rating    Int
+  text      String?  @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@index([productId, createdAt])
+  @@map("product_review")
+}
+
+// Comment shudhu product detail page-e, reply ek level nested.
+model ProductComment {
+  id        String   @id @default(uuid())
+  userId    String
+  productId String
+  parentId  String?
+  text      String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  parent  ProductComment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies ProductComment[] @relation("CommentReplies")
+
+  @@index([productId, parentId, createdAt])
+  @@index([userId, createdAt])
+  @@map("product_comment")
 }

@@ -1,13 +1,13 @@
 'use client';
 
-// Feed-style product card: upore seller row, compact chobi (4/3),
-// like/save action row. Like/save shudhu localStorage-e thake
-// (useProductReactions) — backend API ekhono nai.
+// Feed-style product card: upore seller row, compact chobi (4/3).
+// Price-er dan pashe heart + like count (Instagram style), like
+// backend-e save hoy, optimistic instant update, guest hole login.
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { Bookmark, Check, Heart, MapPin, ShoppingCart, Zap } from 'lucide-react';
+import { Bookmark, Check, Heart, MapPin, ShoppingCart, Star, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -20,6 +20,9 @@ import { useCart } from '@/hooks/useCart';
 import { useProductReactions } from '@/hooks/useProductReactions';
 import { useLanguage } from '@/hooks/useLanguage';
 import { useCurrencyVersion } from '@/lib/currency';
+import { isDemoId, syncMyLikes, toggleLikeApi } from '@/lib/product-likes';
+import { formatCount } from '@/lib/format-count';
+import { useUser } from '@/hooks/useUser';
 
 export default function ProductCard({ product }: { product: ProductItem }) {
     useCurrencyVersion(); // location currency bodlale price update
@@ -32,6 +35,17 @@ export default function ProductCard({ product }: { product: ProductItem }) {
     const toggleLike = useProductReactions((state) => state.toggleLike);
     const like = useProductReactions((state) => state.like);
     const toggleSave = useProductReactions((state) => state.toggleSave);
+    const { user, loading: userLoading } = useUser();
+    const [likeCount, setLikeCount] = useState(product.likeCount ?? 0);
+    const [likeBusy, setLikeBusy] = useState(false);
+
+    useEffect(() => {
+        setLikeCount(product.likeCount ?? 0);
+    }, [product.likeCount]);
+
+    useEffect(() => {
+        if (user) void syncMyLikes();
+    }, [user]);
 
     const href = `/products/${product.id}`;
     const image = parseProductImages(product.images, product.thumbnail)[0] || '/logo.png';
@@ -60,6 +74,39 @@ export default function ProductCard({ product }: { product: ProductItem }) {
         [],
     );
 
+    // Like: instant optimistic, backend pichone. Guest hole login-e
+    // pathai (fire eshe ekhanei thakbe). Demo card-e local-i thake.
+    const handleLike = async (onlyLike = false) => {
+        if (onlyLike && liked) return;
+        if (isDemoId(product.id)) {
+            if (onlyLike) like(product.id);
+            else toggleLike(product.id);
+            setLikeCount((count) =>
+                Math.max(0, count + (onlyLike ? 1 : liked ? -1 : 1)),
+            );
+            return;
+        }
+        if (!userLoading && !user) {
+            router.push(`/login?redirect=${encodeURIComponent(href)}`);
+            return;
+        }
+        if (likeBusy) return;
+        setLikeBusy(true);
+        const wasLiked = liked;
+        toggleLike(product.id);
+        setLikeCount((count) => Math.max(0, count + (wasLiked ? -1 : 1)));
+        const result = await toggleLikeApi(product.id);
+        if (result) {
+            setLikeCount(result.likeCount);
+            if (result.liked !== !wasLiked) toggleLike(product.id);
+        } else {
+            toggleLike(product.id);
+            setLikeCount((count) => Math.max(0, count + (wasLiked ? 1 : -1)));
+            toast.error('Could not update like. Please try again.');
+        }
+        setLikeBusy(false);
+    };
+
     const addToCart = (): boolean => {
         const snapshot = useCart.getState().items;
         try {
@@ -86,7 +133,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
             // double-tap: navigation batil, like + majhkhane heart burst
             clearTimeout(tapTimer.current);
             tapTimer.current = null;
-            like(product.id);
+            void handleLike(true);
             setBurstKey((key) => key + 1);
             if (burstTimer.current) clearTimeout(burstTimer.current);
             burstTimer.current = setTimeout(() => setBurstKey(0), 750);
@@ -155,25 +202,8 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                     </button>
                 </CardContent>
 
-                {/* Like / save action row */}
-                <div className="flex items-center justify-between px-1.5 pt-0.5 sm:px-2">
-                    <button
-                        type="button"
-                        onClick={() => toggleLike(product.id)}
-                        aria-pressed={liked}
-                        aria-label={liked ? `Unlike ${product.productTitle}` : `Like ${product.productTitle}`}
-                        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
-                    >
-                        <Heart
-                            key={liked ? 'liked' : 'unliked'}
-                            className={cn(
-                                'h-5 w-5 transition-colors',
-                                liked
-                                    ? 'heart-pop fill-blue-600 text-blue-600 dark:fill-blue-400 dark:text-blue-400'
-                                    : 'text-foreground',
-                            )}
-                        />
-                    </button>
+                {/* Save action row — like price-er dan pashe */}
+                <div className="flex items-center justify-end px-1.5 pt-0.5 sm:px-2">
                     <button
                         type="button"
                         onClick={() => toggleSave(product.id)}
@@ -202,10 +232,39 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                     <p className="mt-0.5 hidden line-clamp-1 text-xs break-words text-muted-foreground sm:block">
                         {product.description || 'Second-hand product in good condition.'}
                     </p>
-                    <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <span className="text-base font-semibold break-all text-foreground sm:text-lg">
+                    {(product.ratingCount ?? 0) > 0 && (
+                        <p className="mt-1 flex items-center gap-1 text-xs font-medium">
+                            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                            <span>{(product.ratingAvg ?? 0).toFixed(1)}</span>
+                            <span className="text-muted-foreground">
+                                ({formatCount(product.ratingCount ?? 0)})
+                            </span>
+                        </p>
+                    )}
+                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                        <span className="min-w-0 text-base font-semibold break-all text-foreground sm:text-lg">
                             {formatPrice(product.price, product.currency)}
                         </span>
+                        <button
+                            type="button"
+                            onClick={() => void handleLike()}
+                            aria-pressed={liked}
+                            aria-label={liked ? `Unlike ${product.productTitle}` : `Like ${product.productTitle}`}
+                            className="flex shrink-0 cursor-pointer flex-col items-center gap-0 rounded-full px-1.5 py-0.5 transition-colors hover:bg-blue-50 dark:hover:bg-blue-950"
+                        >
+                            <Heart
+                                key={liked ? 'liked' : 'unliked'}
+                                className={cn(
+                                    'h-5 w-5 transition-colors',
+                                    liked
+                                        ? 'heart-pop fill-blue-600 text-blue-600 dark:fill-blue-400 dark:text-blue-400'
+                                        : 'text-foreground',
+                                )}
+                            />
+                            <span className="text-[11px] leading-tight font-medium tabular-nums text-foreground">
+                                {formatCount(likeCount)}
+                            </span>
+                        </button>
                     </div>
                     <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] font-medium text-muted-foreground sm:text-xs">
                         {product.location ? (

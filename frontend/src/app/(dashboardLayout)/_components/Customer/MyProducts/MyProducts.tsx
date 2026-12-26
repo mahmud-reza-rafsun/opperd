@@ -4,6 +4,8 @@
 // status overlay, click-e product details. Data dashboard API thekei
 // ashe — demo product ekhane kokhonoi boshe na.
 import Link from "next/link";
+import { Heart } from "lucide-react";
+import { formatCount } from "@/lib/format-count";
 import { ProductThumb } from "@/components/orders/product-thumb";
 import { formatMoney, prettyStatus, type MyProduct } from "@/types/order.type";
 import { useCurrencyVersion } from '@/lib/currency';
@@ -35,8 +37,12 @@ export default function MyProducts({ products }: { products: MyProduct[] }) {
                         <span className="absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm sm:text-[11px]">
                             {prettyStatus(product.status)}
                         </span>
-                        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-2 pt-5 pb-1.5 text-xs font-medium text-white sm:text-sm">
-                            {formatMoney(product.price)}
+                        <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-1 bg-gradient-to-t from-black/70 to-transparent px-2 pt-5 pb-1.5 text-xs font-medium text-white sm:text-sm">
+                            <span className="flex items-center gap-0.5 text-[10px] sm:text-[11px]">
+                                <Heart className="h-3 w-3 fill-white" />
+                                {formatCount(product.likeCount ?? 0)}
+                            </span>
+                            <span className="truncate">{formatMoney(product.price)}</span>
                         </span>
                     </Link>
                 </li>

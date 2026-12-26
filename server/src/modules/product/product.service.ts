@@ -442,6 +442,309 @@ const deleteProduct = async (id: string, user: { id: string; role: Role }) => {
     return data;
 };
 
+
+// ---- Like (real backend, Instagram style) ----
+// Toggle: like thakle unlike, na thakle like. likeCount eki
+// transaction-e update hoy, tai count kokhono row-r sathe mismatch na.
+const toggleLike = async (userId: string, productId: string) => {
+    const product = await prisma.product.findFirst({
+        where: { id: productId, isDeleted: false },
+        select: { id: true },
+    });
+    if (!product) throw new AppError(status.NOT_FOUND, "Product not found");
+
+    const existing = await prisma.productLike.findUnique({
+        where: { userId_productId: { userId, productId } },
+        select: { id: true },
+    });
+
+    const [, updated] = await prisma.$transaction([
+        existing
+            ? prisma.productLike.delete({ where: { id: existing.id } })
+            : prisma.productLike.create({ data: { userId, productId } }),
+        prisma.product.update({
+            where: { id: productId },
+            data: { likeCount: existing ? { decrement: 1 } : { increment: 1 } },
+            select: { likeCount: true },
+        }),
+    ]);
+    // Negative hote dibo na (purono data mismatch thakleo)
+    const likeCount = Math.max(0, updated.likeCount);
+    if (updated.likeCount < 0) {
+        await prisma.product.update({ where: { id: productId }, data: { likeCount: 0 } });
+    }
+    return { liked: !existing, likeCount };
+};
+
+const getMyLikes = async (userId: string) => {
+    const rows = await prisma.productLike.findMany({
+        where: { userId },
+        select: { productId: true },
+        orderBy: { createdAt: "desc" },
+        take: 500,
+    });
+    return rows.map((row) => row.productId);
+};
+
+// Click/view track: detail page khulle ekbar count bare.
+// Frontend session-e ekbar-i pathay, tai refresh-e fule na.
+const recordView = async (productId: string) => {
+    const updated = await prisma.product.updateMany({
+        where: { id: productId, isDeleted: false },
+        data: { viewCount: { increment: 1 } },
+    });
+    if (updated.count === 0) throw new AppError(status.NOT_FOUND, "Product not found");
+    return { ok: true };
+};
+
+// ---- Recommendation algorithm ----
+// Score = sell*50 + like*10 + ratingAvg*log(1+reviewCount)*8
+// + log(1+view)*5 + recency + nearby boost.
+// Sell sobcheye boro signal, tarpor like, tarpor click/view.
+// Recency: notun product 20 point diye suru, 14 dine ordhek hoye jay
+// (exponential decay) — purono popular product-o upore thakte pare,
+// notun product-o sujog pay. Location match hole +25 (nearby first).
+// DB-side ekta query-te score + sort, tarpor id diye product ene
+// score order-e sajano — N+1 nai, index use hoy.
+const getRecommended = async (query: Record<string, unknown> = {}) => {
+    const limit = Math.min(24, Math.max(1, Number(query.limit) || 12));
+    const location =
+        typeof query.location === "string" ? query.location.trim().slice(0, 80) : "";
+    const categoryId =
+        typeof query.categoryId === "string" ? query.categoryId : "";
+    const excludeId = typeof query.excludeId === "string" ? query.excludeId : "";
+
+    const version = await getCacheVersion(PRODUCT_CACHE_NAMESPACE);
+    const cacheKey = `products-recommended:v${version}:${JSON.stringify({ limit, location: location.toLowerCase(), categoryId, excludeId })}`;
+    const cached = await cacheGet<unknown[]>(cacheKey);
+    if (cached) return cached;
+
+    const rows = await prisma.$queryRaw<Array<{ id: string; score: number }>>`
+        SELECT p."id",
+            (
+                COALESCE(sales.cnt, 0) * 50
+                + p."likeCount" * 10
+                + p."ratingAvg" * LN(1 + p."ratingCount") * 8
+                + LN(1 + p."viewCount") * 5
+                + 20 * EXP(-EXTRACT(EPOCH FROM (NOW() - p."createdAt")) / 86400 / 14)
+                + CASE WHEN ${location} <> '' AND p."location" ILIKE '%' || ${location} || '%' THEN 25 ELSE 0 END
+                + CASE WHEN ${categoryId} <> '' AND p."categoryId" = ${categoryId} THEN 30 ELSE 0 END
+            )::float AS score
+        FROM "product" p
+        LEFT JOIN (
+            SELECT oi."productId", COUNT(*)::int AS cnt
+            FROM "order_item" oi
+            JOIN "order" o ON o."id" = oi."orderId"
+            WHERE o."status" IN ('PAID', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED')
+            GROUP BY oi."productId"
+        ) sales ON sales."productId" = p."id"
+        WHERE p."isDeleted" = false
+          AND p."status" = 'ACTIVE'
+          AND (${excludeId} = '' OR p."id" <> ${excludeId})
+        ORDER BY score DESC, p."createdAt" DESC
+        LIMIT ${limit}
+    `;
+    if (rows.length === 0) return [];
+
+    const products = await prisma.product.findMany({
+        where: { id: { in: rows.map((row) => row.id) } },
+        include: {
+            seller: { select: { id: true, name: true, image: true } },
+            category: { select: { id: true, name: true } },
+        },
+    });
+    const byId = new Map(products.map((product) => [product.id, product]));
+    const data = rows
+        .map((row) => byId.get(row.id))
+        .filter(Boolean)
+        .map((product) => ({
+            ...product!,
+            description:
+                product!.description.length > 280
+                    ? `${product!.description.slice(0, 280)}…`
+                    : product!.description,
+        }));
+    await cacheSet(cacheKey, data, 60);
+    return data;
+};
+
+
+// ---- Review (star rating) ----
+const recomputeRating = async (productId: string) => {
+    const agg = await prisma.productReview.aggregate({
+        where: { productId },
+        _avg: { rating: true },
+        _count: { rating: true },
+    });
+    const ratingAvg = agg._avg.rating ?? 0;
+    const ratingCount = agg._count.rating;
+    await prisma.product.update({
+        where: { id: productId },
+        data: { ratingAvg, ratingCount },
+    });
+    return { ratingAvg, ratingCount };
+};
+
+const getReviews = async (productId: string) => {
+    const reviews = await prisma.productReview.findMany({
+        where: { productId },
+        include: { user: { select: { id: true, name: true, image: true } } },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+    });
+    return reviews;
+};
+
+const upsertReview = async (
+    userId: string,
+    productId: string,
+    payload: { rating?: unknown; text?: unknown },
+) => {
+    const rating = Number(payload.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+        throw new AppError(status.BAD_REQUEST, "Rating must be between 1 and 5");
+    }
+    const text =
+        typeof payload.text === "string" ? payload.text.trim().slice(0, 1000) : "";
+    const product = await prisma.product.findFirst({
+        where: { id: productId, isDeleted: false },
+        select: { id: true, sellerId: true, productTitle: true },
+    });
+    if (!product) throw new AppError(status.NOT_FOUND, "Product not found");
+    if (product.sellerId === userId) {
+        throw new AppError(status.FORBIDDEN, "You cannot review your own product");
+    }
+    const existing = await prisma.productReview.findUnique({
+        where: { userId_productId: { userId, productId } },
+        select: { id: true },
+    });
+    const review = await prisma.productReview.upsert({
+        where: { userId_productId: { userId, productId } },
+        create: { userId, productId, rating, text: text || null },
+        update: { rating, text: text || null },
+        include: { user: { select: { id: true, name: true, image: true } } },
+    });
+    const summary = await recomputeRating(productId);
+    if (!existing) {
+        await notifyUsers([
+            {
+                userId: product.sellerId,
+                type: "PRODUCT_REVIEW",
+                title: "New review on your product",
+                message: `${product.productTitle} got a ${rating}-star review.`,
+                link: `/products/${productId}`,
+                dedupeKey: `review:${review.id}`,
+            },
+        ]).catch(() => undefined);
+    }
+    return { review, ...summary };
+};
+
+const deleteReview = async (
+    user: { id: string; role: Role },
+    productId: string,
+    reviewId: string,
+) => {
+    const review = await prisma.productReview.findFirst({
+        where: { id: reviewId, productId },
+        select: { id: true, userId: true },
+    });
+    if (!review) throw new AppError(status.NOT_FOUND, "Review not found");
+    if (review.userId !== user.id && !isAdmin(user.role)) {
+        throw new AppError(status.FORBIDDEN, "You can only delete your own review");
+    }
+    await prisma.productReview.delete({ where: { id: reviewId } });
+    const summary = await recomputeRating(productId);
+    return { deleted: true, ...summary };
+};
+
+// ---- Comment + reply (shudhu detail page) ----
+const commentInclude = {
+    user: { select: { id: true, name: true, image: true } },
+} as const;
+
+const getComments = async (productId: string) => {
+    return prisma.productComment.findMany({
+        where: { productId, parentId: null },
+        include: {
+            ...commentInclude,
+            replies: {
+                include: commentInclude,
+                orderBy: { createdAt: "asc" },
+            },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+    });
+};
+
+const createComment = async (
+    userId: string,
+    productId: string,
+    payload: { text?: unknown; parentId?: unknown },
+) => {
+    const text =
+        typeof payload.text === "string" ? payload.text.trim().slice(0, 1000) : "";
+    if (!text) throw new AppError(status.BAD_REQUEST, "Comment cannot be empty");
+    const product = await prisma.product.findFirst({
+        where: { id: productId, isDeleted: false },
+        select: { id: true, sellerId: true, productTitle: true },
+    });
+    if (!product) throw new AppError(status.NOT_FOUND, "Product not found");
+
+    let parentId: string | null = null;
+    let parentAuthorId: string | null = null;
+    if (typeof payload.parentId === "string" && payload.parentId) {
+        const parent = await prisma.productComment.findFirst({
+            where: { id: payload.parentId, productId },
+            select: { id: true, parentId: true, userId: true },
+        });
+        if (!parent) throw new AppError(status.BAD_REQUEST, "Parent comment not found");
+        // Reply-r reply-o top comment-er nichei thakbe (ek level)
+        parentId = parent.parentId ?? parent.id;
+        parentAuthorId = parent.userId;
+    }
+
+    const comment = await prisma.productComment.create({
+        data: { userId, productId, parentId, text },
+        include: commentInclude,
+    });
+
+    const notifyTargets = new Set<string>();
+    if (product.sellerId !== userId) notifyTargets.add(product.sellerId);
+    if (parentAuthorId && parentAuthorId !== userId) notifyTargets.add(parentAuthorId);
+    if (notifyTargets.size > 0) {
+        await notifyUsers(
+            [...notifyTargets].map((targetId) => ({
+                userId: targetId,
+                type: parentId ? "COMMENT_REPLY" : "PRODUCT_COMMENT",
+                title: parentId ? "Reply to your comment" : "New comment on your product",
+                message: `${product.productTitle}: ${text.slice(0, 80)}`,
+                link: `/products/${productId}`,
+                dedupeKey: `comment:${comment.id}:${targetId}`,
+            })),
+        ).catch(() => undefined);
+    }
+    return comment;
+};
+
+const deleteComment = async (
+    user: { id: string; role: Role },
+    productId: string,
+    commentId: string,
+) => {
+    const comment = await prisma.productComment.findFirst({
+        where: { id: commentId, productId },
+        select: { id: true, userId: true },
+    });
+    if (!comment) throw new AppError(status.NOT_FOUND, "Comment not found");
+    if (comment.userId !== user.id && !isAdmin(user.role)) {
+        throw new AppError(status.FORBIDDEN, "You can only delete your own comment");
+    }
+    await prisma.productComment.delete({ where: { id: commentId } });
+    return { deleted: true };
+};
+
 export const productService = {
     createProduct,
     getAllProducts,
@@ -449,4 +752,14 @@ export const productService = {
     updateProduct,
     deleteProduct,
     searchProducts,
+    toggleLike,
+    getMyLikes,
+    recordView,
+    getRecommended,
+    getReviews,
+    upsertReview,
+    deleteReview,
+    getComments,
+    createComment,
+    deleteComment,
 };
