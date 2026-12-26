@@ -426,6 +426,7 @@ const JoinForm: React.FC = () => {
                             placeholder="Enter your full name"
                             icon={<UserIcon />}
                         />
+                        <div className="grid gap-5 sm:grid-cols-2">
                         <AuthField
                             id="email"
                             label="Email"
@@ -451,10 +452,12 @@ const JoinForm: React.FC = () => {
                             onRightIconClick={togglePasswordVisibility}
                             rightIconLabel={showPassword ? "Hide password" : "Show password"}
                         />
+                        </div>
 
 
                         {isSeller && (
                             <>
+                                <div className="grid gap-5 sm:grid-cols-2">
                                 <AuthField
                                     id="shopName"
                                     label="Shop Name"
@@ -477,6 +480,8 @@ const JoinForm: React.FC = () => {
                                     placeholder="Enter your phone number"
                                     icon={<Phone className="h-4 w-4" />}
                                 />
+                                </div>
+                                <div className="grid gap-5 sm:grid-cols-2">
                                 <div className="space-y-2">
                                     <label htmlFor="payoutMethod" className="block text-sm font-medium text-neutral-900 dark:text-white">
                                         Payout Method
@@ -542,6 +547,8 @@ const JoinForm: React.FC = () => {
                                         />
                                     </>
                                 )}
+                                </div>
+                                <div className="grid gap-5 sm:grid-cols-2">
                                 <AuthField
                                     id="address"
                                     label="Address"
@@ -564,6 +571,8 @@ const JoinForm: React.FC = () => {
                                     placeholder="Enter your city"
                                     icon={<MapPin className="h-4 w-4" />}
                                 />
+                                </div>
+                                <div className="grid gap-5 sm:grid-cols-2">
                                 <AuthField
                                     id="nidNumber"
                                     label="NID Number *"
@@ -582,6 +591,8 @@ const JoinForm: React.FC = () => {
                                     onChange={setNidCardFile}
                                     hint="Required for seller verification (KYC). Only Opperd admin can see it."
                                 />
+                                </div>
+                                <div className="grid gap-5 sm:grid-cols-2">
                                 <AuthField
                                     id="tradeLicenseNumber"
                                     label="Trade License Number"
@@ -599,6 +610,7 @@ const JoinForm: React.FC = () => {
                                     onChange={setTradeLicenseFile}
                                     hint="Required for Verified Seller. You can create your account with NID now and upload it later from seller settings."
                                 />
+                                </div>
                             </>
                         )}
 
