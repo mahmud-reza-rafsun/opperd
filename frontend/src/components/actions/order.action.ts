@@ -15,11 +15,12 @@ export interface PlaceOrderResult {
 async function startPayment(
     orderId: string,
     paymentMethod: PaymentMethodChoice,
+    buyerCountryCode?: string,
 ): Promise<{ redirectUrl?: string; error?: string }> {
     const res =
         paymentMethod === "STRIPE"
-            ? await orderService.createStripeCheckout(orderId)
-            : await orderService.initBkash(orderId);
+            ? await orderService.createStripeCheckout(orderId, buyerCountryCode)
+            : await orderService.initBkash(orderId, buyerCountryCode);
 
     if (res.error || !res.data) {
         const gateway = paymentMethod === "STRIPE" ? "Stripe" : "bKash";
@@ -88,7 +89,7 @@ export async function placeOrder(payload: CreateOrderPayload): Promise<PlaceOrde
     revalidatePath("/orders");
     revalidatePath("/dashboard");
 
-    const payment = await startPayment(orderId, payload.paymentMethod);
+    const payment = await startPayment(orderId, payload.paymentMethod, payload.buyerCountryCode);
     if (payment.error || !payment.redirectUrl) {
         return {
             success: false,
@@ -104,9 +105,10 @@ export async function placeOrder(payload: CreateOrderPayload): Promise<PlaceOrde
 export async function retryPayment(
     orderId: string,
     paymentMethod: PaymentMethodChoice,
+    buyerCountryCode?: string,
 ): Promise<PlaceOrderResult> {
     if (!orderId) return { success: false, error: "Order ID is missing." };
-    const payment = await startPayment(orderId, paymentMethod);
+    const payment = await startPayment(orderId, paymentMethod, buyerCountryCode);
     if (payment.error || !payment.redirectUrl) {
         return { success: false, orderId, error: payment.error };
     }

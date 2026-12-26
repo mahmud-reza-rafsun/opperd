@@ -10,6 +10,7 @@ export interface CreateOrderPayload {
     shippingPostalCode?: string;
     paymentMethod: PaymentMethodChoice;
     couponCode?: string;
+    buyerCountryCode?: string;
 }
 
 export const orderService = {
@@ -30,14 +31,17 @@ export const orderService = {
         }),
 
     // Stripe hosted checkout session -> { url }
-    createStripeCheckout: (orderId: string) =>
-        apiFetch("/payments/stripe/checkout", { method: "POST", body: { orderId } }),
+    createStripeCheckout: (orderId: string, buyerCountryCode?: string) =>
+        apiFetch("/payments/stripe/checkout", {
+            method: "POST",
+            body: { orderId, buyerCountryCode },
+        }),
 
     // bKash direct merchant (tokenized checkout) -> { gatewayUrl }
-    initBkash: (orderId: string) =>
+    initBkash: (orderId: string, buyerCountryCode?: string) =>
         apiFetch("/payments/bkash/create", {
             method: "POST",
-            body: { orderId },
+            body: { orderId, buyerCountryCode },
         }),
 
     // Admin refund: order er completed payment gateway diye ferot

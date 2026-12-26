@@ -3764,6 +3764,227 @@ var siteSettingService = {
   getOrderPricing
 };
 
+// src/modules/payment/currency.ts
+var COUNTRY_CURRENCY = {
+  BD: "BDT",
+  DE: "EUR",
+  AT: "EUR",
+  FR: "EUR",
+  ES: "EUR",
+  IT: "EUR",
+  NL: "EUR",
+  PT: "EUR",
+  IE: "EUR",
+  BE: "EUR",
+  FI: "EUR",
+  GR: "EUR",
+  LU: "EUR",
+  MT: "EUR",
+  SK: "EUR",
+  SI: "EUR",
+  EE: "EUR",
+  LV: "EUR",
+  LT: "EUR",
+  HR: "EUR",
+  CY: "EUR",
+  ME: "EUR",
+  AD: "EUR",
+  MC: "EUR",
+  SM: "EUR",
+  VA: "EUR",
+  GB: "GBP",
+  US: "USD",
+  CA: "CAD",
+  AU: "AUD",
+  NZ: "NZD",
+  AE: "AED",
+  SA: "SAR",
+  QA: "QAR",
+  KW: "KWD",
+  OM: "OMR",
+  BH: "BHD",
+  JO: "JOD",
+  LB: "LBP",
+  IQ: "IQD",
+  IL: "ILS",
+  PS: "ILS",
+  YE: "YER",
+  SY: "SYP",
+  EG: "EGP",
+  AL: "ALL",
+  MK: "MKD",
+  RS: "RSD",
+  BA: "BAM",
+  BY: "BYN",
+  MD: "MDL",
+  IS: "ISK",
+  LI: "CHF",
+  CH: "CHF",
+  SE: "SEK",
+  NO: "NOK",
+  DK: "DKK",
+  PL: "PLN",
+  CZ: "CZK",
+  HU: "HUF",
+  RO: "RON",
+  BG: "BGN",
+  UA: "UAH",
+  RU: "RUB",
+  TR: "TRY",
+  CN: "CNY",
+  TW: "TWD",
+  HK: "HKD",
+  JP: "JPY",
+  KR: "KRW",
+  IN: "INR",
+  PK: "PKR",
+  LK: "LKR",
+  NP: "NPR",
+  SG: "SGD",
+  MY: "MYR",
+  TH: "THB",
+  ID: "IDR",
+  PH: "PHP",
+  VN: "VND",
+  ZA: "ZAR",
+  NG: "NGN",
+  KE: "KES",
+  BR: "BRL",
+  MX: "MXN"
+};
+var FALLBACK_RATES = {
+  USD: 1,
+  BDT: 125,
+  EUR: 0.93,
+  GBP: 0.78,
+  CAD: 1.43,
+  AUD: 1.53,
+  AED: 3.67,
+  INR: 93,
+  JPY: 162,
+  CNY: 7.1,
+  KRW: 1450,
+  SGD: 1.3,
+  MYR: 4.1,
+  THB: 32,
+  IDR: 16700,
+  PHP: 59,
+  VND: 26300,
+  TRY: 42,
+  CHF: 0.8,
+  SEK: 9.4,
+  NOK: 10.2,
+  DKK: 7,
+  PLN: 3.6,
+  CZK: 20.8,
+  HUF: 330,
+  RON: 4.7,
+  BGN: 1.82,
+  UAH: 42,
+  RUB: 79,
+  ZAR: 16.7,
+  NGN: 1450,
+  KES: 129,
+  EGP: 47.5,
+  BRL: 5.5,
+  MXN: 18,
+  NZD: 1.72,
+  SAR: 3.75,
+  QAR: 3.64,
+  KWD: 0.31,
+  PKR: 280,
+  LKR: 308,
+  NPR: 143,
+  OMR: 0.38,
+  BHD: 0.38,
+  JOD: 0.71,
+  LBP: 89500,
+  IQD: 1310,
+  ILS: 3.2,
+  YER: 240,
+  SYP: 13000,
+  ALL: 83,
+  MKD: 57,
+  RSD: 109,
+  BAM: 1.82,
+  BYN: 3.3,
+  MDL: 17,
+  ISK: 138,
+  TWD: 32,
+  HKD: 7.8
+};
+var STRIPE_UNSUPPORTED = new Set([
+  "BDT",
+  "IQD",
+  "LBP",
+  "SYP",
+  "YER",
+  "BYN",
+  "MDL",
+  "MKD",
+  "RSD",
+  "BAM",
+  "ALL",
+  "PKR",
+  "LKR",
+  "NPR",
+  "NGN",
+  "KES",
+  "UAH",
+  "RUB"
+]);
+var ZERO_DECIMAL_CHARGE = new Set([
+  "BDT",
+  "JPY",
+  "KRW",
+  "VND",
+  "IDR",
+  "HUF",
+  "ISK",
+  "CLP",
+  "UGX"
+]);
+var buyerCurrencyForCountry = (countryCode) => {
+  if (!countryCode)
+    return null;
+  return COUNTRY_CURRENCY[countryCode.trim().toUpperCase()] ?? null;
+};
+var chargeCurrencyForBuyer = (buyerCurrency) => buyerCurrency === "BDT" ? "BDT" : STRIPE_UNSUPPORTED.has(buyerCurrency) ? "USD" : buyerCurrency;
+var ratesCache = null;
+var RATES_TTL_MS = 12 * 60 * 60 * 1000;
+var getRates = async () => {
+  if (ratesCache && Date.now() - ratesCache.at < RATES_TTL_MS) {
+    return ratesCache.rates;
+  }
+  try {
+    const res = await fetch("https://open.er-api.com/v6/latest/USD", {
+      signal: AbortSignal.timeout(5000)
+    });
+    const data = res.ok ? await res.json() : null;
+    if (data?.rates?.USD && data.rates.BDT) {
+      ratesCache = { rates: { ...FALLBACK_RATES, ...data.rates }, at: Date.now() };
+      return ratesCache.rates;
+    }
+  } catch {}
+  return FALLBACK_RATES;
+};
+var convertCharge = async (total, fromCurrency, buyerCurrency) => {
+  const currency = chargeCurrencyForBuyer(buyerCurrency.toUpperCase());
+  const from = fromCurrency.toUpperCase();
+  if (currency === from)
+    return { amount: total, currency, rate: 1 };
+  const rates = await getRates();
+  const fromRate = rates[from];
+  const toRate = rates[currency];
+  if (!fromRate || !toRate) {
+    return { amount: total, currency: from, rate: 1 };
+  }
+  const rate = toRate / fromRate;
+  const raw = total * rate;
+  const amount = ZERO_DECIMAL_CHARGE.has(currency) ? Math.round(raw) : Math.round(raw * 100) / 100;
+  return { amount, currency, rate };
+};
+
 // src/modules/order/order.service.ts
 var isAdmin2 = (role) => role === Role9.SUPER_ADMIN || role === Role9.CX_ADMIN;
 var orderInclude = {
@@ -3858,6 +4079,7 @@ var orderNotifications = (order, event) => {
 var createOrder = async (buyerId, payload) => {
   const productIds = payload.items.map((item) => item.productId);
   const pricing = await getOrderPricing();
+  await getRates();
   const order = await prisma.$transaction(async (tx) => {
     const products = await tx.product.findMany({
       where: { id: { in: productIds }, isDeleted: false }
@@ -3907,17 +4129,24 @@ var createOrder = async (buyerId, payload) => {
     if (reserved.count !== productIds.length) {
       throw new AppError(status12.CONFLICT, "One or more products were just reserved by another buyer");
     }
+    const buyerCurrency = buyerCurrencyForCountry(payload.buyerCountryCode) ?? currency;
+    const charge = await convertCharge(Number(totalAmount), currency, buyerCurrency);
+    const paymentMethod = charge.currency === "BDT" ? PaymentMethod.BKASH : PaymentMethod.STRIPE;
     return tx.order.create({
       data: {
         buyerId,
         status: OrderStatus2.PENDING,
-        paymentMethod: payload.paymentMethod ?? PaymentMethod.CASH_ON_DELIVERY,
+        paymentMethod,
         currency,
         subtotal,
         shippingFee,
         couponCode,
         discountAmount,
         totalAmount,
+        buyerCountry: payload.buyerCountryCode?.toUpperCase() ?? null,
+        chargedAmount: charge.amount,
+        chargedCurrency: charge.currency,
+        exchangeRate: charge.rate,
         shippingName: payload.shippingName,
         shippingPhone: payload.shippingPhone,
         shippingAddress: payload.shippingAddress,
@@ -4014,10 +4243,12 @@ var markOrderPaid = async (orderId, paymentInfo = {}) => {
     if (order.status === OrderStatus2.CANCELLED) {
       throw new AppError(status12.CONFLICT, "Cannot pay for a cancelled order");
     }
-    if (paymentInfo.amount !== undefined && Math.abs(paymentInfo.amount - Number(order.totalAmount)) > 0.01) {
+    const expectedAmount = Number(order.chargedAmount ?? order.totalAmount);
+    const expectedCurrency = order.chargedCurrency ?? order.currency;
+    if (paymentInfo.amount !== undefined && Math.abs(paymentInfo.amount - expectedAmount) > 0.01) {
       throw new AppError(status12.CONFLICT, "Paid amount does not match order total");
     }
-    if (paymentInfo.currency && paymentInfo.currency !== order.currency) {
+    if (paymentInfo.currency && paymentInfo.currency !== expectedCurrency) {
       throw new AppError(status12.CONFLICT, "Paid currency does not match order currency");
     }
     let existingPayment = paymentInfo.transactionId ? await tx.payment.findUnique({
@@ -4036,8 +4267,8 @@ var markOrderPaid = async (orderId, paymentInfo = {}) => {
         data: {
           buyerId: order.buyerId,
           orderId: order.id,
-          amount: paymentInfo.amount ?? order.totalAmount,
-          currency: paymentInfo.currency ?? order.currency,
+          amount: paymentInfo.amount ?? expectedAmount,
+          currency: paymentInfo.currency ?? expectedCurrency,
           status: PaymentStatus.COMPLETED,
           method: paymentInfo.method ?? order.paymentMethod,
           transactionId: paymentInfo.transactionId,
@@ -4212,24 +4443,10 @@ var orderService = {
 
 // src/modules/payment/payment.service.ts
 var db = prisma;
-var KNOWN_CURRENCIES = new Set([
-  "BDT",
-  "USD",
-  "GBP",
-  "EUR",
-  "AED",
-  "SAR",
-  "QAR",
-  "KWD",
-  "BHD",
-  "OMR",
-  "CAD",
-  "AUD"
-]);
 var ZERO_DECIMAL = new Set(["JPY", "KRW", "VND", "CLP", "ISK", "UGX"]);
 var orderTotal = (order) => Number(order.totalAmount ?? order.total ?? order.amount ?? NaN);
 var orderBuyerId = (order) => order.buyerId ?? order.userId ?? order.customerId;
-var getPayableOrder = async (orderId, buyerId) => {
+var getPayableOrder = async (orderId, buyerId, buyerCountryCode) => {
   const order = await db.order.findUnique({ where: { id: orderId } });
   if (!order)
     throw new AppError(status13.NOT_FOUND, "Order not found");
@@ -4253,14 +4470,33 @@ var getPayableOrder = async (orderId, buyerId) => {
   if (completed) {
     throw new AppError(status13.CONFLICT, "Order is already paid");
   }
-  return { order, total };
+  if (order.chargedAmount != null && order.chargedCurrency) {
+    return {
+      order,
+      total: Number(order.chargedAmount),
+      currency: order.chargedCurrency.toUpperCase()
+    };
+  }
+  const buyerCurrency = buyerCurrencyForCountry(buyerCountryCode) ?? buyerCurrencyForCountry(order.buyerCountry) ?? (order.currency || "BDT").toUpperCase();
+  const charge = await convertCharge(total, (order.currency || "BDT").toUpperCase(), buyerCurrency);
+  await db.order.update({
+    where: { id: orderId },
+    data: {
+      buyerCountry: buyerCountryCode?.toUpperCase() ?? order.buyerCountry ?? null,
+      chargedAmount: charge.amount,
+      chargedCurrency: charge.currency,
+      exchangeRate: charge.rate,
+      paymentMethod: charge.currency === "BDT" ? "BKASH" : "STRIPE"
+    }
+  });
+  return { order, total: charge.amount, currency: charge.currency };
 };
 var createPendingPayment = async (args) => db.payment.create({
   data: {
     buyerId: args.buyerId,
     orderId: args.orderId,
     amount: args.amount,
-    currency: KNOWN_CURRENCIES.has(args.currency) ? args.currency : "USD",
+    currency: args.currency.toUpperCase(),
     status: "PENDING",
     method: args.method,
     type: "PRODUCT_PURCHASE",
@@ -4295,7 +4531,7 @@ var syncOrderPaid = async (payment, gatewayPatch, extraData = {}) => {
         ...gatewayPatch
       },
       amount: Number(payment.amount),
-      currency: KNOWN_CURRENCIES.has(payment.currency) ? payment.currency : undefined
+      currency: payment.currency.toUpperCase()
     });
   } catch (error) {
     logPaymentError("markOrderPaid failed", error, {
@@ -4349,10 +4585,9 @@ var markPaymentStatus = async (payment, nextStatus, gatewayPatch) => {
 };
 var createStripeCheckout = async (orderId, buyer) => {
   const stripe = getStripe();
-  const { order, total } = await getPayableOrder(orderId, buyer.id);
-  const currency = (order.currency || "USD").toUpperCase();
+  const { total, currency } = await getPayableOrder(orderId, buyer.id, buyer.countryCode);
   if (currency === "BDT") {
-    throw new AppError(status13.BAD_REQUEST, "Stripe does not support BDT orders, please pay with bKash");
+    throw new AppError(status13.BAD_REQUEST, "Please pay with bKash for Bangladesh (BDT) payment");
   }
   const payment = await createPendingPayment({
     orderId,
@@ -4443,6 +4678,10 @@ var handleStripeEvent = async (event) => {
     }
     const currency = (session.currency || "").toUpperCase();
     const expectedMinor = ZERO_DECIMAL.has(currency) ? Math.round(Number(payment.amount)) : Math.round(Number(payment.amount) * 100);
+    if (currency && currency !== payment.currency.toUpperCase()) {
+      logPaymentError("stripe webhook currency mismatch", new Error(`expected ${payment.currency}, got ${currency}`), { paymentId: payment.id, sessionId: session.id });
+      return;
+    }
     if (session.amount_total !== null && session.amount_total !== expectedMinor) {
       logPaymentError("stripe webhook amount mismatch", new Error(`expected ${expectedMinor}, got ${session.amount_total}`), { paymentId: payment.id, sessionId: session.id, currency });
       return;
@@ -4539,10 +4778,9 @@ var bkashPost = async (path, body) => {
 };
 var createBkashPayment = async (orderId, buyer) => {
   getBkashConfig();
-  const { order, total } = await getPayableOrder(orderId, buyer.id);
-  const currency = (order.currency || "BDT").toUpperCase();
+  const { order, total, currency } = await getPayableOrder(orderId, buyer.id, buyer.countryCode);
   if (currency !== "BDT") {
-    throw new AppError(status13.BAD_REQUEST, "bKash only supports BDT orders, please pay with Stripe");
+    throw new AppError(status13.BAD_REQUEST, "bKash is for Bangladesh (BDT) payment, please pay with Stripe");
   }
   if (total < 1) {
     throw new AppError(status13.BAD_REQUEST, "bKash payment amount is too small");
@@ -4706,7 +4944,8 @@ var requireOrderId = (req) => {
 var buyerOf = (req) => ({
   id: req.user.id,
   name: req.user.name,
-  email: req.user.email
+  email: req.user.email,
+  countryCode: typeof req.body?.buyerCountryCode === "string" ? req.body.buyerCountryCode.trim().toUpperCase() || undefined : undefined
 });
 var createStripeCheckout2 = catchAsync(async (req, res) => {
   getStripe();
@@ -5163,7 +5402,8 @@ var createOrderSchema = z4.object({
     }).optional(),
     paymentMethod: z4.nativeEnum(PaymentMethod3).optional(),
     note: z4.string().max(500).optional(),
-    couponCode: z4.string().trim().min(1).max(40).optional()
+    couponCode: z4.string().trim().min(1).max(40).optional(),
+    buyerCountryCode: z4.string().trim().length(2).optional()
   }).superRefine((body, ctx) => {
     const name = body.shippingName ?? body.shipping?.name;
     const phone = body.shippingPhone ?? body.shipping?.phone;
@@ -5208,7 +5448,8 @@ var createOrder2 = catchAsync(async (req, res) => {
     shippingPostalCode: body.shippingPostalCode ?? body.shipping?.postalCode,
     paymentMethod: body.paymentMethod,
     note: body.note,
-    couponCode: body.couponCode
+    couponCode: body.couponCode,
+    buyerCountryCode: body.buyerCountryCode
   };
   const data = await orderService.createOrder(req.user.id, payload);
   sendResponse(res, {

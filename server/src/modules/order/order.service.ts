@@ -21,6 +21,11 @@ import { applyCouponInTransaction } from "../coupon/coupon.service";
 import { getOrderPricing } from "../site-setting/site-setting.service";
 import { notifyAdmins, notifyUsers, type NotificationInput } from "../notification/notification.service";
 import {
+  buyerCurrencyForCountry,
+  convertCharge,
+  getRates,
+} from "../payment/currency";
+import {
   ICreateOrder,
   IOrderPaymentInfo,
   IUpdateOrderStatus,
@@ -172,6 +177,9 @@ const createOrder = async (buyerId: string, payload: ICreateOrder) => {
   // Pricing transaction-er baire pora hoy: vitore query fail korle
   // puro transaction abort hoye jeto, fallback kaj korto na.
   const pricing = await getOrderPricing();
+  // Converted charge-er rate age theke gorom kori, transaction-er
+  // vitore network wait na.
+  await getRates();
 
   const order = await prisma.$transaction(async (tx) => {
     const products = await tx.product.findMany({
@@ -259,17 +267,34 @@ const createOrder = async (buyerId: string, payload: ICreateOrder) => {
       );
     }
 
+    // Buyer-country converted charge lock: BD buyer EUR product kinleo
+    // bKash-e converted BDT, non-BD buyer BDT product kinle Stripe-e
+    // converted buyer currency. Location na thakle product currency-i.
+    const buyerCurrency =
+      buyerCurrencyForCountry(payload.buyerCountryCode) ?? currency;
+    const charge = await convertCharge(
+      Number(totalAmount),
+      currency,
+      buyerCurrency,
+    );
+    const paymentMethod =
+      charge.currency === "BDT" ? PaymentMethod.BKASH : PaymentMethod.STRIPE;
+
     return tx.order.create({
       data: {
         buyerId,
         status: OrderStatus.PENDING,
-        paymentMethod: payload.paymentMethod ?? PaymentMethod.CASH_ON_DELIVERY,
+        paymentMethod,
         currency,
         subtotal,
         shippingFee,
         couponCode,
         discountAmount,
         totalAmount,
+        buyerCountry: payload.buyerCountryCode?.toUpperCase() ?? null,
+        chargedAmount: charge.amount,
+        chargedCurrency: charge.currency,
+        exchangeRate: charge.rate,
         shippingName: payload.shippingName,
         shippingPhone: payload.shippingPhone,
         shippingAddress: payload.shippingAddress,
@@ -403,13 +428,17 @@ export const markOrderPaid = async (
       throw new AppError(status.CONFLICT, "Cannot pay for a cancelled order");
     }
 
+    // Verify charged amount/currency diye (converted), product
+    // currency total diye na. Purono order-e charged na thakle total-i.
+    const expectedAmount = Number(order.chargedAmount ?? order.totalAmount);
+    const expectedCurrency = order.chargedCurrency ?? order.currency;
     if (
       paymentInfo.amount !== undefined &&
-      Math.abs(paymentInfo.amount - Number(order.totalAmount)) > 0.01
+      Math.abs(paymentInfo.amount - expectedAmount) > 0.01
     ) {
       throw new AppError(status.CONFLICT, "Paid amount does not match order total");
     }
-    if (paymentInfo.currency && paymentInfo.currency !== order.currency) {
+    if (paymentInfo.currency && paymentInfo.currency !== expectedCurrency) {
       throw new AppError(status.CONFLICT, "Paid currency does not match order currency");
     }
 
@@ -436,8 +465,8 @@ export const markOrderPaid = async (
         data: {
           buyerId: order.buyerId,
           orderId: order.id,
-          amount: paymentInfo.amount ?? order.totalAmount,
-          currency: paymentInfo.currency ?? order.currency,
+          amount: paymentInfo.amount ?? expectedAmount,
+          currency: paymentInfo.currency ?? expectedCurrency,
           status: PaymentStatus.COMPLETED,
           method: paymentInfo.method ?? order.paymentMethod,
           transactionId: paymentInfo.transactionId,

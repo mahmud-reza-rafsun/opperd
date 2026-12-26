@@ -28,6 +28,8 @@ export interface Order {
     discountAmount?: number;
     couponCode?: string;
     currency?: string;
+    chargedAmount?: number;
+    chargedCurrency?: string;
     createdAt?: string;
     updatedAt?: string;
     paidAt?: string;
@@ -290,6 +292,8 @@ export function normalizeOrder(raw: any): Order {
         discountAmount: num(order.discountAmount, order.discount) || undefined,
         couponCode: str(order.couponCode) || undefined,
         currency: str(order.currency).toUpperCase() || undefined,
+        chargedAmount: num(order.chargedAmount) || undefined,
+        chargedCurrency: str(order.chargedCurrency).toUpperCase() || undefined,
         createdAt: str(order.createdAt, order.placedAt, order.date) || undefined,
         updatedAt: str(order.updatedAt) || undefined,
         paidAt: str(order.paidAt) || undefined,

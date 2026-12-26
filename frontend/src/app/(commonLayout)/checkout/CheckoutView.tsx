@@ -21,7 +21,8 @@ import type { PaymentMethodChoice } from '@/types/order.type';
 import { formatPrice } from '@/lib/product-images';
 import { isDemoProduct } from '@/data/demo-products';
 import { cn } from '@/lib/utils';
-import { formatOriginalPrice, useCurrencyVersion, useDisplayCurrency } from '@/lib/currency';
+import { chargeCurrencyForBuyer, convertAmount, formatCurrencyAmount, useCurrencyVersion, useDisplayCurrency } from '@/lib/currency';
+import { useSelectedLocation } from '@/hooks/useSelectedLocation';
 
 const PAYMENT_OPTIONS: {
     value: PaymentMethodChoice;
@@ -33,13 +34,13 @@ const PAYMENT_OPTIONS: {
     {
         value: 'BKASH',
         title: 'bKash',
-        note: 'For BDT orders',
+        note: 'Pay in BDT (Bangladesh)',
         icon: <BkashIcon className="h-10" />,
     },
     {
         value: 'STRIPE',
         title: 'Stripe',
-        note: 'For international (non-BDT) orders',
+        note: 'Pay by card in your currency',
         cardIcons: true,
         icon: <StripeIcon className="h-9" />,
     },
@@ -48,6 +49,7 @@ const PAYMENT_OPTIONS: {
 export default function CheckoutView() {
     useCurrencyVersion(); // location currency bodlale price update
     const displayCurrency = useDisplayCurrency((state) => state.code);
+    const selectedLocation = useSelectedLocation((state) => state.selected);
     const { items, clearCart } = useCart();
     const [paymentMethod, setPaymentMethod] = useState<PaymentMethodChoice>('BKASH');
     const [isPlacing, setIsPlacing] = useState(false);
@@ -71,32 +73,47 @@ export default function CheckoutView() {
     const couponCurrency = couponCurrencies.length === 1 ? couponCurrencies[0] : null;
     const couponSubtotal = couponCurrency ? subtotals[couponCurrency] : 0;
     const showCoupon = !hasDemoItem && couponCurrency !== null && couponSubtotal > 0;
-    // Backend: ek order-e ek-i currency, proti listing ek unit (qty 1),
-    // bKash shudhu BDT, Stripe BDT ney na. Order create hoye payment
-    // fail korar agei ekhane clear kore atkai.
+    // Buyer-country converted charge: BD buyer EUR product kinleo
+    // bKash-e converted BDT, non-BD buyer BDT product kinle Stripe-e
+    // converted buyer currency. Gateway product currency diye na,
+    // buyer currency diye thik hoy.
     const hasMixedCurrency = couponCurrencies.length > 1;
     const hasQtyOverOne = items.some((item) => item.qty > 1);
     const cartCurrency = couponCurrency;
+    const buyerCurrency = displayCurrency ?? cartCurrency;
+    const chargeCurrency = buyerCurrency ? chargeCurrencyForBuyer(buyerCurrency) : null;
+    const chargeTotal =
+        cartCurrency && chargeCurrency
+            ? convertAmount(
+                  appliedCoupon?.totalAfterDiscount ?? couponSubtotal,
+                  cartCurrency,
+                  chargeCurrency,
+              )
+            : null;
+    const chargeLabel =
+        chargeTotal !== null && chargeCurrency
+            ? formatCurrencyAmount(
+                  chargeCurrency === 'BDT' ? Math.round(chargeTotal) : chargeTotal,
+                  chargeCurrency,
+              )
+            : null;
     const isPaymentOptionDisabled = (value: PaymentMethodChoice) =>
-        cartCurrency !== null &&
-        ((value === 'BKASH' && cartCurrency !== 'BDT') ||
-            (value === 'STRIPE' && cartCurrency === 'BDT'));
+        buyerCurrency !== null &&
+        ((value === 'BKASH' && buyerCurrency !== 'BDT') ||
+            (value === 'STRIPE' && buyerCurrency === 'BDT'));
     const paymentTouched = useRef(false);
 
-    // BDT product hole bKash, non-BDT hole Stripe age theke
-    // select thakbe; user nije change korle setai thakbe.
+    // BD buyer hole bKash, na hole Stripe age theke select thakbe.
     useEffect(() => {
-        if (items.length === 0 || hasMixedCurrency) return;
-        const allBdt = items.every(
-            (item) => (item.currency || 'EUR').toUpperCase() === 'BDT',
-        );
-        const validMethod: PaymentMethodChoice = allBdt ? 'BKASH' : 'STRIPE';
+        if (items.length === 0 || hasMixedCurrency || !buyerCurrency) return;
+        const validMethod: PaymentMethodChoice =
+            buyerCurrency === 'BDT' ? 'BKASH' : 'STRIPE';
         // Currency-r sathe na mille user-er ager choice-o bodle dei,
         // na hole order hoye payment gateway-te giye fail korbe.
         if (!paymentTouched.current || paymentMethod !== validMethod) {
             setPaymentMethod(validMethod);
         }
-    }, [items, hasMixedCurrency, paymentMethod]);
+    }, [items, hasMixedCurrency, paymentMethod, buyerCurrency]);
 
     // Demo/mixed-currency hoye gele applied coupon ar valid na — clear.
     useEffect(() => {
@@ -213,6 +230,7 @@ export default function CheckoutView() {
                 // Applied coupon thakle code jabe; backend abar validate kore
                 // total theke discount katbe. Demo cart ekhane ashei na.
                 couponCode: showCoupon ? appliedCoupon?.code : undefined,
+                buyerCountryCode: selectedLocation?.countryCode,
             });
 
             if (result.orderId) {
@@ -392,9 +410,13 @@ export default function CheckoutView() {
                                             <span className="block text-xs text-muted-foreground">
                                                 {disabled
                                                     ? option.value === 'BKASH'
-                                                        ? 'Not available for non-BDT orders — use Stripe'
-                                                        : 'Not available for BDT orders — use bKash'
-                                                    : option.note}
+                                                        ? 'bKash is for Bangladesh (BDT) payment — use Stripe'
+                                                        : 'For Bangladesh payment use bKash (BDT)'
+                                                    : option.value === 'STRIPE' && chargeCurrency
+                                                      ? `Pay ${chargeLabel ?? chargeCurrency} by card`
+                                                      : option.value === 'BKASH' && chargeLabel
+                                                        ? `Pay ${chargeLabel} via bKash`
+                                                        : option.note}
                                             </span>
                                             {option.cardIcons ? (
                                                 <CardBrandIcons className="mt-1.5" />
@@ -478,10 +500,10 @@ export default function CheckoutView() {
                                 </div>
                             </>
                         ) : null}
-                        {displayCurrency && cartCurrency && displayCurrency !== cartCurrency ? (
-                            <p className="text-xs text-muted-foreground">
-                                Prices are shown in {displayCurrency} (approx. conversion). You will be charged{' '}
-                                {formatOriginalPrice(appliedCoupon?.totalAfterDiscount ?? couponSubtotal, cartCurrency)}.
+                        {chargeLabel ? (
+                            <p className="text-sm font-medium">
+                                You will pay {chargeLabel} via{' '}
+                                {paymentMethod === 'BKASH' ? 'bKash' : 'Stripe'}.
                             </p>
                         ) : null}
                         <p className="text-xs text-muted-foreground">
@@ -494,9 +516,9 @@ export default function CheckoutView() {
                                     Placing order…
                                 </span>
                             ) : paymentMethod === 'BKASH' ? (
-                                'Place order & pay with bKash'
+                                `Place order & pay${chargeLabel ? ` ${chargeLabel}` : ''} with bKash`
                             ) : (
-                                'Place order & pay with Stripe'
+                                `Place order & pay${chargeLabel ? ` ${chargeLabel}` : ''} with Stripe`
                             )}
                         </Button>
                         <Button asChild variant="outline" className="h-11 w-full sm:h-10">

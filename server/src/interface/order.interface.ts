@@ -1,4 +1,4 @@
-import { Currency, OrderStatus, PaymentMethod } from "@prisma/client";
+import { OrderStatus, PaymentMethod } from "@prisma/client";
 
 export interface ICreateOrderItem {
   productId: string;
@@ -16,6 +16,8 @@ export interface ICreateOrder {
   paymentMethod?: PaymentMethod;
   note?: string;
   couponCode?: string;
+  // Buyer-er select/detect kora desh — charge currency ekhan theke
+  buyerCountryCode?: string;
 }
 
 // Payment module markOrderPaid() call kore ei info diye
@@ -24,7 +26,7 @@ export interface IOrderPaymentInfo {
   transactionId?: string;
   gatewayResponse?: unknown;
   amount?: number;
-  currency?: Currency;
+  currency?: string;
 }
 
 export interface IUpdateOrderStatus {

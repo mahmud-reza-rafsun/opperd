@@ -7,28 +7,65 @@ import { toast } from "sonner";
 import { retryPayment } from "@/components/actions/order.action";
 import { Button } from "@/components/ui/button";
 import type { PaymentMethodChoice } from "@/types/order.type";
+import { useSelectedLocation } from "@/hooks/useSelectedLocation";
+import {
+    chargeCurrencyForBuyer,
+    convertAmount,
+    formatCurrencyAmount,
+    useCurrencyVersion,
+    useDisplayCurrency,
+} from "@/lib/currency";
 
 /** Unpaid order er payment abar start korar button (bKash ba Stripe) */
 export function RetryPayment({
     orderId,
     currency,
+    total,
+    chargedAmount,
+    chargedCurrency,
 }: {
     orderId: string;
     currency?: string;
+    total?: number;
+    chargedAmount?: number;
+    chargedCurrency?: string;
 }) {
+    useCurrencyVersion();
+    const displayCurrency = useDisplayCurrency((state) => state.code);
+    const selectedLocation = useSelectedLocation((state) => state.selected);
     const [payingWith, setPayingWith] = useState<PaymentMethodChoice | null>(null);
     const [error, setError] = useState<string | null>(null);
-    // Backend: bKash shudhu BDT, Stripe BDT ney na — vul gateway agei bondho.
-    const code = (currency || "").toUpperCase();
-    const bkashDisabled = code !== "" && code !== "BDT";
-    const stripeDisabled = code === "BDT";
+    // Buyer-country converted charge: order-e lock thakle setai,
+    // na thakle (purono order) ekhonkar location diye convert hobe.
+    // BD buyer EUR order-eo bKash BDT, non-BD buyer BDT order-e Stripe.
+    const buyerCurrency =
+        chargedCurrency?.toUpperCase() ??
+        displayCurrency ??
+        (currency || "").toUpperCase();
+    const chargeCurrency = buyerCurrency
+        ? chargeCurrencyForBuyer(buyerCurrency)
+        : null;
+    const converted =
+        chargedAmount ??
+        (total && currency && chargeCurrency
+            ? convertAmount(total, currency, chargeCurrency)
+            : null);
+    const chargeLabel =
+        converted !== null && converted !== undefined && chargeCurrency
+            ? formatCurrencyAmount(
+                  chargeCurrency === "BDT" ? Math.round(converted) : converted,
+                  chargeCurrency,
+              )
+            : null;
+    const bkashDisabled = buyerCurrency !== "" && buyerCurrency !== "BDT";
+    const stripeDisabled = buyerCurrency === "BDT";
 
     const pay = async (method: PaymentMethodChoice) => {
         if (payingWith) return;
         setError(null);
         setPayingWith(method);
         try {
-            const result = await retryPayment(orderId, method);
+            const result = await retryPayment(orderId, method, selectedLocation?.countryCode);
             if (result.success && result.redirectUrl) {
                 window.location.href = result.redirectUrl;
                 return;
@@ -58,7 +95,7 @@ export function RetryPayment({
                 ) : (
                     <BkashIcon className="h-6 [&>svg]:brightness-0 [&>svg]:invert" />
                 )}
-                Pay with bKash
+                Pay{chargeLabel && !bkashDisabled ? ` ${chargeLabel}` : ""} with bKash
             </Button>
             <div className="flex flex-1 flex-col gap-1.5">
                 <Button
@@ -71,19 +108,19 @@ export function RetryPayment({
                     ) : (
                         <StripeIcon className="h-6" />
                     )}
-                    Pay with Stripe
+                    Pay{chargeLabel && !stripeDisabled ? ` ${chargeLabel}` : ""} with Stripe
                 </Button>
                 <CardBrandIcons className="justify-center" />
             </div>
         </div>
         {bkashDisabled && (
             <p className="mt-2 text-xs text-muted-foreground">
-                bKash is only for BDT orders — please pay with Stripe.
+                bKash is for Bangladesh (BDT) payment — please pay with Stripe.
             </p>
         )}
         {stripeDisabled && (
             <p className="mt-2 text-xs text-muted-foreground">
-                Stripe does not support BDT orders — please pay with bKash.
+                For Bangladesh payment please pay with bKash (BDT).
             </p>
         )}
         {error && (

@@ -23,6 +23,11 @@ const buyerOf = (req: Request) => ({
   id: req.user.id,
   name: req.user.name,
   email: req.user.email,
+  // Retry-te purono order-er converted charge lock korte buyer desh
+  countryCode:
+    typeof (req.body as { buyerCountryCode?: unknown })?.buyerCountryCode === "string"
+      ? ((req.body as { buyerCountryCode: string }).buyerCountryCode.trim().toUpperCase() || undefined)
+      : undefined,
 });
 
 const createStripeCheckout = catchAsync(async (req: Request, res: Response) => {

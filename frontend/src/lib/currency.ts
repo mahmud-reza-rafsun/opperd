@@ -1,9 +1,9 @@
 "use client";
 
-// Location onujayi display currency — Bangladesh hole ৳ (Tk), onno
-// desh hole oi desher currency sign. Price convert kore dekhay,
-// kintu ashol charge product/order currency-tei hoy (checkout-e
-// note diye bola ache). Rate free API theke, cache-e save thake.
+// Location onujayi buyer currency — Bangladesh hole ৳ (Tk), onno
+// desh hole oi desher currency. Price convert kore dekhay ebong
+// ashol charge-o buyer desher converted amount-ei hoy (BD hole
+// bKash BDT, na hole Stripe buyer currency). Rate free API theke.
 import { create } from "zustand";
 
 // Country code -> currency code. Location list-er sob desh + detected
@@ -286,4 +286,16 @@ export function formatOriginalPrice(
         value,
         (currency || fallbackCurrency).toUpperCase(),
     );
+}
+
+// Stripe ei currency charge korte pare na — tokhon USD converted.
+// Backend currency.ts er sathe ek-i list.
+const STRIPE_UNSUPPORTED = new Set([
+    "BDT", "IQD", "LBP", "SYP", "YER", "BYN", "MDL", "MKD", "RSD",
+    "BAM", "ALL", "PKR", "LKR", "NPR", "NGN", "KES", "UAH", "RUB",
+]);
+
+export function chargeCurrencyForBuyer(buyerCurrency: string): string {
+    const code = buyerCurrency.toUpperCase();
+    return code === "BDT" ? "BDT" : STRIPE_UNSUPPORTED.has(code) ? "USD" : code;
 }

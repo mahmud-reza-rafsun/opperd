@@ -34,6 +34,7 @@ const createOrderSchema = z.object({
       paymentMethod: z.nativeEnum(PaymentMethod).optional(),
       note: z.string().max(500).optional(),
       couponCode: z.string().trim().min(1).max(40).optional(),
+      buyerCountryCode: z.string().trim().length(2).optional(),
     })
     .superRefine((body, ctx) => {
       const name = body.shippingName ?? body.shipping?.name;

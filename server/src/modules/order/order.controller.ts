@@ -18,6 +18,7 @@ const createOrder = catchAsync(async (req: Request, res: Response) => {
     paymentMethod: body.paymentMethod,
     note: body.note,
     couponCode: body.couponCode,
+    buyerCountryCode: body.buyerCountryCode,
   };
 
   const data = await orderService.createOrder(req.user.id, payload);

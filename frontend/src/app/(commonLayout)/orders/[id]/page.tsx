@@ -105,7 +105,7 @@ async function OrderDetails({ id, payment }: { id: string; payment?: string }) {
                         <p className="mb-4 text-sm text-muted-foreground">
                             This order has not been paid yet. Complete the payment to confirm your order.
                         </p>
-                        <RetryPayment orderId={order.id || id} currency={order.currency} />
+                        <RetryPayment orderId={order.id || id} currency={order.currency} total={order.total} chargedAmount={order.chargedAmount} chargedCurrency={order.chargedCurrency} />
                     </CardContent>
                 </Card>
             ) : null}

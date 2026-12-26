@@ -3,8 +3,10 @@ model Payment {
   buyerId         String
   productId       String?
   orderId         String?
-  amount          Decimal       @db.Decimal(10, 2)
-  currency        Currency      @default(BDT)
+  amount          Decimal       @db.Decimal(14, 2)
+  // Charge currency buyer-er desh onujayi (BDT/EUR/DKK/...) tai String,
+  // product Currency enum-e sob buyer currency nai.
+  currency        String        @default("BDT")
   status          PaymentStatus @default(PENDING)
   method          PaymentMethod
   type            PaymentType   @default(PRODUCT_PURCHASE)
