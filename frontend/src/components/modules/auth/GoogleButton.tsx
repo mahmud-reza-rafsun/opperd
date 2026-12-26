@@ -1,7 +1,6 @@
 'use client';
 
 import { CredentialResponse, GoogleLogin } from '@react-oauth/google';
-import { useRouter } from 'next/navigation';
 import React, { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { googleLoginAction } from './auth-client';
@@ -17,14 +16,25 @@ const GoogleIcon: React.FC = () => (
     </svg>
 );
 
+// Facebook/Instagram in-app browser Google OAuth block kore —
+// sekhane click e kichui hoy na, tai agei clear message.
+function isInAppBrowser() {
+    if (typeof navigator === 'undefined') return false;
+    return /FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger/i.test(navigator.userAgent);
+}
+
 // NEXT_PUBLIC_GOOGLE_CLIENT_ID thakle real Google login, na thakle
 // disabled button + clear message. Kokhonoi fake success noy.
+// Age invisible overlay-r bhitore Google button chilo — mobile e
+// GIS script load na hole click e kichui hoto na, error-o dekhato na.
+// Ekhon asol Google button-tai visible, load fail hole message + retry.
 export default function GoogleButton({ redirectTo = '/' }: { redirectTo?: string }) {
-    const router = useRouter();
     const wrapRef = useRef<HTMLDivElement>(null);
     const [width, setWidth] = useState(0);
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [scriptFailed, setScriptFailed] = useState(false);
+    const [inApp] = useState(isInAppBrowser);
 
     useEffect(() => {
         const el = wrapRef.current;
@@ -34,6 +44,17 @@ export default function GoogleButton({ redirectTo = '/' }: { redirectTo?: string
         window.addEventListener('resize', update);
         return () => window.removeEventListener('resize', update);
     }, []);
+
+    // GIS script load hoye button iframe bosheche kina check —
+    // na bosle chupchap dead button na rekhe clear message.
+    useEffect(() => {
+        if (!GOOGLE_CLIENT_ID || inApp || width === 0) return;
+        const timer = setTimeout(() => {
+            const iframe = wrapRef.current?.querySelector('iframe');
+            if (!iframe) setScriptFailed(true);
+        }, 6000);
+        return () => clearTimeout(timer);
+    }, [width, inApp]);
 
     const handleSuccess = async (credentialResponse: CredentialResponse) => {
         setError('');
@@ -77,30 +98,73 @@ export default function GoogleButton({ redirectTo = '/' }: { redirectTo?: string
         );
     }
 
-    return (
-        <div className="w-full">
-            <div
-                ref={wrapRef}
-                className="relative inline-flex h-12 w-full items-center justify-center overflow-hidden rounded-lg border border-neutral-200 bg-white px-4 text-sm font-medium text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white"
-            >
-                <span className="pointer-events-none flex items-center gap-2">
+    if (inApp) {
+        return (
+            <div className="w-full">
+                <button
+                    type="button"
+                    onClick={() => setError('Google sign-in does not work inside Facebook/Instagram browser. Please open opperd.com in Chrome and try again.')}
+                    className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-neutral-200 bg-white px-4 text-sm font-medium text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white"
+                >
                     <GoogleIcon />
-                    {isLoading ? 'Signing in...' : 'Continue with Google'}
-                </span>
-                {width > 0 && !isLoading && (
-                    <div className="absolute inset-0 flex cursor-pointer items-center justify-center opacity-0">
-                        <GoogleLogin
-                            onSuccess={handleSuccess}
-                            onError={() => setError('Google login failed. Please try again.')}
-                            theme="outline"
-                            size="large"
-                            width={width}
-                            text="continue_with"
-                            shape="rectangular"
-                        />
-                    </div>
+                    Continue with Google
+                </button>
+                {error && (
+                    <p role="alert" className="mt-2 text-center text-xs text-red-500">
+                        {error}
+                    </p>
                 )}
             </div>
+        );
+    }
+
+    return (
+        <div className="w-full" data-no-translate>
+            <div
+                ref={wrapRef}
+                className="flex min-h-12 w-full items-center justify-center [&_iframe]:max-w-full"
+            >
+                {isLoading ? (
+                    <span className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-neutral-200 bg-white px-4 text-sm font-medium text-neutral-900 dark:border-white/15 dark:bg-white/5 dark:text-white">
+                        <GoogleIcon />
+                        Signing in...
+                    </span>
+                ) : width > 0 && !scriptFailed ? (
+                    <GoogleLogin
+                        onSuccess={handleSuccess}
+                        onError={() =>
+                            setError(
+                                'Google sign-in could not open. Allow popups for this site, or open opperd.com in Chrome and try again.'
+                            )
+                        }
+                        theme="outline"
+                        size="large"
+                        width={width}
+                        text="continue_with"
+                        shape="rectangular"
+                        ux_mode="popup"
+                        useOneTap={false}
+                    />
+                ) : (
+                    <span className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-neutral-200 bg-white px-4 text-sm font-medium text-neutral-500 dark:border-white/15 dark:bg-white/5 dark:text-neutral-400">
+                        <GoogleIcon />
+                        Continue with Google
+                    </span>
+                )}
+            </div>
+            {scriptFailed && (
+                <p role="alert" className="mt-2 text-center text-xs text-red-500">
+                    Google sign-in could not load on this device.{' '}
+                    <button
+                        type="button"
+                        className="font-medium underline"
+                        onClick={() => window.location.reload()}
+                    >
+                        Tap to retry
+                    </button>{' '}
+                    or use email and password.
+                </p>
+            )}
             {error && (
                 <p role="alert" className="mt-2 text-center text-xs text-red-500">
                     {error}
