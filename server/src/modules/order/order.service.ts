@@ -22,8 +22,9 @@ import { getOrderPricing } from "../site-setting/site-setting.service";
 import { notifyAdmins, notifyUsers, type NotificationInput } from "../notification/notification.service";
 import {
   buyerCurrencyForCountry,
-  convertCharge,
+  convertChargeTo,
   getRates,
+  stripeChargeCurrency,
 } from "../payment/currency";
 import {
   ICreateOrder,
@@ -267,18 +268,26 @@ const createOrder = async (buyerId: string, payload: ICreateOrder) => {
       );
     }
 
-    // Buyer-country converted charge lock: BD buyer EUR product kinleo
-    // bKash-e converted BDT, non-BD buyer BDT product kinle Stripe-e
-    // converted buyer currency. Location na thakle product currency-i.
+    // Sob option khola: buyer je method choose koreche setai.
+    // bKash -> converted BDT (international bKash user-o), Stripe ->
+    // buyer currency (BDT hole USD converted). Charge order-e lock.
     const buyerCurrency =
       buyerCurrencyForCountry(payload.buyerCountryCode) ?? currency;
-    const charge = await convertCharge(
+    const paymentMethod =
+      payload.paymentMethod === PaymentMethod.STRIPE
+        ? PaymentMethod.STRIPE
+        : payload.paymentMethod === PaymentMethod.BKASH
+          ? PaymentMethod.BKASH
+          : buyerCurrency === "BDT"
+            ? PaymentMethod.BKASH
+            : PaymentMethod.STRIPE;
+    const charge = await convertChargeTo(
       Number(totalAmount),
       currency,
-      buyerCurrency,
+      paymentMethod === PaymentMethod.BKASH
+        ? "BDT"
+        : stripeChargeCurrency(buyerCurrency),
     );
-    const paymentMethod =
-      charge.currency === "BDT" ? PaymentMethod.BKASH : PaymentMethod.STRIPE;
 
     return tx.order.create({
       data: {

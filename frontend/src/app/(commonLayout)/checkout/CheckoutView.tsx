@@ -21,7 +21,7 @@ import type { PaymentMethodChoice } from '@/types/order.type';
 import { formatPrice } from '@/lib/product-images';
 import { isDemoProduct } from '@/data/demo-products';
 import { cn } from '@/lib/utils';
-import { chargeCurrencyForBuyer, convertAmount, formatCurrencyAmount, useCurrencyVersion, useDisplayCurrency } from '@/lib/currency';
+import { convertAmount, formatCurrencyAmount, stripeChargeCurrency, useCurrencyVersion, useDisplayCurrency } from '@/lib/currency';
 import { useSelectedLocation } from '@/hooks/useSelectedLocation';
 
 const PAYMENT_OPTIONS: {
@@ -34,7 +34,7 @@ const PAYMENT_OPTIONS: {
     {
         value: 'BKASH',
         title: 'bKash',
-        note: 'Pay in BDT (Bangladesh)',
+        note: 'Pay converted amount in BDT',
         icon: <BkashIcon className="h-10" />,
     },
     {
@@ -81,26 +81,22 @@ export default function CheckoutView() {
     const hasQtyOverOne = items.some((item) => item.qty > 1);
     const cartCurrency = couponCurrency;
     const buyerCurrency = displayCurrency ?? cartCurrency;
-    const chargeCurrency = buyerCurrency ? chargeCurrencyForBuyer(buyerCurrency) : null;
-    const chargeTotal =
-        cartCurrency && chargeCurrency
-            ? convertAmount(
-                  appliedCoupon?.totalAfterDiscount ?? couponSubtotal,
-                  cartCurrency,
-                  chargeCurrency,
-              )
+    // Sob option khola: bKash -> converted BDT, Stripe -> buyer
+    // currency (BDT hole USD). Duita amount-i option-e dekhabe.
+    const orderTotal = appliedCoupon?.totalAfterDiscount ?? couponSubtotal;
+    const bkashTotal = cartCurrency ? convertAmount(orderTotal, cartCurrency, 'BDT') : null;
+    const stripeCurrency = buyerCurrency ? stripeChargeCurrency(buyerCurrency) : null;
+    const stripeTotal =
+        cartCurrency && stripeCurrency
+            ? convertAmount(orderTotal, cartCurrency, stripeCurrency)
             : null;
-    const chargeLabel =
-        chargeTotal !== null && chargeCurrency
-            ? formatCurrencyAmount(
-                  chargeCurrency === 'BDT' ? Math.round(chargeTotal) : chargeTotal,
-                  chargeCurrency,
-              )
+    const bkashLabel =
+        bkashTotal !== null ? formatCurrencyAmount(Math.round(bkashTotal), 'BDT') : null;
+    const stripeLabel =
+        stripeTotal !== null && stripeCurrency
+            ? formatCurrencyAmount(stripeTotal, stripeCurrency)
             : null;
-    const isPaymentOptionDisabled = (value: PaymentMethodChoice) =>
-        buyerCurrency !== null &&
-        ((value === 'BKASH' && buyerCurrency !== 'BDT') ||
-            (value === 'STRIPE' && buyerCurrency === 'BDT'));
+    const chargeLabel = paymentMethod === 'BKASH' ? bkashLabel : stripeLabel;
     const paymentTouched = useRef(false);
 
     // BD buyer hole bKash, na hole Stripe age theke select thakbe.
@@ -108,9 +104,9 @@ export default function CheckoutView() {
         if (items.length === 0 || hasMixedCurrency || !buyerCurrency) return;
         const validMethod: PaymentMethodChoice =
             buyerCurrency === 'BDT' ? 'BKASH' : 'STRIPE';
-        // Currency-r sathe na mille user-er ager choice-o bodle dei,
-        // na hole order hoye payment gateway-te giye fail korbe.
-        if (!paymentTouched.current || paymentMethod !== validMethod) {
+        // Shudhu prothom suggestion; user nije jeta choose korbe
+        // setai thakbe — duita option-i sobar jonno khola.
+        if (!paymentTouched.current && paymentMethod !== validMethod) {
             setPaymentMethod(validMethod);
         }
     }, [items, hasMixedCurrency, paymentMethod, buyerCurrency]);
@@ -384,13 +380,11 @@ export default function CheckoutView() {
                         <CardContent className="flex flex-col gap-3">
                             {PAYMENT_OPTIONS.map((option) => {
                                 const selected = paymentMethod === option.value;
-                                const disabled = isPaymentOptionDisabled(option.value);
                                 return (
                                     <button
                                         key={option.value}
                                         type="button"
                                         aria-pressed={selected}
-                                        disabled={disabled}
                                         onClick={() => {
                                             paymentTouched.current = true;
                                             setPaymentMethod(option.value);
@@ -400,7 +394,6 @@ export default function CheckoutView() {
                                             selected
                                                 ? 'border-primary bg-primary/5 ring-1 ring-primary'
                                                 : 'border-border hover:bg-muted/50',
-                                            disabled && 'cursor-not-allowed opacity-50 hover:bg-transparent',
                                         )}>
                                         <span className="flex shrink-0 items-center justify-center">
                                             {option.icon}
@@ -408,15 +401,13 @@ export default function CheckoutView() {
                                         <span className="min-w-0 flex-1">
                                             <span className="block text-sm font-semibold">{option.title}</span>
                                             <span className="block text-xs text-muted-foreground">
-                                                {disabled
-                                                    ? option.value === 'BKASH'
-                                                        ? 'bKash is for Bangladesh (BDT) payment — use Stripe'
-                                                        : 'For Bangladesh payment use bKash (BDT)'
-                                                    : option.value === 'STRIPE' && chargeCurrency
-                                                      ? `Pay ${chargeLabel ?? chargeCurrency} by card`
-                                                      : option.value === 'BKASH' && chargeLabel
-                                                        ? `Pay ${chargeLabel} via bKash`
-                                                        : option.note}
+                                                {option.value === 'BKASH'
+                                                    ? bkashLabel
+                                                        ? `Pay ${bkashLabel} via bKash`
+                                                        : option.note
+                                                    : stripeLabel
+                                                      ? `Pay ${stripeLabel} by card`
+                                                      : option.note}
                                             </span>
                                             {option.cardIcons ? (
                                                 <CardBrandIcons className="mt-1.5" />

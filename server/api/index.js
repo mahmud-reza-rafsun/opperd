@@ -3949,7 +3949,10 @@ var buyerCurrencyForCountry = (countryCode) => {
     return null;
   return COUNTRY_CURRENCY[countryCode.trim().toUpperCase()] ?? null;
 };
-var chargeCurrencyForBuyer = (buyerCurrency) => buyerCurrency === "BDT" ? "BDT" : STRIPE_UNSUPPORTED.has(buyerCurrency) ? "USD" : buyerCurrency;
+var stripeChargeCurrency = (buyerCurrency) => {
+  const code = buyerCurrency.toUpperCase();
+  return code === "BDT" || STRIPE_UNSUPPORTED.has(code) ? "USD" : code;
+};
 var ratesCache = null;
 var RATES_TTL_MS = 12 * 60 * 60 * 1000;
 var getRates = async () => {
@@ -3968,8 +3971,8 @@ var getRates = async () => {
   } catch {}
   return FALLBACK_RATES;
 };
-var convertCharge = async (total, fromCurrency, buyerCurrency) => {
-  const currency = chargeCurrencyForBuyer(buyerCurrency.toUpperCase());
+var convertChargeTo = async (total, fromCurrency, targetCurrency) => {
+  const currency = targetCurrency.toUpperCase();
   const from = fromCurrency.toUpperCase();
   if (currency === from)
     return { amount: total, currency, rate: 1 };
@@ -4130,8 +4133,8 @@ var createOrder = async (buyerId, payload) => {
       throw new AppError(status12.CONFLICT, "One or more products were just reserved by another buyer");
     }
     const buyerCurrency = buyerCurrencyForCountry(payload.buyerCountryCode) ?? currency;
-    const charge = await convertCharge(Number(totalAmount), currency, buyerCurrency);
-    const paymentMethod = charge.currency === "BDT" ? PaymentMethod.BKASH : PaymentMethod.STRIPE;
+    const paymentMethod = payload.paymentMethod === PaymentMethod.STRIPE ? PaymentMethod.STRIPE : payload.paymentMethod === PaymentMethod.BKASH ? PaymentMethod.BKASH : buyerCurrency === "BDT" ? PaymentMethod.BKASH : PaymentMethod.STRIPE;
+    const charge = await convertChargeTo(Number(totalAmount), currency, paymentMethod === PaymentMethod.BKASH ? "BDT" : stripeChargeCurrency(buyerCurrency));
     return tx.order.create({
       data: {
         buyerId,
@@ -4446,7 +4449,7 @@ var db = prisma;
 var ZERO_DECIMAL = new Set(["JPY", "KRW", "VND", "CLP", "ISK", "UGX"]);
 var orderTotal = (order) => Number(order.totalAmount ?? order.total ?? order.amount ?? NaN);
 var orderBuyerId = (order) => order.buyerId ?? order.userId ?? order.customerId;
-var getPayableOrder = async (orderId, buyerId, buyerCountryCode) => {
+var getPayableOrder = async (orderId, buyerId, method, buyerCountryCode) => {
   const order = await db.order.findUnique({ where: { id: orderId } });
   if (!order)
     throw new AppError(status13.NOT_FOUND, "Order not found");
@@ -4470,15 +4473,16 @@ var getPayableOrder = async (orderId, buyerId, buyerCountryCode) => {
   if (completed) {
     throw new AppError(status13.CONFLICT, "Order is already paid");
   }
-  if (order.chargedAmount != null && order.chargedCurrency) {
+  const buyerCurrency = buyerCurrencyForCountry(buyerCountryCode) ?? buyerCurrencyForCountry(order.buyerCountry) ?? (order.currency || "BDT").toUpperCase();
+  const targetCurrency = method === "BKASH" ? "BDT" : stripeChargeCurrency(buyerCurrency);
+  if (order.chargedAmount != null && order.chargedCurrency?.toUpperCase() === targetCurrency) {
     return {
       order,
       total: Number(order.chargedAmount),
-      currency: order.chargedCurrency.toUpperCase()
+      currency: targetCurrency
     };
   }
-  const buyerCurrency = buyerCurrencyForCountry(buyerCountryCode) ?? buyerCurrencyForCountry(order.buyerCountry) ?? (order.currency || "BDT").toUpperCase();
-  const charge = await convertCharge(total, (order.currency || "BDT").toUpperCase(), buyerCurrency);
+  const charge = await convertChargeTo(total, (order.currency || "BDT").toUpperCase(), targetCurrency);
   await db.order.update({
     where: { id: orderId },
     data: {
@@ -4486,7 +4490,7 @@ var getPayableOrder = async (orderId, buyerId, buyerCountryCode) => {
       chargedAmount: charge.amount,
       chargedCurrency: charge.currency,
       exchangeRate: charge.rate,
-      paymentMethod: charge.currency === "BDT" ? "BKASH" : "STRIPE"
+      paymentMethod: method
     }
   });
   return { order, total: charge.amount, currency: charge.currency };
@@ -4585,10 +4589,7 @@ var markPaymentStatus = async (payment, nextStatus, gatewayPatch) => {
 };
 var createStripeCheckout = async (orderId, buyer) => {
   const stripe = getStripe();
-  const { total, currency } = await getPayableOrder(orderId, buyer.id, buyer.countryCode);
-  if (currency === "BDT") {
-    throw new AppError(status13.BAD_REQUEST, "Please pay with bKash for Bangladesh (BDT) payment");
-  }
+  const { total, currency } = await getPayableOrder(orderId, buyer.id, "STRIPE", buyer.countryCode);
   const payment = await createPendingPayment({
     orderId,
     buyerId: buyer.id,
@@ -4778,10 +4779,7 @@ var bkashPost = async (path, body) => {
 };
 var createBkashPayment = async (orderId, buyer) => {
   getBkashConfig();
-  const { order, total, currency } = await getPayableOrder(orderId, buyer.id, buyer.countryCode);
-  if (currency !== "BDT") {
-    throw new AppError(status13.BAD_REQUEST, "bKash is for Bangladesh (BDT) payment, please pay with Stripe");
-  }
+  const { order, total, currency } = await getPayableOrder(orderId, buyer.id, "BKASH", buyer.countryCode);
   if (total < 1) {
     throw new AppError(status13.BAD_REQUEST, "bKash payment amount is too small");
   }

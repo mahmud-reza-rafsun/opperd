@@ -299,3 +299,10 @@ export function chargeCurrencyForBuyer(buyerCurrency: string): string {
     const code = buyerCurrency.toUpperCase();
     return code === "BDT" ? "BDT" : STRIPE_UNSUPPORTED.has(code) ? "USD" : code;
 }
+
+// Stripe charge currency: buyer currency, BDT/unsupported hole USD.
+// bKash charge sobsomoy BDT — duita option-i sobar jonno khola.
+export function stripeChargeCurrency(buyerCurrency: string): string {
+    const code = buyerCurrency.toUpperCase();
+    return code === "BDT" || STRIPE_UNSUPPORTED.has(code) ? "USD" : code;
+}

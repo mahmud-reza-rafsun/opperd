@@ -54,14 +54,20 @@ export const buyerCurrencyForCountry = (
   return COUNTRY_CURRENCY[countryCode.trim().toUpperCase()] ?? null;
 };
 
-// Charge currency: BD hole BDT (bKash), na hole buyer currency
-// Stripe-e cholle setai, na cholle USD.
+// Sob payment option sobar jonno khola: bKash hole charge sobsomoy
+// converted BDT (international bKash user-o), Stripe hole buyer
+// currency, BDT/unsupported hole USD converted.
 export const chargeCurrencyForBuyer = (buyerCurrency: string): string =>
   buyerCurrency === "BDT"
     ? "BDT"
     : STRIPE_UNSUPPORTED.has(buyerCurrency)
       ? "USD"
       : buyerCurrency;
+
+export const stripeChargeCurrency = (buyerCurrency: string): string => {
+  const code = buyerCurrency.toUpperCase();
+  return code === "BDT" || STRIPE_UNSUPPORTED.has(code) ? "USD" : code;
+};
 
 let ratesCache: { rates: Record<string, number>; at: number } | null = null;
 const RATES_TTL_MS = 12 * 60 * 60 * 1000;
@@ -94,12 +100,12 @@ export interface ConvertedCharge {
 
 // Product currency total -> buyer charge currency amount.
 // Same currency hole rate 1, amount oporibortito.
-export const convertCharge = async (
+export const convertChargeTo = async (
   total: number,
   fromCurrency: string,
-  buyerCurrency: string,
+  targetCurrency: string,
 ): Promise<ConvertedCharge> => {
-  const currency = chargeCurrencyForBuyer(buyerCurrency.toUpperCase());
+  const currency = targetCurrency.toUpperCase();
   const from = fromCurrency.toUpperCase();
   if (currency === from) return { amount: total, currency, rate: 1 };
   const rates = await getRates();
@@ -117,3 +123,10 @@ export const convertCharge = async (
     : Math.round(raw * 100) / 100;
   return { amount, currency, rate };
 };
+
+export const convertCharge = async (
+  total: number,
+  fromCurrency: string,
+  buyerCurrency: string,
+): Promise<ConvertedCharge> =>
+  convertChargeTo(total, fromCurrency, chargeCurrencyForBuyer(buyerCurrency));

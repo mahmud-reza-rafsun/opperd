@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import type { PaymentMethodChoice } from "@/types/order.type";
 import { useSelectedLocation } from "@/hooks/useSelectedLocation";
 import {
-    chargeCurrencyForBuyer,
+    stripeChargeCurrency,
     convertAmount,
     formatCurrencyAmount,
     useCurrencyVersion,
@@ -35,30 +35,31 @@ export function RetryPayment({
     const selectedLocation = useSelectedLocation((state) => state.selected);
     const [payingWith, setPayingWith] = useState<PaymentMethodChoice | null>(null);
     const [error, setError] = useState<string | null>(null);
-    // Buyer-country converted charge: order-e lock thakle setai,
-    // na thakle (purono order) ekhonkar location diye convert hobe.
-    // BD buyer EUR order-eo bKash BDT, non-BD buyer BDT order-e Stripe.
-    const buyerCurrency =
-        chargedCurrency?.toUpperCase() ??
-        displayCurrency ??
-        (currency || "").toUpperCase();
-    const chargeCurrency = buyerCurrency
-        ? chargeCurrencyForBuyer(buyerCurrency)
-        : null;
-    const converted =
-        chargedAmount ??
-        (total && currency && chargeCurrency
-            ? convertAmount(total, currency, chargeCurrency)
-            : null);
-    const chargeLabel =
-        converted !== null && converted !== undefined && chargeCurrency
-            ? formatCurrencyAmount(
-                  chargeCurrency === "BDT" ? Math.round(converted) : converted,
-                  chargeCurrency,
-              )
+    // Sob option khola: bKash -> converted BDT, Stripe -> buyer
+    // currency (BDT hole USD). Lock kora amount oi method-er jonno
+    // exact, onno method-er ta convert kore dekhano.
+    const buyerCurrency = displayCurrency ?? (currency || "").toUpperCase();
+    const stripeCurrency = buyerCurrency ? stripeChargeCurrency(buyerCurrency) : null;
+    const bkashAmount =
+        chargedCurrency?.toUpperCase() === "BDT" && chargedAmount
+            ? chargedAmount
+            : total && currency
+              ? convertAmount(total, currency, "BDT")
+              : null;
+    const stripeAmount =
+        chargedCurrency && stripeCurrency && chargedCurrency.toUpperCase() === stripeCurrency && chargedAmount
+            ? chargedAmount
+            : total && currency && stripeCurrency
+              ? convertAmount(total, currency, stripeCurrency)
+              : null;
+    const bkashLabel =
+        bkashAmount !== null && bkashAmount !== undefined
+            ? formatCurrencyAmount(Math.round(bkashAmount), "BDT")
             : null;
-    const bkashDisabled = buyerCurrency !== "" && buyerCurrency !== "BDT";
-    const stripeDisabled = buyerCurrency === "BDT";
+    const stripeLabel =
+        stripeAmount !== null && stripeAmount !== undefined && stripeCurrency
+            ? formatCurrencyAmount(stripeAmount, stripeCurrency)
+            : null;
 
     const pay = async (method: PaymentMethodChoice) => {
         if (payingWith) return;
@@ -88,41 +89,31 @@ export function RetryPayment({
         <div className="flex flex-col gap-2 sm:flex-row">
             <Button
                 className="h-11 flex-1 sm:h-10"
-                disabled={payingWith !== null || bkashDisabled}
+                disabled={payingWith !== null}
                 onClick={() => pay("BKASH")}>
                 {payingWith === "BKASH" ? (
                     <Skeleton className="h-4 w-10" />
                 ) : (
                     <BkashIcon className="h-6 [&>svg]:brightness-0 [&>svg]:invert" />
                 )}
-                Pay{chargeLabel && !bkashDisabled ? ` ${chargeLabel}` : ""} with bKash
+                Pay{bkashLabel ? ` ${bkashLabel}` : ""} with bKash
             </Button>
             <div className="flex flex-1 flex-col gap-1.5">
                 <Button
                     variant="outline"
                     className="h-11 w-full sm:h-10"
-                    disabled={payingWith !== null || stripeDisabled}
+                    disabled={payingWith !== null}
                     onClick={() => pay("STRIPE")}>
                     {payingWith === "STRIPE" ? (
                         <Skeleton className="h-4 w-10" />
                     ) : (
                         <StripeIcon className="h-6" />
                     )}
-                    Pay{chargeLabel && !stripeDisabled ? ` ${chargeLabel}` : ""} with Stripe
+                    Pay{stripeLabel ? ` ${stripeLabel}` : ""} with Stripe
                 </Button>
                 <CardBrandIcons className="justify-center" />
             </div>
         </div>
-        {bkashDisabled && (
-            <p className="mt-2 text-xs text-muted-foreground">
-                bKash is for Bangladesh (BDT) payment — please pay with Stripe.
-            </p>
-        )}
-        {stripeDisabled && (
-            <p className="mt-2 text-xs text-muted-foreground">
-                For Bangladesh payment please pay with bKash (BDT).
-            </p>
-        )}
         {error && (
             <p role="alert" className="mt-3 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm break-words text-destructive">
                 {error}

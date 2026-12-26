@@ -14,7 +14,7 @@ import {
   logPaymentError,
   logPaymentInfo,
 } from "./payment.config";
-import { buyerCurrencyForCountry, convertCharge } from "./currency";
+import { buyerCurrencyForCountry, convertChargeTo, stripeChargeCurrency } from "./currency";
 
 // ---------------------------------------------------------------------------
 // Order schema ekhon ache; gateway success-e order module-er markOrderPaid()
@@ -91,9 +91,13 @@ const orderTotal = (order: OrderLike): number =>
 const orderBuyerId = (order: OrderLike): string | undefined =>
   order.buyerId ?? order.userId ?? order.customerId;
 
+// Sob option khola: method onujayi charge. bKash -> converted BDT,
+// Stripe -> buyer currency (BDT hole USD). Retry-te method bodlale
+// unpaid order-er lock notun method onujayi abar hishab hoy.
 const getPayableOrder = async (
   orderId: string,
   buyerId: string,
+  method: "BKASH" | "STRIPE",
   buyerCountryCode?: string,
 ): Promise<{ order: OrderLike; total: number; currency: string }> => {
   const order = await db.order.findUnique({ where: { id: orderId } });
@@ -123,24 +127,26 @@ const getPayableOrder = async (
     throw new AppError(status.CONFLICT, "Order is already paid");
   }
 
-  // Charge = buyer-country converted amount (order-e lock kora).
-  // Purono order-e lock na thakle ekhon buyer desh diye convert
-  // kore lock kore dei, jate retry-teo sothik gateway khole.
-  if (order.chargedAmount != null && order.chargedCurrency) {
-    return {
-      order,
-      total: Number(order.chargedAmount),
-      currency: order.chargedCurrency.toUpperCase(),
-    };
-  }
   const buyerCurrency =
     buyerCurrencyForCountry(buyerCountryCode) ??
     buyerCurrencyForCountry(order.buyerCountry) ??
     (order.currency || "BDT").toUpperCase();
-  const charge = await convertCharge(
+  const targetCurrency =
+    method === "BKASH" ? "BDT" : stripeChargeCurrency(buyerCurrency);
+  if (
+    order.chargedAmount != null &&
+    order.chargedCurrency?.toUpperCase() === targetCurrency
+  ) {
+    return {
+      order,
+      total: Number(order.chargedAmount),
+      currency: targetCurrency,
+    };
+  }
+  const charge = await convertChargeTo(
     total,
     (order.currency || "BDT").toUpperCase(),
-    buyerCurrency,
+    targetCurrency,
   );
   await db.order.update({
     where: { id: orderId },
@@ -149,7 +155,7 @@ const getPayableOrder = async (
       chargedAmount: charge.amount,
       chargedCurrency: charge.currency,
       exchangeRate: charge.rate,
-      paymentMethod: charge.currency === "BDT" ? "BKASH" : "STRIPE",
+      paymentMethod: method,
     },
   });
   return { order, total: charge.amount, currency: charge.currency };
@@ -324,15 +330,8 @@ const createStripeCheckout = async (
   buyer: BuyerInfo,
 ): Promise<{ url: string; paymentId: string }> => {
   const stripe = getStripe(); // env na thakle 503
-  const { total, currency } = await getPayableOrder(orderId, buyer.id, buyer.countryCode);
+  const { total, currency } = await getPayableOrder(orderId, buyer.id, "STRIPE", buyer.countryCode);
 
-  if (currency === "BDT") {
-    // BD buyer-er charge BDT — Stripe BDT ney na, bKash-i gateway.
-    throw new AppError(
-      status.BAD_REQUEST,
-      "Please pay with bKash for Bangladesh (BDT) payment",
-    );
-  }
 
   const payment = await createPendingPayment({
     orderId,
@@ -622,14 +621,8 @@ const createBkashPayment = async (
   buyer: BuyerInfo,
 ): Promise<{ gatewayUrl: string; paymentId: string }> => {
   getBkashConfig(); // env na thakle agei clear 503
-  const { order, total, currency } = await getPayableOrder(orderId, buyer.id, buyer.countryCode);
+  const { order, total, currency } = await getPayableOrder(orderId, buyer.id, "BKASH", buyer.countryCode);
 
-  if (currency !== "BDT") {
-    throw new AppError(
-      status.BAD_REQUEST,
-      "bKash is for Bangladesh (BDT) payment, please pay with Stripe",
-    );
-  }
   if (total < 1) {
     throw new AppError(status.BAD_REQUEST, "bKash payment amount is too small");
   }
