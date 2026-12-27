@@ -18,4 +18,5 @@ export default function page() {
 export const metadata: Metadata = {
     title: "Login",
     description: "Login to your Opperd account to buy and sell second-hand products.",
+    robots: { index: false, follow: false },
 };

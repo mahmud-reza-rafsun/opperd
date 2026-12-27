@@ -21,6 +21,7 @@ import Price from "@/components/currency/Price";
 export const metadata: Metadata = {
     title: 'Track Order | Opperd',
     description: 'Track the delivery status of your order.',
+    robots: { index: false, follow: false },
 };
 
 const PAID_STATUSES = ['PAID', 'COMPLETED', 'SUCCESS', 'SUCCEEDED'];

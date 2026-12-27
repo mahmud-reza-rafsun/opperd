@@ -7,6 +7,25 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import ProductDetails from '@/components/Layout/Products/ProductDetails';
 import { getDemoProduct, isDemoProduct } from '@/data/demo-products';
+import { SITE_NAME, SITE_URL, truncateForMeta } from '@/lib/seo';
+
+// Product-er tothyo ek jayga theke — metadata ar page duijaygay-i lage.
+async function getRealProduct(id: string) {
+    const response = await productService.getSingleProducts({ id });
+    if (response.error) return { product: null, response };
+    const data = response.data;
+    const product = Array.isArray(data)
+        ? data.find((p: any) => p.id === id) || null
+        : data?.data ?? data;
+    return { product, response };
+}
+
+function productImage(product: any): string | undefined {
+    const raw = product?.thumbnail || product?.images;
+    if (Array.isArray(raw)) return raw.find((item: any) => typeof item === 'string');
+    if (typeof raw === 'string') return raw.split(',')[0]?.trim() || undefined;
+    return undefined;
+}
 
 async function ProductDetailsFetcher({ params }: { params: Promise<{ id: string }> }) {
     const { id } = await params;
@@ -16,7 +35,7 @@ async function ProductDetailsFetcher({ params }: { params: Promise<{ id: string 
         if (!demo) notFound();
         return <ProductDetails productDetails={{ data: demo }} />;
     }
-    const response = await productService.getSingleProducts({ id });
+    const { product, response } = await getRealProduct(id);
 
     if (response.error) {
         if (response.status === 404) {
@@ -38,14 +57,45 @@ async function ProductDetailsFetcher({ params }: { params: Promise<{ id: string 
         );
     }
 
-    const data = response.data;
-    const product = Array.isArray(data)
-        ? data.find((p: any) => p.id === id) || null
-        : data?.data ?? data;
     if (!product) {
         notFound();
     }
-    return <ProductDetails productDetails={{ data: product }} />;
+
+    // Product structured data — Google search-e price/condition dekhate pare.
+    const image = productImage(product);
+    const productJsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'Product',
+        name: product.productTitle || product.title || 'Product',
+        description: product.description || undefined,
+        image: image ? [image] : undefined,
+        sku: product.id,
+        category: product.category?.name || undefined,
+        offers: {
+            '@type': 'Offer',
+            url: `${SITE_URL}/products/${product.id}`,
+            priceCurrency: product.currency || 'BDT',
+            price: product.price != null ? String(product.price) : undefined,
+            itemCondition:
+                product.productCondition === 'NEW'
+                    ? 'https://schema.org/NewCondition'
+                    : 'https://schema.org/UsedCondition',
+            availability:
+                product.status === 'ACTIVE'
+                    ? 'https://schema.org/InStock'
+                    : 'https://schema.org/OutOfStock',
+        },
+    };
+
+    return (
+        <>
+            <script
+                type="application/ld+json"
+                dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+            />
+            <ProductDetails productDetails={{ data: product }} />
+        </>
+    );
 }
 
 function ProductDetailsSkeleton() {
@@ -91,7 +141,58 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
     );
 }
 
-export const metadata: Metadata = {
-    title: 'Product details',
-    description: 'View this second-hand product on Opperd — condition, price and seller details.',
-};
+// Prottek product page-er nijer title/description/OG image — Google-e
+// product-er name diyei search-e ashbe. Demo product index hobe na.
+export async function generateMetadata({
+    params,
+}: {
+    params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+    const { id } = await params;
+
+    if (isDemoProduct(id)) {
+        const demo = getDemoProduct(id);
+        return {
+            title: demo?.productTitle || 'Product details',
+            description: 'View this product on Opperd — condition, price and seller details.',
+            robots: { index: false, follow: false },
+        };
+    }
+
+    const { product } = await getRealProduct(id);
+    if (!product) {
+        return {
+            title: 'Product details',
+            description: 'View this product on Opperd — condition, price and seller details.',
+            robots: { index: false, follow: false },
+        };
+    }
+
+    const title = product.productTitle || product.title || 'Product details';
+    const description = truncateForMeta(
+        product.description ||
+            `Buy ${title} on Opperd, the Bangladeshi buy and sell marketplace.`,
+    );
+    const image = productImage(product);
+    const url = `/products/${id}`;
+
+    return {
+        title,
+        description,
+        alternates: { canonical: url },
+        openGraph: {
+            type: 'website',
+            siteName: SITE_NAME,
+            title: `${title} | ${SITE_NAME}`,
+            description,
+            url,
+            images: image ? [{ url: image, alt: title }] : undefined,
+        },
+        twitter: {
+            card: 'summary_large_image',
+            title: `${title} | ${SITE_NAME}`,
+            description,
+            images: image ? [image] : undefined,
+        },
+    };
+}

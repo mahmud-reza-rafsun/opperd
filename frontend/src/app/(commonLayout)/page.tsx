@@ -14,9 +14,10 @@ import { productService } from "@/service/product.service";
 import T from "@/components/i18n/T";
 
 export const metadata: Metadata = {
-    title: "Opperd — Buy and Sell Second-Hand Products",
+    title: { absolute: "Opperd — Buy and Sell Marketplace in Bangladesh" },
     description:
-        "Opperd is a second-hand marketplace. Buy quality pre-loved products at fair prices, or sell your unused items quickly and safely.",
+        "Opperd is a Bangladeshi marketplace to buy and sell new and second-hand products. Browse electronics, fashion, furniture and more, or sell your own items easily.",
+    alternates: { canonical: "/" },
 };
 
 async function LatestProducts() {

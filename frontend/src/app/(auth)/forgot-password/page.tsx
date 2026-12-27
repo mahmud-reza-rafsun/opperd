@@ -14,4 +14,5 @@ export default function page() {
 export const metadata: Metadata = {
     title: "Forgot password",
     description: "Reset your Opperd account password.",
+    robots: { index: false, follow: false },
 };

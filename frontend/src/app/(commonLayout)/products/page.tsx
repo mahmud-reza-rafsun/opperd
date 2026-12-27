@@ -17,9 +17,10 @@ import CategorySelect from './CategorySelect';
 import T from '@/components/i18n/T';
 
 export const metadata: Metadata = {
-    title: 'Products | Opperd',
+    title: 'Products',
     description:
-        'Browse products for sale on Opperd — second-hand and new items across categories, with prices and shipping info.',
+        'Browse new and second-hand products for sale on Opperd, the Bangladeshi buy and sell marketplace — electronics, fashion, furniture and more.',
+    alternates: { canonical: '/products' },
 };
 
 // Search-er batch: backend list API searchTerm + categoryId + page/limit

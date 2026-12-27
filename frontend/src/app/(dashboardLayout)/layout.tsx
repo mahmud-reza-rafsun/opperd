@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import {
     SidebarProvider,
@@ -9,6 +10,11 @@ import DashboardNavbar from "./_components/Navbar/DashboardNavbar";
 import DashboardLoading from "./loading";
 import { Roles } from "@/constants/role";
 import { userService } from "@/service/user.service";
+
+// Dashboard/settings/admin page Google-e index hobe na.
+export const metadata: Metadata = {
+    robots: { index: false, follow: false },
+};
 
 export default function DashboardLayout({
     superAdmin,

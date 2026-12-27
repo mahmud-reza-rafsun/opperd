@@ -4,6 +4,7 @@ import CheckoutView from './CheckoutView';
 export const metadata: Metadata = {
     title: 'Checkout | Opperd',
     description: 'Enter your delivery details and place your order.',
+    robots: { index: false, follow: false },
 };
 
 export default function CheckoutPage() {

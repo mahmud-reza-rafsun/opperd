@@ -12,9 +12,10 @@ import { normalizeSellerProfile } from '@/types/seller.type';
 import SellForm from './SellForm';
 
 export const metadata: Metadata = {
-    title: 'Sell a Product | Opperd',
+    title: 'Sell a Product',
     description:
-        'List your second-hand or new product for sale on Opperd. Add photos, a title, category, condition, price, description and location.',
+        'List your new or second-hand product for sale on Opperd, the Bangladeshi marketplace. Add photos, a title, category, condition, price, description and location.',
+    alternates: { canonical: '/sell' },
 };
 
 export default async function Page() {

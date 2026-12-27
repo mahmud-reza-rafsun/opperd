@@ -9,6 +9,7 @@ import { asList, normalizeOrder } from '@/types/order.type';
 export const metadata: Metadata = {
     title: 'My Orders | Opperd',
     description: 'View your orders and track their delivery status.',
+    robots: { index: false, follow: false },
 };
 
 async function OrdersList() {

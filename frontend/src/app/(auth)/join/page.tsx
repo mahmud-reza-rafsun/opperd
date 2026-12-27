@@ -18,4 +18,5 @@ export default function page() {
 export const metadata: Metadata = {
     title: "Join Opperd",
     description: "Create your Opperd account and start buying and selling second-hand products.",
+    robots: { index: false, follow: false },
 };

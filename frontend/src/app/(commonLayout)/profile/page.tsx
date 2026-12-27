@@ -20,6 +20,7 @@ import MyProducts from "../../(dashboardLayout)/_components/Customer/MyProducts/
 export const metadata: Metadata = {
     title: "My profile — Opperd",
     description: "Your Opperd profile, listings and account shortcuts.",
+    robots: { index: false, follow: false },
 };
 
 // Nijer profile page — mobile bottom nav-er Profile icon ekhane ashe,
