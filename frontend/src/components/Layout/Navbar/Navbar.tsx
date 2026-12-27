@@ -34,7 +34,7 @@ export default function Navbar() {
 
                     {/* Desktop search bar - truly centered regardless of side widths */}
                     <div className="pointer-events-none absolute inset-0 hidden items-center justify-center px-40 lg:flex xl:px-48">
-                        <div className="pointer-events-auto w-full max-w-2xl">
+                        <div className="pointer-events-auto flex w-full max-w-2xl justify-center">
                             <SearchBar />
                         </div>
                     </div>
