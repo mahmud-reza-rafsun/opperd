@@ -23,6 +23,7 @@ import {
     TableRow,
 } from "@/components/ui/table";
 import { approveProduct, refundOrder, updateOrderStatus } from "@/components/actions/order.action";
+import { updateUserRoleAction } from "@/components/actions/user-role.action";
 import { Badge } from "@/components/ui/badge";
 import { useUser } from "@/hooks/useUser";
 import { ProductManageActions } from "./ProductManageActions";
@@ -46,6 +47,50 @@ import {
     type Order,
 } from "@/types/order.type";
 import { useCurrencyVersion } from "@/lib/currency";
+
+function UserRoleCell({ user }: { user: DashboardUser }) {
+    const { user: me } = useUser();
+    const router = useRouter();
+    const [isPending, startTransition] = useTransition();
+    const [role, setRole] = useState(user.role);
+    // Role bodlano sudhu Super Admin; CX sudhu dekhte parbe.
+    if (me?.role !== "SUPER_ADMIN" || me?.id === user.id) {
+        return <StatusBadge status={user.role} />;
+    }
+    return (
+        <Select
+            value={role}
+            disabled={isPending}
+            onValueChange={(next) => {
+                const previous = role;
+                setRole(next);
+                startTransition(async () => {
+                    const res = await updateUserRoleAction(
+                        user.id,
+                        next as "SUPER_ADMIN" | "CX_ADMIN" | "CUSTOMER",
+                    );
+                    if (res.success) {
+                        toast.success(`Role updated to ${prettyStatus(next)}`);
+                        router.refresh();
+                    } else {
+                        setRole(previous);
+                        toast.error(res.error || "Could not update the role.");
+                    }
+                });
+            }}>
+            <SelectTrigger className="h-10 w-36 sm:h-9" aria-label={`Role for ${user.email}`}>
+                <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+                {["CUSTOMER", "CX_ADMIN", "SUPER_ADMIN"].map((option) => (
+                    <SelectItem key={option} value={option}>
+                        {prettyStatus(option)}
+                    </SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
+    );
+}
 
 export function AdminUsersTable({ users }: { users: DashboardUser[] }) {
     const pageSize = 10;
@@ -73,7 +118,7 @@ export function AdminUsersTable({ users }: { users: DashboardUser[] }) {
                                 </TableCell>
                                 <TableCell className="hidden break-all sm:table-cell">{user.email}</TableCell>
                                 <TableCell>
-                                    <StatusBadge status={user.role} />
+                                    <UserRoleCell user={user} />
                                 </TableCell>
                                 <TableCell>
                                     <StatusBadge status={user.status} />
@@ -299,13 +344,21 @@ export function AdminProductsTable({ products }: { products: MyProduct[] }) {
 }
 
 function OrderStatusSelect({ order }: { order: Order }) {
+    const { user } = useUser();
     const router = useRouter();
     const [status, setStatus] = useState(order.status);
     const [isPending, startTransition] = useTransition();
 
     // Shudhu porer dhap select kora jabe (backend-o sequential) —
     // timeline-er proti dhaper somoy thik thakbe.
-    const options = [status, ...(NEXT_ORDER_STATUSES[status] ?? [])];
+    // Cancel sudhu Super Admin (backend-o 403 dey); CX option dekhbe na.
+    const options = [
+        status,
+        ...(NEXT_ORDER_STATUSES[status] ?? []).filter(
+            (option) =>
+                option !== "CANCELLED" || user?.role === "SUPER_ADMIN",
+        ),
+    ];
 
     return (
         <div className="flex items-center gap-2">
@@ -343,12 +396,13 @@ function OrderStatusSelect({ order }: { order: Order }) {
 }
 
 function RefundButton({ order }: { order: Order }) {
+    const { user } = useUser();
     const router = useRouter();
     const [isPending, startTransition] = useTransition();
     const paid = ["PAID", "COMPLETED"].includes(
         String(order.paymentStatus || "").toUpperCase(),
     );
-    if (!paid) return null;
+    if (!paid || user?.role !== "SUPER_ADMIN") return null;
     return (
         <Button
             variant="outline"

@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { prettyStatus, type MyProduct } from "@/types/order.type";
+import { useUser } from "@/hooks/useUser";
 import { deleteProductAction, updateProductAction } from "./product-manage.action";
 
 const CONDITIONS = ["NEW", "LIKE_NEW", "GOOD", "FAIR", "FOR_PARTS"];
@@ -46,6 +47,11 @@ const AVAILABILITY = [
 ];
 
 function EditProductDialog({ product }: { product: MyProduct }) {
+    const { user } = useUser();
+    const isSuperAdmin = user?.role === "SUPER_ADMIN";
+    const availabilityOptions = isSuperAdmin
+        ? [...AVAILABILITY, { value: "BANNED", label: "Banned (Super Admin)" }]
+        : AVAILABILITY;
     const router = useRouter();
     const [open, setOpen] = useState(false);
     const [isPending, startTransition] = useTransition();
@@ -56,7 +62,7 @@ function EditProductDialog({ product }: { product: MyProduct }) {
     const [description, setDescription] = useState(product.description || "");
     const [quantity, setQuantity] = useState(String(product.quantity ?? 1));
     const [availability, setAvailability] = useState(
-        product.status === "UNAVAILABLE" || product.status === "OUT_OF_STOCK"
+        ["UNAVAILABLE", "OUT_OF_STOCK", "BANNED"].includes(product.status)
             ? product.status
             : "ACTIVE",
     );
@@ -152,7 +158,7 @@ function EditProductDialog({ product }: { product: MyProduct }) {
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {AVAILABILITY.map((option) => (
+                                    {availabilityOptions.map((option) => (
                                         <SelectItem key={option.value} value={option.value}>
                                             {option.label}
                                         </SelectItem>
@@ -271,10 +277,14 @@ function DeleteProductDialog({ product }: { product: MyProduct }) {
 }
 
 export function ProductManageActions({ product }: { product: MyProduct }) {
+    const { user } = useUser();
     return (
         <div className="flex flex-wrap items-center justify-end gap-2">
             <EditProductDialog product={product} />
-            <DeleteProductDialog product={product} />
+            {/* Onner product delete sudhu Super Admin (backend-o enforce kore) */}
+            {user?.role === "SUPER_ADMIN" ? (
+                <DeleteProductDialog product={product} />
+            ) : null}
         </div>
     );
 }

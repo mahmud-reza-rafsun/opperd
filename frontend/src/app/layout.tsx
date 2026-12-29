@@ -9,6 +9,7 @@ import { ThemeProvider } from "@/components/provider/ThemeProvider";
 import FestivalThemeProvider from "@/components/festival-theme/FestivalThemeProvider";
 import SplashScreen from "@/components/provider/SplashScreen";
 import VisitorTracker from "@/components/analytics/VisitorTracker";
+import ChatWidget from "@/components/support/ChatWidget";
 import AutoTranslate from "@/components/i18n/AutoTranslate";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import {
@@ -96,6 +97,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <SplashScreen />
             <Suspense fallback={null}>
               <VisitorTracker />
+              <ChatWidget />
             </Suspense>
             <TooltipProvider>
               {/* Festival theme site-wide: banner, popup ar color accent */}

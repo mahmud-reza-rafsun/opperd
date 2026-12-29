@@ -622,7 +622,21 @@ const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   CANCELLED: [],
 };
 
-const updateOrderStatus = async (id: string, payload: IUpdateOrderStatus) => {
+const updateOrderStatus = async (
+  id: string,
+  payload: IUpdateOrderStatus,
+  actorRole?: Role,
+) => {
+  // Cancel/refund taka ferot-er bepar: sudhu SUPER_ADMIN. CX status egiye nite parbe.
+  if (
+    payload.status === OrderStatus.CANCELLED &&
+    actorRole !== Role.SUPER_ADMIN
+  ) {
+    throw new AppError(
+      status.FORBIDDEN,
+      "Only Super Admin can cancel or refund an order",
+    );
+  }
   const order = await prisma.order.findUnique({
     where: { id },
     include: { items: true },

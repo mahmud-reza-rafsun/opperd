@@ -21,7 +21,7 @@ router.get(
 );
 router.patch(
   "/admin/payout-requests/:id",
-  checkAuth(Role.SUPER_ADMIN, Role.CX_ADMIN),
+  checkAuth(Role.SUPER_ADMIN),
   sellerController.updatePayoutRequest,
 );
 router.patch(

@@ -11,6 +11,7 @@ import {
     Settings,
     Store,
     Plus,
+    MessageCircle,
 } from "lucide-react";
 
 import Link from "next/link";
@@ -67,6 +68,11 @@ const navConfig = {
             icon: Store,
         },
         {
+            title: "Support",
+            href: "/support",
+            icon: MessageCircle,
+        },
+        {
             title: "Settings",
             href: "/settings",
             icon: Settings,
@@ -104,6 +110,11 @@ const navConfig = {
             title: "Sellers",
             href: "/sellers",
             icon: Store,
+        },
+        {
+            title: "Support",
+            href: "/support",
+            icon: MessageCircle,
         },
         {
             title: "Settings",

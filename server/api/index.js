@@ -143,7 +143,7 @@ var logger = {
 };
 
 // src/routes/index.ts
-import { Router as Router15 } from "express";
+import { Router as Router16 } from "express";
 
 // src/modules/auth/auth.route.ts
 import { Role as Role5 } from "@prisma/client";
@@ -2692,8 +2692,8 @@ var updateProduct = async (id, user, payload) => {
   let nextQuantity = payload.quantity !== undefined ? Math.max(0, Math.floor(payload.quantity)) : existing.quantity;
   let nextStatus = payload.status ?? existing.status;
   if (payload.status !== undefined) {
-    if (payload.status === ProductStatus2.BANNED && !isAdmin(user.role)) {
-      throw new AppError(status7.FORBIDDEN, "Only admin can ban a product");
+    if ((payload.status === ProductStatus2.BANNED || existing.status === ProductStatus2.BANNED) && user.role !== Role6.SUPER_ADMIN) {
+      throw new AppError(status7.FORBIDDEN, "Only Super Admin can ban or unban a product");
     }
     if (payload.status === ProductStatus2.OUT_OF_STOCK && payload.quantity === undefined) {
       nextQuantity = 0;
@@ -2721,7 +2721,10 @@ var updateProduct = async (id, user, payload) => {
   return updated;
 };
 var deleteProduct = async (id, user) => {
-  await assertCanModifyProduct(id, user);
+  const product = await assertCanModifyProduct(id, user);
+  if (product.sellerId !== user.id && user.role !== Role6.SUPER_ADMIN) {
+    throw new AppError(status7.FORBIDDEN, "Only Super Admin can delete another user's product");
+  }
   const data = await prisma.product.update({
     where: { id },
     data: { isDeleted: true, deletedAt: new Date }
@@ -4407,7 +4410,10 @@ var ALLOWED_TRANSITIONS = {
   COMPLETED: [],
   CANCELLED: []
 };
-var updateOrderStatus = async (id, payload) => {
+var updateOrderStatus = async (id, payload, actorRole) => {
+  if (payload.status === OrderStatus2.CANCELLED && actorRole !== Role9.SUPER_ADMIN) {
+    throw new AppError(status12.FORBIDDEN, "Only Super Admin can cancel or refund an order");
+  }
   const order = await prisma.order.findUnique({
     where: { id },
     include: { items: true }
@@ -5111,7 +5117,7 @@ router4.post("/stripe/checkout", checkoutLimiter, checkAuth(), paymentController
 router4.post("/stripe/webhook", callbackLimiter, express.raw({ type: "application/json" }), paymentController.stripeWebhook);
 router4.post("/bkash/create", checkoutLimiter, checkAuth(), paymentController.createBkashPayment);
 router4.get("/bkash/callback", callbackLimiter, paymentController.bkashCallback);
-router4.post("/refund", checkoutLimiter, checkAuth(Role10.SUPER_ADMIN, Role10.CX_ADMIN), paymentController.refundOrder);
+router4.post("/refund", checkoutLimiter, checkAuth(Role10.SUPER_ADMIN), paymentController.refundOrder);
 var paymentRoutes = router4;
 
 // src/modules/media/media.route.ts
@@ -5553,7 +5559,7 @@ var getOrderById2 = catchAsync(async (req, res) => {
   });
 });
 var updateOrderStatus2 = catchAsync(async (req, res) => {
-  const data = await orderService.updateOrderStatus(req.params.id, req.body);
+  const data = await orderService.updateOrderStatus(req.params.id, req.body, req.user.role);
   sendResponse(res, {
     status: status18.OK,
     success: true,
@@ -5582,18 +5588,24 @@ var orderRoutes = router6;
 
 // src/modules/dashboard/dashboard.route.ts
 import { Router as Router7 } from "express";
-import { Role as Role14 } from "@prisma/client";
+import { Role as Role15 } from "@prisma/client";
 
 // src/zod/dashboard.validation.ts
 import { z as z5 } from "zod";
-import { ProductStatus as ProductStatus5 } from "@prisma/client";
+import { ProductStatus as ProductStatus5, Role as Role13 } from "@prisma/client";
 var approveProductSchema = z5.object({
   body: z5.object({
     status: z5.enum([ProductStatus5.ACTIVE, ProductStatus5.BANNED]).optional()
   }).optional().default({})
 });
+var updateUserRoleSchema = z5.object({
+  body: z5.object({
+    role: z5.enum([Role13.SUPER_ADMIN, Role13.CX_ADMIN, Role13.CUSTOMER])
+  })
+});
 var dashboardValidation = {
-  approveProductSchema
+  approveProductSchema,
+  updateUserRoleSchema
 };
 
 // src/modules/dashboard/dashboard.controller.ts
@@ -5605,7 +5617,7 @@ import {
   OrderStatus as OrderStatus4,
   PaymentStatus as PaymentStatus2,
   ProductStatus as ProductStatus6,
-  Role as Role13,
+  Role as Role14,
   SellerEarningStatus as SellerEarningStatus3
 } from "@prisma/client";
 var decimalToNumber = (value) => value ? Number(value) : 0;
@@ -5850,7 +5862,7 @@ var buildAdminDashboard = async () => {
 var getAdminUsers = async (query = {}) => {
   const { page, limit, skip, take } = getPagination(query, 20);
   const where = { isDeleted: false };
-  if (typeof query.role === "string" && Object.values(Role13).includes(query.role)) {
+  if (typeof query.role === "string" && Object.values(Role14).includes(query.role)) {
     where.role = query.role;
   }
   if (typeof query.searchTerm === "string" && query.searchTerm.trim()) {
@@ -5915,7 +5927,10 @@ var getAdminProducts = async (query = {}) => {
   ]);
   return { data, meta: buildPaginationMeta(total, page, limit) };
 };
-var approveProduct = async (id, payload = {}) => {
+var approveProduct = async (id, payload = {}, actorRole) => {
+  if (payload.status === ProductStatus6.BANNED && actorRole !== Role14.SUPER_ADMIN) {
+    throw new AppError(status19.FORBIDDEN, "Only Super Admin can ban a product");
+  }
   const targetStatus = payload.status ?? ProductStatus6.ACTIVE;
   if (targetStatus !== ProductStatus6.ACTIVE && targetStatus !== ProductStatus6.BANNED) {
     throw new AppError(status19.BAD_REQUEST, "Approve status must be ACTIVE or BANNED");
@@ -5944,12 +5959,32 @@ var approveProduct = async (id, payload = {}) => {
   await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
   return updated;
 };
+var updateUserRole = async (actorId, targetId, role) => {
+  if (actorId === targetId) {
+    throw new AppError(status19.FORBIDDEN, "You cannot change your own role");
+  }
+  const target = await prisma.user.findFirst({
+    where: { id: targetId, isDeleted: false },
+    select: { id: true, name: true, email: true, role: true }
+  });
+  if (!target) {
+    throw new AppError(status19.NOT_FOUND, "User not found");
+  }
+  const updated = await prisma.user.update({
+    where: { id: targetId },
+    data: { role },
+    select: { id: true, name: true, email: true, role: true, status: true }
+  });
+  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  return updated;
+};
 var dashboardService = {
   getCustomerDashboard,
   getAdminDashboard,
   getAdminUsers,
   getAdminProducts,
-  approveProduct
+  approveProduct,
+  updateUserRole
 };
 
 // src/modules/dashboard/dashboard.controller.ts
@@ -5992,11 +6027,20 @@ var getAdminProducts2 = catchAsync(async (req, res) => {
   });
 });
 var approveProduct2 = catchAsync(async (req, res) => {
-  const data = await dashboardService.approveProduct(req.params.id, req.body ?? {});
+  const data = await dashboardService.approveProduct(req.params.id, req.body ?? {}, req.user.role);
   sendResponse(res, {
     status: status20.OK,
     success: true,
     message: data.status === "BANNED" ? "Product banned successfully" : "Product approved successfully",
+    data
+  });
+});
+var updateUserRole2 = catchAsync(async (req, res) => {
+  const data = await dashboardService.updateUserRole(req.user.id, req.params.id, req.body.role);
+  sendResponse(res, {
+    status: status20.OK,
+    success: true,
+    message: "User role updated successfully",
     data
   });
 });
@@ -6005,23 +6049,25 @@ var dashboardController = {
   getAdminDashboard: getAdminDashboard2,
   getAdminUsers: getAdminUsers2,
   getAdminProducts: getAdminProducts2,
-  approveProduct: approveProduct2
+  approveProduct: approveProduct2,
+  updateUserRole: updateUserRole2
 };
 
 // src/modules/dashboard/dashboard.route.ts
 var router7 = Router7();
-var allRoles3 = [Role14.SUPER_ADMIN, Role14.CX_ADMIN, Role14.CUSTOMER];
-var adminRoles3 = [Role14.SUPER_ADMIN, Role14.CX_ADMIN];
+var allRoles3 = [Role15.SUPER_ADMIN, Role15.CX_ADMIN, Role15.CUSTOMER];
+var adminRoles3 = [Role15.SUPER_ADMIN, Role15.CX_ADMIN];
 router7.get("/customer", checkAuth(...allRoles3), dashboardController.getCustomerDashboard);
 router7.get("/admin", checkAuth(...adminRoles3), dashboardController.getAdminDashboard);
 router7.get("/admin/users", checkAuth(...adminRoles3), dashboardController.getAdminUsers);
 router7.get("/admin/products", checkAuth(...adminRoles3), dashboardController.getAdminProducts);
+router7.patch("/admin/users/:id/role", checkAuth(Role15.SUPER_ADMIN), validateRequest(dashboardValidation.updateUserRoleSchema), dashboardController.updateUserRole);
 router7.patch("/admin/products/:id/approve", checkAuth(...adminRoles3), validateRequest(dashboardValidation.approveProductSchema), dashboardController.approveProduct);
 var dashboardRoutes = router7;
 
 // src/modules/coupon/coupon.route.ts
 import { Router as Router8 } from "express";
-import { Role as Role15 } from "@prisma/client";
+import { Role as Role16 } from "@prisma/client";
 
 // src/zod/coupon.validation.ts
 import { z as z6 } from "zod";
@@ -6129,18 +6175,19 @@ var couponController = {
 
 // src/modules/coupon/coupon.route.ts
 var router8 = Router8();
-var allRoles4 = [Role15.SUPER_ADMIN, Role15.CX_ADMIN, Role15.CUSTOMER];
-var adminRoles4 = [Role15.SUPER_ADMIN, Role15.CX_ADMIN];
+var allRoles4 = [Role16.SUPER_ADMIN, Role16.CX_ADMIN, Role16.CUSTOMER];
+var adminRoles4 = [Role16.SUPER_ADMIN, Role16.CX_ADMIN];
+var superAdminOnly = [Role16.SUPER_ADMIN];
 router8.post("/validate", checkAuth(...allRoles4), validateRequest(couponValidation.validateCouponSchema), couponController.validateCoupon);
 router8.get("/", checkAuth(...adminRoles4), couponController.listCoupons);
-router8.post("/", checkAuth(...adminRoles4), validateRequest(couponValidation.createCouponSchema), couponController.createCoupon);
-router8.patch("/:id", checkAuth(...adminRoles4), validateRequest(couponValidation.updateCouponSchema), couponController.updateCoupon);
-router8.delete("/:id", checkAuth(...adminRoles4), couponController.deleteCoupon);
+router8.post("/", checkAuth(...superAdminOnly), validateRequest(couponValidation.createCouponSchema), couponController.createCoupon);
+router8.patch("/:id", checkAuth(...superAdminOnly), validateRequest(couponValidation.updateCouponSchema), couponController.updateCoupon);
+router8.delete("/:id", checkAuth(...superAdminOnly), couponController.deleteCoupon);
 var couponRoutes = router8;
 
 // src/modules/site-setting/site-setting.route.ts
 import { Router as Router9 } from "express";
-import { Role as Role16 } from "@prisma/client";
+import { Role as Role17 } from "@prisma/client";
 
 // src/zod/site-setting.validation.ts
 import { z as z7 } from "zod";
@@ -6207,7 +6254,7 @@ var siteSettingController = {
 
 // src/modules/site-setting/site-setting.route.ts
 var router9 = Router9();
-var adminRoles5 = [Role16.SUPER_ADMIN, Role16.CX_ADMIN];
+var adminRoles5 = [Role17.SUPER_ADMIN];
 router9.get("/", siteSettingController.getSiteSettings);
 router9.put("/", checkAuth(...adminRoles5), validateRequest(siteSettingValidation.updateSiteSettingsSchema), siteSettingController.updateSiteSettings);
 router9.get("/theme", siteSettingController.getTheme);
@@ -6216,7 +6263,7 @@ var siteSettingRoutes = router9;
 
 // src/modules/account/account.route.ts
 import { Router as Router10 } from "express";
-import { Role as Role18 } from "@prisma/client";
+import { Role as Role19 } from "@prisma/client";
 
 // src/zod/account.validation.ts
 import { z as z8 } from "zod";
@@ -6293,7 +6340,7 @@ import {
   Prisma as Prisma7,
   ProductStatus as ProductStatus7,
   ProfileVisibility as ProfileVisibility2,
-  Role as Role17,
+  Role as Role18,
   UserStatus as UserStatus4
 } from "@prisma/client";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
@@ -6481,7 +6528,7 @@ var logoutAll = async (userId) => {
 };
 var deactivateAccount = async (userId, payload) => {
   const user = await getActiveUser(userId);
-  if (user.role === Role17.SUPER_ADMIN) {
+  if (user.role === Role18.SUPER_ADMIN) {
     throw new AppError(status23.BAD_REQUEST, "Super admin account cannot be deactivated");
   }
   await verifyCurrentPassword(userId, payload.password, "deactivate your account");
@@ -6497,7 +6544,7 @@ var deactivateAccount = async (userId, payload) => {
 };
 var deleteAccount = async (userId, payload) => {
   const user = await getActiveUser(userId);
-  if (user.role === Role17.SUPER_ADMIN) {
+  if (user.role === Role18.SUPER_ADMIN) {
     throw new AppError(status23.BAD_REQUEST, "Super admin account cannot be deleted");
   }
   await verifyCurrentPassword(userId, payload.password, "delete your account");
@@ -6669,7 +6716,7 @@ var accountController = {
 
 // src/modules/account/account.route.ts
 var router10 = Router10();
-var allRoles5 = [Role18.SUPER_ADMIN, Role18.CX_ADMIN, Role18.CUSTOMER];
+var allRoles5 = [Role19.SUPER_ADMIN, Role19.CX_ADMIN, Role19.CUSTOMER];
 router10.get("/public/:username", validateRequest(accountValidation.publicProfileSchema), accountController.getPublicProfile);
 router10.get("/settings", checkAuth(...allRoles5), accountController.getSettings);
 router10.patch("/profile", checkAuth(...allRoles5), validateRequest(accountValidation.updateProfileSchema), accountController.updateProfile);
@@ -6682,7 +6729,7 @@ var accountRoutes = router10;
 
 // src/modules/analytics/analytics.route.ts
 import { Router as Router11 } from "express";
-import { Role as Role19 } from "@prisma/client";
+import { Role as Role20 } from "@prisma/client";
 
 // src/zod/analytics.validation.ts
 import { z as z9 } from "zod";
@@ -6826,7 +6873,7 @@ var analyticsController = {
 
 // src/modules/analytics/analytics.route.ts
 var router11 = Router11();
-var adminRoles6 = [Role19.SUPER_ADMIN, Role19.CX_ADMIN];
+var adminRoles6 = [Role20.SUPER_ADMIN, Role20.CX_ADMIN];
 router11.post("/visit", visitLimiter, validateRequest(analyticsValidation.trackVisitSchema), analyticsController.trackVisit);
 router11.get("/visitors", checkAuth(...adminRoles6), analyticsController.getVisitors);
 var analyticsRoutes = router11;
@@ -6888,7 +6935,7 @@ router12.patch("/:id/read", checkAuth(), notificationController.markRead);
 var notificationRoutes = router12;
 
 // src/modules/seller/seller.route.ts
-import { Role as Role20 } from "@prisma/client";
+import { Role as Role21 } from "@prisma/client";
 import { Router as Router13 } from "express";
 
 // src/modules/seller/seller.controller.ts
@@ -7004,10 +7051,10 @@ router13.patch("/me", checkAuth(), sellerController.updateMyProfile);
 router13.post("/kyc", checkAuth(), sellerController.submitKyc);
 router13.get("/dashboard", checkAuth(), sellerController.getDashboard);
 router13.post("/payout-requests", checkAuth(), sellerController.createPayoutRequest);
-router13.get("/admin/list", checkAuth(Role20.SUPER_ADMIN, Role20.CX_ADMIN), sellerController.getAdminList);
-router13.patch("/admin/payout-requests/:id", checkAuth(Role20.SUPER_ADMIN, Role20.CX_ADMIN), sellerController.updatePayoutRequest);
-router13.patch("/admin/:id/status", checkAuth(Role20.SUPER_ADMIN, Role20.CX_ADMIN), sellerController.updateSellerStatus);
-router13.patch("/admin/:id/kyc", checkAuth(Role20.SUPER_ADMIN, Role20.CX_ADMIN), sellerController.updateSellerKyc);
+router13.get("/admin/list", checkAuth(Role21.SUPER_ADMIN, Role21.CX_ADMIN), sellerController.getAdminList);
+router13.patch("/admin/payout-requests/:id", checkAuth(Role21.SUPER_ADMIN), sellerController.updatePayoutRequest);
+router13.patch("/admin/:id/status", checkAuth(Role21.SUPER_ADMIN, Role21.CX_ADMIN), sellerController.updateSellerStatus);
+router13.patch("/admin/:id/kyc", checkAuth(Role21.SUPER_ADMIN, Role21.CX_ADMIN), sellerController.updateSellerKyc);
 var sellerRoutes = router13;
 
 // src/modules/translate/translate.route.ts
@@ -7184,31 +7231,437 @@ router14.post("/", translateLimiter, catchAsync(async (req, res) => {
 }));
 var translateRoutes = router14;
 
-// src/routes/index.ts
+// src/modules/support/support.route.ts
+import { Router as Router15 } from "express";
+import rateLimit3 from "express-rate-limit";
+import { Role as Role22 } from "@prisma/client";
+
+// src/modules/support/support.controller.ts
+import status30 from "http-status";
+
+// src/modules/support/support.service.ts
+import status29 from "http-status";
+import { ProductStatus as ProductStatus8 } from "@prisma/client";
+var AI_KEY = process.env.AI_CHAT_API_KEY;
+var AI_URL = process.env.AI_CHAT_API_URL || "https://api.openai.com/v1/chat/completions";
+var AI_MODEL = process.env.AI_CHAT_MODEL || "gpt-4o-mini";
+var SCAM_PATTERNS = [
+  { pattern: /https?:\/\/|www\./i, reason: "external link" },
+  { pattern: /\b[a-z0-9-]+\.(com|net|org|xyz|top|click|site|online|info|biz|io|me|link)\b/i, reason: "external link" },
+  { pattern: /(bkash|nagad|rocket)\s*(number|no|num|account).{0,20}(dao|din|send|pathao|give|share)/i, reason: "payment number request" },
+  { pattern: /(send|pathao|transfer).{0,25}(money|taka|tk|bkash|nagad)/i, reason: "money request" },
+  { pattern: /(otp|password|pin)\s*(dao|din|send|share|code)/i, reason: "credential request" },
+  { pattern: /(telegram|whatsapp|imo)\s*(number|link|group|channel|e aso|join)/i, reason: "off-platform contact" },
+  { pattern: /(free|win|won|prize|lottery|gift).{0,20}(money|taka|iphone|prize|gift card)/i, reason: "prize scam" },
+  { pattern: /(crypto|bitcoin|usdt|investment).{0,25}(double|profit|earn|income|return)/i, reason: "investment scam" },
+  { pattern: /\b01[3-9]\d{8}\b/, reason: "phone number" }
+];
+var detectScam = (message) => {
+  for (const { pattern, reason } of SCAM_PATTERNS) {
+    if (pattern.test(message))
+      return reason;
+  }
+  return null;
+};
+var blockVisitor = async (visitorId, reason, minutes) => {
+  const blockedUntil = new Date(Date.now() + minutes * 60000);
+  await prisma.supportBlock.upsert({
+    where: { visitorId },
+    create: { visitorId, reason, blockedUntil },
+    update: {
+      reason,
+      blockedUntil,
+      offenseCount: { increment: 1 }
+    }
+  });
+  return blockedUntil;
+};
+var RULES = [
+  {
+    keys: ["hello", "hi", "hey", "salam", "assalamu", "হ্যালো", "হাই", "আসসালামু"],
+    answer: "Hello! Welcome to Opperd. Ask me about products, orders, payment, delivery, selling or your account — বাংলায়ও জিজ্ঞেস করতে পারেন।"
+  },
+  {
+    keys: ["order track", "tracking", "order status", "amar order", "order koi", "অর্ডার", "ট্র্যাক"],
+    answer: "To track your order: login, then open Orders from the menu (or visit opperd.com/orders). Each order shows its live status — Placed → Paid → Processing → Shipped → Out for delivery → Delivered. অর্ডার পেজেই প্রতিটা ধাপ দেখতে পাবেন।"
+  },
+  {
+    keys: ["payment", "pay", "bkash", "stripe", "card", "পেমেন্ট", "বিকাশ", "টাকা দিব", "taka dibo"],
+    answer: "Opperd accepts bKash and Stripe (Visa/Mastercard/Amex). At checkout both options are always available, and you pay the converted amount in your own currency. কখনোই chat-এ কারো personal bKash number-এ টাকা পাঠাবেন না — শুধু website checkout দিয়ে payment করুন।"
+  },
+  {
+    keys: ["refund", "taka ferot", "money back", "রিফান্ড", "টাকা ফেরত"],
+    answer: "Refunds go back to your original payment method (bKash or card) after admin approval. If your order has a problem, tell me your order ID here or contact support — admin will check and process it. Refund পেতে order ID-টা এখানে লিখুন।"
+  },
+  {
+    keys: ["delivery", "shipping", "courier", "koto din", "ডেলিভারি", "কত দিন"],
+    answer: "Delivery time depends on the seller and your location — each product page shows the estimated delivery days. After payment, the seller ships and you can follow every step on the order tracking page."
+  },
+  {
+    keys: ["sell", "seller", "shop khul", "product post", "বিক্রি", "সেলার", "দোকান"],
+    answer: "Selling on Opperd is free: create an account, choose the Seller tab (NID required), then post your product from the Sell page. Add a trade license later to become a Verified Seller. Seller account খুলতে Join পেজে Seller tab বেছে নিন।"
+  },
+  {
+    keys: ["login", "otp", "password", "account khul", "sign up", "লগইন", "পাসওয়ার্ড", "অ্যাকাউন্ট"],
+    answer: "Login problem? 1) Check the email spelling. 2) OTP না এলে spam folder দেখুন, তারপর Resend চাপুন। 3) Password ভুলে গেলে 'Forgot password' ব্যবহার করুন। Google দিয়েও sign in করা যায়। Still stuck? Write the exact error here and admin will help."
+  },
+  {
+    keys: ["stock", "available", "ache ki", "pawa jabe", "স্টক", "আছে কি"],
+    answer: "Every product card shows its stock: 'N in stock' means available, 'Stock out' means it cannot be bought right now. Product-এর নাম লিখলে আমি খুঁজে stock জানিয়ে দিচ্ছি।"
+  },
+  {
+    keys: ["price", "dam", "koto taka", "দাম", "কত টাকা"],
+    answer: "Prices are shown on each product card in your selected currency. Product-এর নামটা লিখুন, আমি দামসহ খুঁজে দিচ্ছি।"
+  },
+  {
+    keys: ["commission", "কমিশন"],
+    answer: "Opperd keeps a small commission from each sale; the seller receives the rest after the order completes. Exact rate admin settings থেকে ঠিক করা হয়।"
+  },
+  {
+    keys: ["contact", "support", "help", "যোগাযোগ", "সাহায্য"],
+    answer: "You are already talking to Opperd support here. Write your problem in detail — if I cannot solve it, it goes straight to our admin team and their reply will appear in this chat."
+  },
+  {
+    keys: ["scam", "fraud", "প্রতারণা", "ভুয়া"],
+    answer: "Stay safe: only pay through Opperd checkout (bKash/Stripe). Never send money to a personal number, never share OTP/password. কেউ এমন চাইলে এখানে জানান, আমরা block করে দেব।"
+  }
+];
+var normalize = (text) => text.toLowerCase().trim();
+var ruleAnswer = (message) => {
+  const text = normalize(message);
+  for (const rule of RULES) {
+    if (rule.keys.some((key) => text.includes(key)))
+      return rule.answer;
+  }
+  return null;
+};
+var productSearchAnswer = async (message) => {
+  const words = normalize(message).replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter((w) => w.length >= 3).slice(0, 5);
+  if (words.length === 0)
+    return null;
+  const products = await prisma.product.findMany({
+    where: {
+      isDeleted: false,
+      status: { in: [ProductStatus8.ACTIVE, ProductStatus8.OUT_OF_STOCK] },
+      OR: words.map((word) => ({
+        productTitle: { contains: word, mode: "insensitive" }
+      }))
+    },
+    select: { id: true, productTitle: true, price: true, currency: true, quantity: true, status: true },
+    take: 5,
+    orderBy: { createdAt: "desc" }
+  });
+  if (products.length === 0)
+    return null;
+  const lines = products.map((p) => {
+    const stock = p.status === ProductStatus8.OUT_OF_STOCK || p.quantity <= 0 ? "Stock out" : `${p.quantity} in stock`;
+    return `• ${p.productTitle} — ${p.currency} ${Number(p.price)} (${stock}) — opperd.com/products/${p.id}`;
+  });
+  return `I found these on Opperd:
+${lines.join(`
+`)}`;
+};
+var aiAnswer = async (message) => {
+  if (!AI_KEY)
+    return null;
+  try {
+    const res = await fetch(AI_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${AI_KEY}`
+      },
+      body: JSON.stringify({
+        model: AI_MODEL,
+        messages: [
+          {
+            role: "system",
+            content: "You are Opperd support assistant for opperd.com, a Bangladeshi marketplace (second-hand and new products). Payment: bKash and Stripe only, buyer pays converted amount in own currency. Never ask for OTP, password, or personal payment numbers. Answer briefly in the customer's language (Bangla or English)."
+          },
+          { role: "user", content: message }
+        ],
+        max_tokens: 400
+      }),
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!res.ok)
+      return null;
+    const data = await res.json();
+    return data.choices?.[0]?.message?.content?.trim() || null;
+  } catch {
+    return null;
+  }
+};
+var getConversation = async (visitorId, userId) => {
+  const existing = await prisma.supportConversation.findUnique({
+    where: { visitorId }
+  });
+  if (existing) {
+    if (userId && !existing.userId) {
+      return prisma.supportConversation.update({
+        where: { id: existing.id },
+        data: { userId }
+      });
+    }
+    return existing;
+  }
+  return prisma.supportConversation.create({
+    data: { visitorId, userId: userId ?? null }
+  });
+};
+var sendMessage = async (visitorId, message, userId) => {
+  const body = message.trim().slice(0, 1000);
+  if (!visitorId || visitorId.length < 8 || visitorId.length > 64) {
+    throw new AppError(status29.BAD_REQUEST, "Invalid visitor id");
+  }
+  if (!body)
+    throw new AppError(status29.BAD_REQUEST, "Message is empty");
+  const block = await prisma.supportBlock.findUnique({ where: { visitorId } });
+  if (block && block.blockedUntil > new Date) {
+    throw new AppError(status29.TOO_MANY_REQUESTS, `Chat temporarily blocked until ${block.blockedUntil.toISOString()} due to spam/scam activity.`);
+  }
+  const conversation = await getConversation(visitorId, userId);
+  const scamReason = detectScam(body);
+  const tenMinutesAgo = new Date(Date.now() - 10 * 60000);
+  const repeats = await prisma.supportMessage.count({
+    where: {
+      conversationId: conversation.id,
+      sender: "CUSTOMER",
+      body,
+      createdAt: { gte: tenMinutesAgo }
+    }
+  });
+  await prisma.supportMessage.create({
+    data: {
+      conversationId: conversation.id,
+      sender: "CUSTOMER",
+      body,
+      flagged: Boolean(scamReason)
+    }
+  });
+  let reply;
+  let needsAdmin = false;
+  if (scamReason) {
+    const oneHourAgo = new Date(Date.now() - 60 * 60000);
+    const offenses = await prisma.supportMessage.count({
+      where: {
+        conversationId: conversation.id,
+        sender: "CUSTOMER",
+        flagged: true,
+        createdAt: { gte: oneHourAgo }
+      }
+    });
+    if (offenses >= 3) {
+      await blockVisitor(visitorId, scamReason, 60);
+      reply = "Your chat has been temporarily blocked for 1 hour due to repeated spam/scam patterns. Opperd support never asks for OTP, password or personal payment numbers.";
+    } else {
+      reply = "That message looks like spam/scam content (link, phone or payment number), so it was blocked. Please write your real question about Opperd — product, order, payment or account. বারবার এমন পাঠালে chat temporary block হয়ে যাবে।";
+    }
+  } else if (repeats >= 3) {
+    await blockVisitor(visitorId, "repeated message", 30);
+    reply = "You sent the same message many times, so chat is paused for 30 minutes. Your question is already with us — admin reply will appear here.";
+    needsAdmin = true;
+  } else {
+    reply = await aiAnswer(body) ?? ruleAnswer(body) ?? await productSearchAnswer(body) ?? "";
+    if (!reply) {
+      needsAdmin = true;
+      reply = "Thanks! I could not answer that myself, so I sent it to the Opperd admin team. Their reply will appear right here in this chat. আপনার প্রশ্নটা admin-এর কাছে পাঠানো হয়েছে।";
+    }
+  }
+  const botMessage = await prisma.supportMessage.create({
+    data: { conversationId: conversation.id, sender: "BOT", body: reply }
+  });
+  await prisma.supportConversation.update({
+    where: { id: conversation.id },
+    data: {
+      status: needsAdmin ? "OPEN" : "ANSWERED",
+      lastMessageAt: new Date
+    }
+  });
+  return { reply: botMessage, needsAdmin };
+};
+var getMessages = async (visitorId) => {
+  const conversation = await prisma.supportConversation.findUnique({
+    where: { visitorId },
+    include: {
+      messages: { orderBy: { createdAt: "asc" }, take: 100 }
+    }
+  });
+  return conversation?.messages ?? [];
+};
+var adminListConversations = async () => {
+  return prisma.supportConversation.findMany({
+    orderBy: { lastMessageAt: "desc" },
+    take: 50,
+    include: {
+      messages: { orderBy: { createdAt: "desc" }, take: 20 }
+    }
+  });
+};
+var adminReply = async (conversationId, body) => {
+  const text = body.trim().slice(0, 2000);
+  if (!text)
+    throw new AppError(status29.BAD_REQUEST, "Reply is empty");
+  const conversation = await prisma.supportConversation.findUnique({
+    where: { id: conversationId }
+  });
+  if (!conversation)
+    throw new AppError(status29.NOT_FOUND, "Conversation not found");
+  const message = await prisma.supportMessage.create({
+    data: { conversationId, sender: "ADMIN", body: text }
+  });
+  await prisma.supportConversation.update({
+    where: { id: conversationId },
+    data: { status: "ANSWERED", lastMessageAt: new Date }
+  });
+  return message;
+};
+var adminClose = async (conversationId) => {
+  return prisma.supportConversation.update({
+    where: { id: conversationId },
+    data: { status: "CLOSED" }
+  });
+};
+var adminListBlocks = async () => {
+  return prisma.supportBlock.findMany({
+    orderBy: { blockedUntil: "desc" },
+    take: 50
+  });
+};
+var adminUnblock = async (id) => {
+  return prisma.supportBlock.delete({ where: { id } });
+};
+var supportService = {
+  sendMessage,
+  getMessages,
+  adminListConversations,
+  adminReply,
+  adminClose,
+  adminListBlocks,
+  adminUnblock
+};
+
+// src/modules/support/support.controller.ts
+var sendMessage2 = catchAsync(async (req, res) => {
+  const data = await supportService.sendMessage(String(req.body?.visitorId ?? ""), String(req.body?.message ?? ""), req.user?.id);
+  sendResponse(res, {
+    status: status30.OK,
+    success: true,
+    message: "Reply generated",
+    data
+  });
+});
+var getMessages2 = catchAsync(async (req, res) => {
+  const data = await supportService.getMessages(String(req.params.visitorId ?? ""));
+  sendResponse(res, {
+    status: status30.OK,
+    success: true,
+    message: "Messages fetched",
+    data
+  });
+});
+var adminList = catchAsync(async (_req, res) => {
+  const data = await supportService.adminListConversations();
+  sendResponse(res, {
+    status: status30.OK,
+    success: true,
+    message: "Conversations fetched",
+    data
+  });
+});
+var adminReply2 = catchAsync(async (req, res) => {
+  const data = await supportService.adminReply(String(req.params.id), String(req.body?.message ?? ""));
+  sendResponse(res, {
+    status: status30.OK,
+    success: true,
+    message: "Reply sent",
+    data
+  });
+});
+var adminClose2 = catchAsync(async (req, res) => {
+  const data = await supportService.adminClose(String(req.params.id));
+  sendResponse(res, {
+    status: status30.OK,
+    success: true,
+    message: "Conversation closed",
+    data
+  });
+});
+var adminBlocks = catchAsync(async (_req, res) => {
+  const data = await supportService.adminListBlocks();
+  sendResponse(res, {
+    status: status30.OK,
+    success: true,
+    message: "Blocked list fetched",
+    data
+  });
+});
+var adminUnblock2 = catchAsync(async (req, res) => {
+  const data = await supportService.adminUnblock(String(req.params.id));
+  sendResponse(res, {
+    status: status30.OK,
+    success: true,
+    message: "Visitor unblocked",
+    data
+  });
+});
+var supportController = {
+  sendMessage: sendMessage2,
+  getMessages: getMessages2,
+  adminList,
+  adminReply: adminReply2,
+  adminClose: adminClose2,
+  adminBlocks,
+  adminUnblock: adminUnblock2
+};
+
+// src/modules/support/support.route.ts
 var router15 = Router15();
-router15.use("/auth", authRoutes);
-router15.use("/products", productRoutes);
-router15.use("/categories", categoryRoutes);
-router15.use("/payments", paymentRoutes);
-router15.use("/media", mediaRoutes);
-router15.use("/orders", orderRoutes);
-router15.use("/dashboard", dashboardRoutes);
-router15.use("/coupons", couponRoutes);
-router15.use("/site-settings", siteSettingRoutes);
-router15.use("/account", accountRoutes);
-router15.use("/analytics", analyticsRoutes);
-router15.use("/notifications", notificationRoutes);
-router15.use("/seller", sellerRoutes);
-router15.use("/translate", translateRoutes);
-var apiRoutes = router15;
+var chatLimiter = rateLimit3({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many messages, please wait a few minutes."
+  }
+});
+router15.post("/chat", chatLimiter, supportController.sendMessage);
+router15.get("/chat/:visitorId/messages", supportController.getMessages);
+router15.get("/admin/conversations", checkAuth(Role22.SUPER_ADMIN, Role22.CX_ADMIN), supportController.adminList);
+router15.post("/admin/conversations/:id/reply", checkAuth(Role22.SUPER_ADMIN, Role22.CX_ADMIN), supportController.adminReply);
+router15.patch("/admin/conversations/:id/close", checkAuth(Role22.SUPER_ADMIN, Role22.CX_ADMIN), supportController.adminClose);
+router15.get("/admin/blocks", checkAuth(Role22.SUPER_ADMIN, Role22.CX_ADMIN), supportController.adminBlocks);
+router15.delete("/admin/blocks/:id", checkAuth(Role22.SUPER_ADMIN), supportController.adminUnblock);
+var supportRoutes = router15;
+
+// src/routes/index.ts
+var router16 = Router16();
+router16.use("/auth", authRoutes);
+router16.use("/products", productRoutes);
+router16.use("/categories", categoryRoutes);
+router16.use("/payments", paymentRoutes);
+router16.use("/media", mediaRoutes);
+router16.use("/orders", orderRoutes);
+router16.use("/dashboard", dashboardRoutes);
+router16.use("/coupons", couponRoutes);
+router16.use("/site-settings", siteSettingRoutes);
+router16.use("/account", accountRoutes);
+router16.use("/analytics", analyticsRoutes);
+router16.use("/notifications", notificationRoutes);
+router16.use("/seller", sellerRoutes);
+router16.use("/translate", translateRoutes);
+router16.use("/support", supportRoutes);
+var apiRoutes = router16;
 
 // src/app.ts
 import path4 from "path";
 
 // src/shared/middlewares/notFound.ts
-import status29 from "http-status";
+import status31 from "http-status";
 function notFound(req, res) {
-  res.status(status29.NOT_FOUND).json({
+  res.status(status31.NOT_FOUND).json({
     message: `Can't find ${req.originalUrl} on this server!`,
     path: req.originalUrl,
     date: Date()
@@ -7216,12 +7669,12 @@ function notFound(req, res) {
 }
 
 // src/shared/middlewares/errorHandler.ts
-import status30 from "http-status";
+import status32 from "http-status";
 import { Prisma as Prisma8 } from "@prisma/client";
 import { ZodError } from "zod";
 var errorHandler = (err, req, res, _next) => {
   const isDevelopment = envVars.NODE_ENV === "development";
-  let statusCode = status30.INTERNAL_SERVER_ERROR;
+  let statusCode = status32.INTERNAL_SERVER_ERROR;
   let message = "Internal Server Error";
   let errors;
   let stack;
@@ -7230,7 +7683,7 @@ var errorHandler = (err, req, res, _next) => {
     message = err.message;
     stack = err.stack;
   } else if (err instanceof ZodError) {
-    statusCode = status30.BAD_REQUEST;
+    statusCode = status32.BAD_REQUEST;
     message = "Validation failed";
     errors = err.issues.map((issue) => ({
       path: issue.path.join("."),
@@ -7240,23 +7693,23 @@ var errorHandler = (err, req, res, _next) => {
   } else if (err instanceof Prisma8.PrismaClientKnownRequestError) {
     stack = err.stack;
     if (err.code === "P2025") {
-      statusCode = status30.NOT_FOUND;
+      statusCode = status32.NOT_FOUND;
       message = "Record not found";
     } else if (err.code === "P2002") {
-      statusCode = status30.CONFLICT;
+      statusCode = status32.CONFLICT;
       message = "Duplicate value: a record with this value already exists";
     } else if (err.code === "P2003") {
-      statusCode = status30.BAD_REQUEST;
+      statusCode = status32.BAD_REQUEST;
       message = "Related record not found";
     } else {
       message = isDevelopment ? err.message : "Database error";
     }
   } else if (err instanceof Error && err.name === "MulterError") {
-    statusCode = status30.BAD_REQUEST;
+    statusCode = status32.BAD_REQUEST;
     message = err.code === "LIMIT_FILE_SIZE" ? `File too large. Max ${envVars.MEDIA_MAX_FILE_SIZE_MB}MB per image.` : `Upload failed: ${err.message}`;
     stack = err.stack;
   } else if (err instanceof SyntaxError && "body" in err) {
-    statusCode = status30.BAD_REQUEST;
+    statusCode = status32.BAD_REQUEST;
     message = "Invalid JSON in request body";
     stack = err.stack;
   } else if (err instanceof Error) {

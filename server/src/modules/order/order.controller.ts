@@ -67,6 +67,7 @@ const updateOrderStatus = catchAsync(async (req: Request, res: Response) => {
   const data = await orderService.updateOrderStatus(
     req.params.id as string,
     req.body,
+    req.user.role,
   );
   sendResponse(res, {
     status: status.OK,

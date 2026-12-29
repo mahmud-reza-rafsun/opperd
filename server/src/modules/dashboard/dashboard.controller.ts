@@ -50,6 +50,7 @@ const approveProduct = catchAsync(async (req: Request, res: Response) => {
   const data = await dashboardService.approveProduct(
     req.params.id as string,
     req.body ?? {},
+    req.user.role,
   );
   sendResponse(res, {
     status: status.OK,
@@ -62,10 +63,25 @@ const approveProduct = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const updateUserRole = catchAsync(async (req: Request, res: Response) => {
+  const data = await dashboardService.updateUserRole(
+    req.user.id,
+    req.params.id as string,
+    req.body.role,
+  );
+  sendResponse(res, {
+    status: status.OK,
+    success: true,
+    message: "User role updated successfully",
+    data,
+  });
+});
+
 export const dashboardController = {
   getCustomerDashboard,
   getAdminDashboard,
   getAdminUsers,
   getAdminProducts,
   approveProduct,
+  updateUserRole,
 };

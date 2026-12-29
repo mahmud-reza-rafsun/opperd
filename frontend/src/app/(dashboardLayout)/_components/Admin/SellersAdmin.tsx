@@ -30,6 +30,7 @@ import {
 } from "@/types/seller.type";
 import { KycBadge } from "../Customer/Seller/KycCard";
 import { useCurrencyVersion } from '@/lib/currency';
+import { useUser } from "@/hooks/useUser";
 
 // Admin sellers: shop list, KYC (NID + trade license — shudhu admin
 // page-ei dekha jay), suspend/activate, payout request approve.
@@ -41,6 +42,8 @@ export default function SellersAdmin({
     payoutRequests: PayoutRequest[];
 }) {
     useCurrencyVersion();
+    const { user } = useUser();
+    const canManagePayouts = user?.role === "SUPER_ADMIN";
     const router = useRouter();
     const [isPending, startTransition] = useTransition();
     const [busyKey, setBusyKey] = useState("");
@@ -91,7 +94,7 @@ export default function SellersAdmin({
             <TableCell className="hidden whitespace-nowrap md:table-cell">{formatDate(payout.createdAt)}</TableCell>
             <TableCell>
                 <div className="flex flex-wrap gap-1.5">
-                    {payout.status === "PENDING" && (
+                    {canManagePayouts && payout.status === "PENDING" && (
                         <>
                             <Button
                                 size="sm"
@@ -114,7 +117,7 @@ export default function SellersAdmin({
                             </Button>
                         </>
                     )}
-                    {payout.status === "APPROVED" && (
+                    {canManagePayouts && payout.status === "APPROVED" && (
                         <Button
                             size="sm"
                             className="h-9 px-3 sm:h-8"

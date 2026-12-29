@@ -7,7 +7,8 @@ import { siteSettingValidation } from "../../zod/site-setting.validation";
 import { siteSettingController } from "./site-setting.controller";
 
 const router = Router();
-const adminRoles = [Role.SUPER_ADMIN, Role.CX_ADMIN] as const;
+// Site settings/theme = SUPER_ADMIN only; CX_ADMIN support kaj kore, site config na.
+const adminRoles = [Role.SUPER_ADMIN] as const;
 
 // Public: site settings (naam/contact/commission/delivery/theme)
 router.get("/", siteSettingController.getSiteSettings);

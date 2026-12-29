@@ -382,7 +382,15 @@ const getAdminProducts = async (query: Record<string, unknown> = {}) => {
 const approveProduct = async (
   id: string,
   payload: { status?: ProductStatus } = {},
+  actorRole?: Role,
 ) => {
+  // Ban sudhu SUPER_ADMIN; CX_ADMIN approve (ACTIVE) korte parbe.
+  if (payload.status === ProductStatus.BANNED && actorRole !== Role.SUPER_ADMIN) {
+    throw new AppError(
+      status.FORBIDDEN,
+      "Only Super Admin can ban a product",
+    );
+  }
   const targetStatus = payload.status ?? ProductStatus.ACTIVE;
   if (
     targetStatus !== ProductStatus.ACTIVE &&
@@ -430,10 +438,40 @@ const approveProduct = async (
   return updated;
 };
 
+// Role bodlano sudhu SUPER_ADMIN (route-e enforce). Nijer role nije
+// bodlano jabe na, jate bhul kore super access hariye na jay.
+const updateUserRole = async (
+  actorId: string,
+  targetId: string,
+  role: Role,
+) => {
+  if (actorId === targetId) {
+    throw new AppError(
+      status.FORBIDDEN,
+      "You cannot change your own role",
+    );
+  }
+  const target = await prisma.user.findFirst({
+    where: { id: targetId, isDeleted: false },
+    select: { id: true, name: true, email: true, role: true },
+  });
+  if (!target) {
+    throw new AppError(status.NOT_FOUND, "User not found");
+  }
+  const updated = await prisma.user.update({
+    where: { id: targetId },
+    data: { role },
+    select: { id: true, name: true, email: true, role: true, status: true },
+  });
+  await bumpCacheVersion(PRODUCT_CACHE_NAMESPACE);
+  return updated;
+};
+
 export const dashboardService = {
   getCustomerDashboard,
   getAdminDashboard,
   getAdminUsers,
   getAdminProducts,
   approveProduct,
+  updateUserRole,
 };

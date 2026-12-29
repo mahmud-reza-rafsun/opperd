@@ -14,6 +14,13 @@ router.get("/customer", checkAuth(...allRoles), dashboardController.getCustomerD
 router.get("/admin", checkAuth(...adminRoles), dashboardController.getAdminDashboard);
 router.get("/admin/users", checkAuth(...adminRoles), dashboardController.getAdminUsers);
 router.get("/admin/products", checkAuth(...adminRoles), dashboardController.getAdminProducts);
+// Role change: SUPER_ADMIN only, CX_ADMIN/customer 403 pabe.
+router.patch(
+  "/admin/users/:id/role",
+  checkAuth(Role.SUPER_ADMIN),
+  validateRequest(dashboardValidation.updateUserRoleSchema),
+  dashboardController.updateUserRole,
+);
 router.patch(
   "/admin/products/:id/approve",
   checkAuth(...adminRoles),

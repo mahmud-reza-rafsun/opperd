@@ -29,14 +29,30 @@ export default async function Page() {
             </p>
 
             <div className="grid gap-4 sm:gap-6">
-                {/* Festival theme — site-wide banner/popup/accent */}
-                <AdminThemeSelect />
+                {user?.role === "SUPER_ADMIN" ? (
+                    <>
+                        {/* Festival theme — site-wide banner/popup/accent */}
+                        <AdminThemeSelect />
 
-                {/* Coupons — checkout discount code manage */}
-                <AdminCouponManager />
+                        {/* Coupons — checkout discount code manage */}
+                        <AdminCouponManager />
 
-                {/* Site settings — name, contact, commission, delivery charge */}
-                <AdminSiteSettings />
+                        {/* Site settings — name, contact, commission, delivery charge */}
+                        <AdminSiteSettings />
+                    </>
+                ) : (
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Site settings</CardTitle>
+                            <CardDescription>
+                                Festival theme, coupons and site settings can
+                                only be changed by a Super Admin. Your CX Admin
+                                account can manage products, orders, users and
+                                sellers.
+                            </CardDescription>
+                        </CardHeader>
+                    </Card>
+                )}
 
                 {/* Nijer account settings — customer der motoi profile/password */}
                 <AccountSettings />

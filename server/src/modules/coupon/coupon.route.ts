@@ -9,6 +9,7 @@ const router = Router();
 
 const allRoles = [Role.SUPER_ADMIN, Role.CX_ADMIN, Role.CUSTOMER] as const;
 const adminRoles = [Role.SUPER_ADMIN, Role.CX_ADMIN] as const;
+const superAdminOnly = [Role.SUPER_ADMIN] as const;
 
 // Checkout-e logged-in user coupon validate/apply kore
 router.post(
@@ -22,16 +23,16 @@ router.post(
 router.get("/", checkAuth(...adminRoles), couponController.listCoupons);
 router.post(
   "/",
-  checkAuth(...adminRoles),
+  checkAuth(...superAdminOnly),
   validateRequest(couponValidation.createCouponSchema),
   couponController.createCoupon,
 );
 router.patch(
   "/:id",
-  checkAuth(...adminRoles),
+  checkAuth(...superAdminOnly),
   validateRequest(couponValidation.updateCouponSchema),
   couponController.updateCoupon,
 );
-router.delete("/:id", checkAuth(...adminRoles), couponController.deleteCoupon);
+router.delete("/:id", checkAuth(...superAdminOnly), couponController.deleteCoupon);
 
 export const couponRoutes = router;

@@ -13,6 +13,7 @@ import { analyticsRoutes } from "../modules/analytics/analytics.route";
 import { notificationRoutes } from "../modules/notification/notification.route";
 import { sellerRoutes } from "../modules/seller/seller.route";
 import { translateRoutes } from "../modules/translate/translate.route";
+import { supportRoutes } from "../modules/support/support.route";
 
 const router = Router();
 
@@ -30,5 +31,6 @@ router.use("/analytics", analyticsRoutes);
 router.use("/notifications", notificationRoutes);
 router.use("/seller", sellerRoutes);
 router.use("/translate", translateRoutes);
+router.use("/support", supportRoutes);
 
 export const apiRoutes = router;

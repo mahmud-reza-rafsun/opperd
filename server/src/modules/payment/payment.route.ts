@@ -62,7 +62,7 @@ router.get("/bkash/callback", callbackLimiter, paymentController.bkashCallback);
 router.post(
   "/refund",
   checkoutLimiter,
-  checkAuth(Role.SUPER_ADMIN, Role.CX_ADMIN),
+  checkAuth(Role.SUPER_ADMIN),
   paymentController.refundOrder,
 );
 

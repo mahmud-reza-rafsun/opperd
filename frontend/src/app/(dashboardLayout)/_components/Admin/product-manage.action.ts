@@ -55,7 +55,7 @@ export async function updateProductAction(id: string, input: ProductEditInput) {
     if (input.quantity !== undefined) body.quantity = input.quantity;
     if (
         input.status &&
-        ["ACTIVE", "UNAVAILABLE", "OUT_OF_STOCK"].includes(input.status)
+        ["ACTIVE", "UNAVAILABLE", "OUT_OF_STOCK", "BANNED"].includes(input.status)
     ) {
         body.status = input.status;
     }

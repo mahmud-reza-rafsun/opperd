@@ -436,9 +436,16 @@ const updateProduct = async (
             : existing.quantity;
     let nextStatus = payload.status ?? existing.status;
     if (payload.status !== undefined) {
-        // BANNED sudhu admin korte parbe
-        if (payload.status === ProductStatus.BANNED && !isAdmin(user.role)) {
-            throw new AppError(status.FORBIDDEN, "Only admin can ban a product");
+        // Ban/unban sudhu SUPER_ADMIN: CX_ADMIN stock/edit parbe, ban na.
+        if (
+            (payload.status === ProductStatus.BANNED ||
+                existing.status === ProductStatus.BANNED) &&
+            user.role !== Role.SUPER_ADMIN
+        ) {
+            throw new AppError(
+                status.FORBIDDEN,
+                "Only Super Admin can ban or unban a product",
+            );
         }
         if (payload.status === ProductStatus.OUT_OF_STOCK && payload.quantity === undefined) {
             nextQuantity = 0;
@@ -468,7 +475,14 @@ const updateProduct = async (
 };
 
 const deleteProduct = async (id: string, user: { id: string; role: Role }) => {
-    await assertCanModifyProduct(id, user);
+    const product = await assertCanModifyProduct(id, user);
+    // Onner product delete sudhu SUPER_ADMIN; CX_ADMIN na. Owner nijer ta parbe.
+    if (product.sellerId !== user.id && user.role !== Role.SUPER_ADMIN) {
+        throw new AppError(
+            status.FORBIDDEN,
+            "Only Super Admin can delete another user's product",
+        );
+    }
 
     const data = await prisma.product.update({
         where: { id },
