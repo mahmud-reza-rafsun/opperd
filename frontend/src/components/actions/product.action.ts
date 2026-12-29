@@ -68,6 +68,7 @@ export async function sellProducts(payloadData: any) {
             listingType: "SELL",
             location: String(payloadData?.location ?? "").trim(),
             deliveryDays: Number(payloadData?.deliveryDays),
+            quantity: Number(payloadData?.quantity ?? 1),
             tags: Array.isArray(payloadData?.tags) ? payloadData.tags : [],
             images: String(payloadData?.images ?? ""),
             ...(payloadData?.thumbnail
@@ -92,6 +93,9 @@ export async function sellProducts(payloadData: any) {
         }
         if (!Number.isInteger(payload.deliveryDays) || payload.deliveryDays <= 0) {
             return { success: false, error: "Delivery days must be a positive number." };
+        }
+        if (!Number.isInteger(payload.quantity) || payload.quantity < 0) {
+            return { success: false, error: "Quantity must be 0 or more." };
         }
         if (!payload.images) {
             return { success: false, error: "Please add at least one product image." };

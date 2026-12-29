@@ -26,6 +26,11 @@ import { approveProduct, refundOrder, updateOrderStatus } from "@/components/act
 import { Badge } from "@/components/ui/badge";
 import { useUser } from "@/hooks/useUser";
 import { ProductManageActions } from "./ProductManageActions";
+import { Input } from "@/components/ui/input";
+import {
+    updateProductStockAction,
+    type ProductAvailability,
+} from "./product-manage.action";
 import { StatusBadge } from "@/components/orders/order-ui";
 import { OrderProgressMini } from "@/components/orders/order-timeline";
 import { PaginationControls, usePagination } from "@/components/orders/pagination-controls";
@@ -121,6 +126,104 @@ function ApproveButton({ product }: { product: MyProduct }) {
     );
 }
 
+const AVAILABILITY_OPTIONS: { value: ProductAvailability; label: string }[] = [
+    { value: "ACTIVE", label: "Available" },
+    { value: "UNAVAILABLE", label: "Not available" },
+    { value: "OUT_OF_STOCK", label: "Stock out" },
+];
+
+function StockControl({ product }: { product: MyProduct }) {
+    const router = useRouter();
+    const [isPending, startTransition] = useTransition();
+    const initialStatus: ProductAvailability =
+        product.status === "UNAVAILABLE" || product.status === "OUT_OF_STOCK"
+            ? product.status
+            : "ACTIVE";
+    const [status, setStatus] = useState<ProductAvailability>(initialStatus);
+    const [quantity, setQuantity] = useState(String(product.quantity ?? 1));
+    const dirty =
+        status !== initialStatus ||
+        Number(quantity) !== (product.quantity ?? 1);
+
+    const save = () => {
+        const qty = Number(quantity);
+        if (!Number.isInteger(qty) || qty < 0) {
+            toast.error("Quantity must be 0 or more.");
+            return;
+        }
+        startTransition(async () => {
+            const res = await updateProductStockAction(product.id, status, qty);
+            if (res.success) {
+                toast.success(
+                    status === "OUT_OF_STOCK" || qty === 0
+                        ? "Product marked stock out"
+                        : status === "UNAVAILABLE"
+                          ? "Product marked not available"
+                          : "Product is available",
+                );
+                router.refresh();
+            } else {
+                toast.error(res.error || "Could not update stock.");
+            }
+        });
+    };
+
+    return (
+        <div className="flex min-w-44 flex-col gap-1.5">
+            <div className="flex items-center gap-1.5">
+                <Select
+                    value={status}
+                    disabled={isPending}
+                    onValueChange={(next) => {
+                        const value = next as ProductAvailability;
+                        setStatus(value);
+                        if (value === "OUT_OF_STOCK") setQuantity("0");
+                        if (value === "ACTIVE" && Number(quantity) <= 0)
+                            setQuantity("1");
+                    }}>
+                    <SelectTrigger
+                        className="h-9 w-36 sm:h-8"
+                        aria-label={`Availability for ${product.title}`}>
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {AVAILABILITY_OPTIONS.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                                {option.label}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                <Input
+                    type="number"
+                    min="0"
+                    step="1"
+                    inputMode="numeric"
+                    value={quantity}
+                    disabled={isPending}
+                    onChange={(e) => setQuantity(e.target.value)}
+                    className="h-9 w-20 sm:h-8"
+                    aria-label={`Quantity for ${product.title}`}
+                />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">
+                    Qty: {product.quantity ?? 1}
+                </span>
+                {dirty ? (
+                    <Button
+                        size="sm"
+                        className="h-8 px-3"
+                        disabled={isPending}
+                        onClick={save}>
+                        {isPending ? "Saving..." : "Save stock"}
+                    </Button>
+                ) : null}
+            </div>
+        </div>
+    );
+}
+
 export function AdminProductsTable({ products }: { products: MyProduct[] }) {
     useCurrencyVersion();
     const { user } = useUser();
@@ -130,13 +233,14 @@ export function AdminProductsTable({ products }: { products: MyProduct[] }) {
     return (
         <div>
             <div className="-mx-4 overflow-x-auto overscroll-x-contain px-4 sm:mx-0 sm:px-0">
-                <Table className="min-w-[460px] sm:min-w-[720px]">
+                <Table className="min-w-[640px] sm:min-w-[980px]">
                     <TableHeader>
                         <TableRow>
                             <TableHead>Product</TableHead>
                             <TableHead className="hidden sm:table-cell">Seller</TableHead>
                             <TableHead>Price</TableHead>
                             <TableHead>Status</TableHead>
+                            <TableHead>Stock / Quantity</TableHead>
                             <TableHead className="hidden md:table-cell">Posted</TableHead>
                             <TableHead className="text-right">Action</TableHead>
                         </TableRow>
@@ -173,6 +277,9 @@ export function AdminProductsTable({ products }: { products: MyProduct[] }) {
                                 <TableCell className="whitespace-nowrap font-medium">{formatMoney(product.price)}</TableCell>
                                 <TableCell>
                                     <StatusBadge status={product.status} />
+                                </TableCell>
+                                <TableCell>
+                                    <StockControl product={product} />
                                 </TableCell>
                                 <TableCell className="hidden whitespace-nowrap md:table-cell">{formatDate(product.createdAt)}</TableCell>
                                 <TableCell>

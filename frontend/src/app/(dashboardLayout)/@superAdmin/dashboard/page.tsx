@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { Package, ShoppingBag, TrendingUp, Users, Wallet } from "lucide-react";
+import { Boxes, Clock, Package, PackageX, ShoppingBag, TrendingUp, Users, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CardsSkeleton, EmptyState, ErrorState, ListSkeleton } from "@/components/orders/order-ui";
@@ -26,7 +26,7 @@ function StatCard({ icon, label, value, hint }: { icon: React.ReactNode; label: 
     return (
         <Card>
             <CardContent className="flex flex-col gap-1">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary sm:h-9 sm:w-9">{icon}</div>
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-gradient text-white shadow-sm sm:h-9 sm:w-9">{icon}</div>
                 <p className="mt-2 text-sm font-medium text-muted-foreground">{label}</p>
                 <p className="text-lg font-semibold tracking-tight break-words sm:text-2xl">{value}</p>
                 <p className="text-xs text-muted-foreground">{hint}</p>
@@ -60,6 +60,11 @@ async function AdminOverview() {
     const pendingProducts = products.filter((product) =>
         ["PENDING", "PENDING_REVIEW", "IN_REVIEW", "DRAFT"].includes(product.status),
     );
+    const soldQuantity = pickNumber(stats.totalSoldQuantity, stats.soldQuantity);
+    const stockQuantity = pickNumber(stats.totalStockQuantity, stats.stockQuantity);
+    const outOfStock = pickNumber(stats.outOfStockProducts);
+    const unavailable = pickNumber(stats.unavailableProducts);
+    const pendingOrders = pickNumber(stats.pendingOrders);
     const needsLogin = overviewRes.status === 401;
 
     if (overviewRes.error && usersRes.error && productsRes.error) {
@@ -78,13 +83,13 @@ async function AdminOverview() {
 
     return (
         <div className="space-y-4 sm:space-y-6">
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
                 <StatCard icon={<Users className="h-5 w-5" />} label="Users" value={String(totalUsers)} hint="Registered accounts" />
                 <StatCard
                     icon={<Package className="h-5 w-5" />}
                     label="Products"
                     value={String(totalProducts)}
-                    hint={`${pendingProducts.length} waiting for approval`}
+                    hint={`${outOfStock} stock out · ${unavailable} not available`}
                 />
                 <StatCard icon={<ShoppingBag className="h-5 w-5" />} label="Orders" value={String(totalOrders)} hint="Total placed" />
                 <StatCard
@@ -92,6 +97,30 @@ async function AdminOverview() {
                     label="Revenue"
                     value={revenue ? <Price amount={revenue} /> : "—"}
                     hint="Gross sales amount"
+                />
+                <StatCard
+                    icon={<TrendingUp className="h-5 w-5" />}
+                    label="Items sold"
+                    value={String(soldQuantity)}
+                    hint="Paid order quantity"
+                />
+                <StatCard
+                    icon={<Boxes className="h-5 w-5" />}
+                    label="Stock quantity"
+                    value={String(stockQuantity)}
+                    hint="Total units in stock"
+                />
+                <StatCard
+                    icon={<PackageX className="h-5 w-5" />}
+                    label="Stock out"
+                    value={String(outOfStock)}
+                    hint={`${unavailable} not available`}
+                />
+                <StatCard
+                    icon={<Clock className="h-5 w-5" />}
+                    label="Pending orders"
+                    value={String(pendingOrders)}
+                    hint="Waiting for payment"
                 />
                 <StatCard
                     icon={<Wallet className="h-5 w-5" />}
@@ -151,7 +180,7 @@ async function AdminOverview() {
 
 export default function Page() {
     return (
-        <main className="mx-auto w-full max-w-6xl px-3 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <main className="mx-auto w-full max-w-[100rem] px-3 py-6 sm:px-5 sm:py-8 lg:px-6">
             <h1 className="mb-4 text-xl font-semibold tracking-tight sm:mb-6 sm:text-2xl">Admin Overview</h1>
             <Suspense
                 fallback={

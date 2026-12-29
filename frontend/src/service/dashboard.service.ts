@@ -5,9 +5,9 @@ export const dashboardService = {
 
     getAdminDashboard: () => apiFetch("/dashboard/admin"),
 
-    getAdminUsers: () => apiFetch("/dashboard/admin/users"),
+    getAdminUsers: () => apiFetch("/dashboard/admin/users?limit=100"),
 
-    getAdminProducts: () => apiFetch("/dashboard/admin/products"),
+    getAdminProducts: () => apiFetch("/dashboard/admin/products?limit=100"),
 
     getVisitors: (days: 7 | 30 = 30) =>
         apiFetch(`/analytics/visitors?days=${days}`),

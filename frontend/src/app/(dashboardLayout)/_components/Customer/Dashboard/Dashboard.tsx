@@ -45,7 +45,7 @@ function StatCard({
     return (
         <Card>
             <CardContent className="flex flex-col gap-1">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary sm:h-9 sm:w-9">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-gradient text-white shadow-sm sm:h-9 sm:w-9">
                     {icon}
                 </div>
                 <p className="mt-2 text-sm font-medium text-muted-foreground">{label}</p>
@@ -115,7 +115,12 @@ export default async function CustomerDashboard() {
     const pendingOrders = orders.filter((order) =>
         ["PENDING", "CONFIRMED", "PROCESSING", "SHIPPED", "OUT_FOR_DELIVERY"].includes(order.status),
     ).length;
-    const activeListings = products.filter((product) => product.status === "ACTIVE").length;
+    const activeListings =
+        pickNumber(stats.activeProducts) ||
+        products.filter((product) => product.status === "ACTIVE").length;
+    const outOfStockListings =
+        pickNumber(stats.outOfStockProducts) ||
+        products.filter((product) => product.status === "OUT_OF_STOCK").length;
     const soldCount = pickNumber(stats.totalSales) || sales.length;
     const totalProducts = pickNumber(stats.totalProducts) || products.length;
     const totalOrders = pickNumber(stats.totalOrders) || orders.length;
@@ -126,7 +131,7 @@ export default async function CustomerDashboard() {
 
     if (dashboardFailed && ordersFailed && !profile) {
         return (
-            <div className="px-3 py-5 sm:px-6 sm:py-7 lg:px-8">
+            <div className="mx-auto w-full max-w-[100rem] px-3 py-5 sm:px-5 sm:py-7 lg:px-6">
                 <Card>
                     <CardContent>
                         <ErrorState
@@ -141,7 +146,7 @@ export default async function CustomerDashboard() {
     }
 
     return (
-        <div className="space-y-4 px-3 py-5 sm:space-y-6 sm:px-6 sm:py-7 lg:px-8">
+        <div className="mx-auto w-full max-w-[100rem] space-y-4 px-3 py-5 sm:space-y-6 sm:px-5 sm:py-7 lg:px-6">
             {/* Profile header — feed-profile vibe, Opperd blue ring.
                 Sob stat asol dashboard data theke. */}
             <Card id="profile" className="scroll-mt-24">
@@ -213,7 +218,7 @@ export default async function CustomerDashboard() {
                     icon={<Package className="h-5 w-5" />}
                     label="My listings"
                     value={String(totalProducts)}
-                    hint={`${activeListings} active`}
+                    hint={`${activeListings} available · ${outOfStockListings} stock out`}
                 />
                 <StatCard
                     icon={<ShoppingBag className="h-5 w-5" />}

@@ -93,8 +93,12 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
         .slice(0, 2)
         .toUpperCase();
     const price = Number(product.price) || 0;
-    // ACTIVE chara onno status (sold/removed) hole kena jabe na
-    const unavailable = Boolean(product.status && product.status !== "ACTIVE");
+    // ACTIVE chara onno status (sold/removed/stock out) hole kena jabe na
+    const stockOut =
+        product.status === "OUT_OF_STOCK" ||
+        (product.quantity !== undefined && product.quantity <= 0);
+    const unavailable =
+        stockOut || Boolean(product.status && product.status !== "ACTIVE");
 
     // Optimistic instant add; fail hole rollback + toast
     const addToCart = (): boolean => {
@@ -156,7 +160,7 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
     };
 
     return (
-        <div className="container mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <div className="container mx-auto max-w-[100rem] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
             <Link
                 href="/products"
                 className="mb-4 inline-flex min-h-10 items-center gap-1 text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
@@ -356,13 +360,15 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                                 <span className="text-base font-medium tabular-nums">{formatCount(likeCount)}</span>
                             </button>
                         </div>
-                        {product.status && (
-                            <div className={`text-xs font-medium ${unavailable ? "text-destructive" : "text-emerald-600 dark:text-emerald-400"}`}>
-                                {unavailable
-                                    ? "This product is no longer available."
-                                    : `Status: ${product.status}`}
-                            </div>
-                        )}
+                        <div className={`text-xs font-medium ${unavailable ? "text-destructive" : "text-emerald-600 dark:text-emerald-400"}`}>
+                            {stockOut
+                                ? "Stock out — this product cannot be bought right now."
+                                : unavailable
+                                  ? "This product is no longer available."
+                                  : product.quantity !== undefined
+                                    ? `${product.quantity} in stock`
+                                    : "Available"}
+                        </div>
                     </div>
 
                     <hr className="border-border/40" />
@@ -393,9 +399,9 @@ export default function ProductDetails({ productDetails }: ProductDetailsProps) 
                             onClick={() => {
                                 if (addToCart()) router.push("/checkout");
                             }}
-                            className="min-h-12 w-full rounded-full bg-blue-600 py-6 text-base font-medium whitespace-normal text-white shadow-sm hover:bg-blue-700"
+                            className="min-h-12 w-full rounded-full bg-brand-gradient py-6 text-base font-medium whitespace-normal text-white shadow-sm hover:opacity-90 disabled:opacity-50"
                         >
-                            Buy Now
+                            {stockOut ? "Stock out" : "Buy Now"}
                         </Button>
                         <div className="grid grid-cols-2 gap-3">
                             <Button

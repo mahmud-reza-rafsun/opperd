@@ -230,7 +230,7 @@ export default async function OrderTrackingPage({
 
     return (
         <main className="min-h-screen bg-background">
-            <div className="container mx-auto max-w-3xl px-4 py-6 sm:py-8">
+            <div className="container mx-auto max-w-5xl px-4 py-6 sm:py-8">
                 <Button asChild variant="ghost" size="sm" className="-ml-2 h-10 px-3 sm:h-8">
                     <Link href="/orders">
                         <ArrowLeft className="h-4 w-4" />

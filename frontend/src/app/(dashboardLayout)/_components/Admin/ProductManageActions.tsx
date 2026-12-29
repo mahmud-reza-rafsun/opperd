@@ -39,6 +39,11 @@ import { prettyStatus, type MyProduct } from "@/types/order.type";
 import { deleteProductAction, updateProductAction } from "./product-manage.action";
 
 const CONDITIONS = ["NEW", "LIKE_NEW", "GOOD", "FAIR", "FOR_PARTS"];
+const AVAILABILITY = [
+    { value: "ACTIVE", label: "Available" },
+    { value: "UNAVAILABLE", label: "Not available" },
+    { value: "OUT_OF_STOCK", label: "Stock out" },
+];
 
 function EditProductDialog({ product }: { product: MyProduct }) {
     const router = useRouter();
@@ -49,6 +54,12 @@ function EditProductDialog({ product }: { product: MyProduct }) {
     const [location, setLocation] = useState(product.location || "");
     const [condition, setCondition] = useState(product.condition || "GOOD");
     const [description, setDescription] = useState(product.description || "");
+    const [quantity, setQuantity] = useState(String(product.quantity ?? 1));
+    const [availability, setAvailability] = useState(
+        product.status === "UNAVAILABLE" || product.status === "OUT_OF_STOCK"
+            ? product.status
+            : "ACTIVE",
+    );
 
     const handleSave = () => {
         startTransition(async () => {
@@ -58,6 +69,8 @@ function EditProductDialog({ product }: { product: MyProduct }) {
                 location,
                 description,
                 productCondition: condition,
+                quantity: Number(quantity),
+                status: availability,
             });
             if (res.success) {
                 toast.success("Product updated");
@@ -122,6 +135,43 @@ function EditProductDialog({ product }: { product: MyProduct }) {
                                     ))}
                                 </SelectContent>
                             </Select>
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div className="grid gap-2">
+                            <Label>Availability</Label>
+                            <Select
+                                value={availability}
+                                onValueChange={(next) => {
+                                    setAvailability(next);
+                                    if (next === "OUT_OF_STOCK") setQuantity("0");
+                                    if (next === "ACTIVE" && Number(quantity) <= 0)
+                                        setQuantity("1");
+                                }}>
+                                <SelectTrigger className="h-11 w-full sm:h-10" aria-label="Product availability">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {AVAILABILITY.map((option) => (
+                                        <SelectItem key={option.value} value={option.value}>
+                                            {option.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="grid gap-2">
+                            <Label htmlFor={`quantity-${product.id}`}>Quantity</Label>
+                            <Input
+                                id={`quantity-${product.id}`}
+                                type="number"
+                                min="0"
+                                step="1"
+                                inputMode="numeric"
+                                value={quantity}
+                                onChange={(e) => setQuantity(e.target.value)}
+                                className="h-11 sm:h-10"
+                            />
                         </div>
                     </div>
                     <div className="grid gap-2">

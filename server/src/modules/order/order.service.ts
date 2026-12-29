@@ -192,7 +192,13 @@ const createOrder = async (buyerId: string, payload: ICreateOrder) => {
     }
 
     for (const product of products) {
-      if (product.status !== ProductStatus.ACTIVE) {
+      const wanted =
+        payload.items.find((item) => item.productId === product.id)
+          ?.quantity ?? 1;
+      if (
+        product.status !== ProductStatus.ACTIVE ||
+        product.quantity < wanted
+      ) {
         throw new AppError(
           status.CONFLICT,
           `"${product.productTitle}" is not available for order (status: ${product.status})`,
@@ -255,17 +261,27 @@ const createOrder = async (buyerId: string, payload: ICreateOrder) => {
       .minus(discountAmount)
       .toDecimalPlaces(2);
 
-    // Race-safe reserve: ACTIVE thaklei RESERVED hobe, onno keu
-    // age order kore felle count milbe na -> transaction rollback
-    const reserved = await tx.product.updateMany({
-      where: { id: { in: productIds }, status: ProductStatus.ACTIVE },
-      data: { status: ProductStatus.RESERVED },
-    });
-    if (reserved.count !== productIds.length) {
-      throw new AppError(
-        status.CONFLICT,
-        "One or more products were just reserved by another buyer",
-      );
+    // Race-safe stock decrement: quantity thaklei kombe, 0 hole
+    // stock out. Onno keu age kine felle count milbe na -> rollback.
+    for (const item of items) {
+      const decremented = await tx.product.updateMany({
+        where: {
+          id: item.productId,
+          status: ProductStatus.ACTIVE,
+          quantity: { gte: item.quantity },
+        },
+        data: { quantity: { decrement: item.quantity } },
+      });
+      if (decremented.count !== 1) {
+        throw new AppError(
+          status.CONFLICT,
+          "One or more products just went out of stock",
+        );
+      }
+      await tx.product.updateMany({
+        where: { id: item.productId, quantity: { lte: 0 } },
+        data: { quantity: 0, status: ProductStatus.OUT_OF_STOCK },
+      });
     }
 
     // Sob option khola: buyer je method choose koreche setai.
@@ -520,10 +536,28 @@ export const markOrderPaid = async (
       });
     }
 
-    await tx.product.updateMany({
-      where: { id: { in: order.items.map((item) => item.productId) } },
-      data: { status: ProductStatus.SOLD },
-    });
+    // Stock order-er somoy-i komeche; paid hole status bodlabe na
+    // (quantity thakle ACTIVE, 0 hole OUT_OF_STOCK). Purono RESERVED
+    // order-er khetre ekhane stock komiye sold/stock-out kora hoy.
+    for (const item of order.items) {
+      const product = await tx.product.findUnique({
+        where: { id: item.productId },
+        select: { status: true, quantity: true },
+      });
+      if (product?.status === ProductStatus.RESERVED) {
+        const remaining = Math.max(0, product.quantity - item.quantity);
+        await tx.product.update({
+          where: { id: item.productId },
+          data: {
+            quantity: remaining,
+            status:
+              remaining <= 0
+                ? ProductStatus.OUT_OF_STOCK
+                : ProductStatus.ACTIVE,
+          },
+        });
+      }
+    }
 
     // Seller earning: orderItemId unique, tai duplicate hobe na
     for (const item of order.items) {
@@ -624,14 +658,39 @@ const updateOrderStatus = async (id: string, payload: IUpdateOrderStatus) => {
 
   const updated = await prisma.$transaction(async (tx) => {
     if (payload.status === OrderStatus.CANCELLED) {
-      // Product abar ACTIVE (reserved/sold jai thakuk, banned na)
-      await tx.product.updateMany({
-        where: {
-          id: { in: order.items.map((item) => item.productId) },
-          status: { in: [ProductStatus.RESERVED, ProductStatus.SOLD] },
-        },
-        data: { status: ProductStatus.ACTIVE },
-      });
+      // Stock ferot: quantity bare, product abar available.
+      // Purono RESERVED/SOLD order-e quantity default 1 chilo,
+      // sekhane double increment na kore sudhu ACTIVE kora hoy.
+      for (const item of order.items) {
+        const product = await tx.product.findUnique({
+          where: { id: item.productId },
+          select: { status: true, quantity: true },
+        });
+        if (!product) continue;
+        if (
+          product.status === ProductStatus.RESERVED ||
+          product.status === ProductStatus.SOLD
+        ) {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: {
+              quantity: Math.max(1, product.quantity),
+              status: ProductStatus.ACTIVE,
+            },
+          });
+        } else if (
+          product.status === ProductStatus.ACTIVE ||
+          product.status === ProductStatus.OUT_OF_STOCK
+        ) {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: {
+              quantity: { increment: item.quantity },
+              status: ProductStatus.ACTIVE,
+            },
+          });
+        }
+      }
       await tx.sellerEarning.updateMany({
         where: { orderId: id, status: { not: SellerEarningStatus.PAID } },
         data: { status: SellerEarningStatus.CANCELLED },

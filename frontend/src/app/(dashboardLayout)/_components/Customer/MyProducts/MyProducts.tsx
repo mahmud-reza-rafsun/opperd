@@ -34,7 +34,7 @@ export default function MyProducts({ products }: { products: MyProduct[] }) {
                             <span className="line-clamp-3 break-words">{product.title}</span>
                         </span>
                         <span className="absolute top-1.5 left-1.5 max-w-[calc(100%-0.75rem)] truncate rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-medium text-white backdrop-blur-sm sm:text-[11px]">
-                            {prettyStatus(product.status)}
+                            {prettyStatus(product.status)}{product.quantity !== undefined ? ` · Qty ${product.quantity}` : ""}
                         </span>
                         <span className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-1 bg-gradient-to-t from-black/70 to-transparent px-2 pt-5 pb-1.5 text-xs font-medium text-white sm:text-sm">
                             <span className="text-[10px] tabular-nums sm:text-[11px]">

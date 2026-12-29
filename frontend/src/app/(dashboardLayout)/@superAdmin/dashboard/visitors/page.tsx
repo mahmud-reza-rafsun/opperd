@@ -222,7 +222,7 @@ export default async function Page({
     const days: 7 | 30 = params.days === "7" ? 7 : 30;
 
     return (
-        <main className="mx-auto w-full max-w-6xl px-3 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <main className="mx-auto w-full max-w-[100rem] px-3 py-6 sm:px-5 sm:py-8 lg:px-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6">
                 <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Visitors</h1>
                 <div className="flex gap-2">

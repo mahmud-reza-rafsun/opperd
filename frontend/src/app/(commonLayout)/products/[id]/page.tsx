@@ -100,7 +100,7 @@ async function ProductDetailsFetcher({ params }: { params: Promise<{ id: string 
 
 function ProductDetailsSkeleton() {
     return (
-        <div className="container mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <div className="container mx-auto max-w-[100rem] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
                 <div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
                     <Skeleton className="aspect-square w-full rounded-2xl" />

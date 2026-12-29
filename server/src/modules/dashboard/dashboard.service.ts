@@ -125,6 +125,8 @@ const getCustomerDashboard = async (
       ),
       activeProducts: countFor(ProductStatus.ACTIVE),
       soldProducts: countFor(ProductStatus.SOLD),
+      outOfStockProducts: countFor(ProductStatus.OUT_OF_STOCK),
+      unavailableProducts: countFor(ProductStatus.UNAVAILABLE),
       totalOrders,
       totalSales,
       earnings: {
@@ -177,6 +179,10 @@ const buildAdminDashboard = async () => {
     totalProducts,
     activeProducts,
     soldProducts,
+    outOfStockProducts,
+    unavailableProducts,
+    stockAgg,
+    soldQuantityAgg,
     totalOrders,
     ordersByStatus,
     revenueAgg,
@@ -191,6 +197,33 @@ const buildAdminDashboard = async () => {
     }),
     prisma.product.count({
       where: { isDeleted: false, status: ProductStatus.SOLD },
+    }),
+    prisma.product.count({
+      where: { isDeleted: false, status: ProductStatus.OUT_OF_STOCK },
+    }),
+    prisma.product.count({
+      where: { isDeleted: false, status: ProductStatus.UNAVAILABLE },
+    }),
+    prisma.product.aggregate({
+      where: { isDeleted: false },
+      _sum: { quantity: true },
+    }),
+    prisma.orderItem.aggregate({
+      where: {
+        order: {
+          status: {
+            in: [
+              OrderStatus.PAID,
+              OrderStatus.PROCESSING,
+              OrderStatus.SHIPPED,
+              OrderStatus.OUT_FOR_DELIVERY,
+              OrderStatus.DELIVERED,
+              OrderStatus.COMPLETED,
+            ],
+          },
+        },
+      },
+      _sum: { quantity: true },
     }),
     prisma.order.count(),
     prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
@@ -244,6 +277,11 @@ const buildAdminDashboard = async () => {
       totalProducts,
       activeProducts,
       soldProducts,
+      outOfStockProducts,
+      unavailableProducts,
+      totalStockQuantity: stockAgg._sum.quantity ?? 0,
+      totalSoldQuantity: soldQuantityAgg._sum.quantity ?? 0,
+      pendingOrders: orderStatusCounts[OrderStatus.PENDING] ?? 0,
       totalOrders,
       ordersByStatus: orderStatusCounts,
       totalRevenue: decimalToNumber(revenueAgg._sum.amount),
@@ -358,7 +396,7 @@ const approveProduct = async (
 
   const product = await prisma.product.findFirst({
     where: { id, isDeleted: false },
-    select: { id: true, status: true },
+    select: { id: true, status: true, quantity: true },
   });
   if (!product) {
     throw new AppError(status.NOT_FOUND, "Product not found");
@@ -376,7 +414,12 @@ const approveProduct = async (
 
   const updated = await prisma.product.update({
     where: { id },
-    data: { status: targetStatus },
+    data: {
+      status: targetStatus,
+      ...(targetStatus === ProductStatus.ACTIVE && product.quantity <= 0
+        ? { quantity: 1 }
+        : {}),
+    },
     include: {
       seller: { select: { id: true, name: true, email: true } },
       category: { select: { id: true, name: true } },

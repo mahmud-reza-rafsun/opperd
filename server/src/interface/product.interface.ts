@@ -14,6 +14,8 @@ export interface ICreateProduct {
     productCondition?: ProductCondition;
     listingType?: ListingType;
     deliveryDays: number;
+    quantity?: number;
+    status?: ProductStatus;
 }
 
 

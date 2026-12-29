@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function Page() {
     return (
-        <main className="mx-auto w-full max-w-3xl px-3 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <main className="mx-auto w-full max-w-5xl px-3 py-6 sm:px-5 sm:py-8 lg:px-6">
             <h1 className="mb-1 text-xl font-semibold tracking-tight sm:text-2xl">Settings</h1>
             <p className="mb-4 text-sm text-muted-foreground sm:mb-6">
                 Your profile, privacy, notifications and account security.

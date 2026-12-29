@@ -2410,6 +2410,8 @@ var createProduct = async (sellerId, payload) => {
       productCondition: payload.productCondition,
       listingType: payload.listingType,
       deliveryDays: payload.deliveryDays,
+      quantity: payload.quantity ?? 1,
+      status: payload.status === ProductStatus2.UNAVAILABLE ? ProductStatus2.UNAVAILABLE : (payload.quantity ?? 1) <= 0 ? ProductStatus2.OUT_OF_STOCK : ProductStatus2.ACTIVE,
       sellerId
     }
   });
@@ -2447,7 +2449,9 @@ var getAllProducts = async (query = {}) => {
   if (typeof query.status === "string" && Object.values(ProductStatus2).includes(query.status)) {
     where.status = query.status;
   } else if (!where.sellerId) {
-    where.status = ProductStatus2.ACTIVE;
+    where.status = {
+      in: [ProductStatus2.ACTIVE, ProductStatus2.OUT_OF_STOCK]
+    };
   }
   if (typeof query.listingType === "string" && query.listingType) {
     where.listingType = query.listingType;
@@ -2574,7 +2578,7 @@ var searchProducts = async (query) => {
   const searchTerm = typeof query.searchTerm === "string" ? query.searchTerm.trim() : "";
   const where = {
     isDeleted: false,
-    status: ProductStatus2.ACTIVE,
+    status: { in: [ProductStatus2.ACTIVE, ProductStatus2.OUT_OF_STOCK] },
     ...searchTerm ? {
       OR: [
         {
@@ -2607,7 +2611,8 @@ var searchProducts = async (query) => {
         images: true,
         price: true,
         currency: true,
-        status: true
+        status: true,
+        quantity: true
       },
       take,
       skip,
@@ -2644,7 +2649,7 @@ var getProductById = async (id) => {
 var assertCanModifyProduct = async (id, user) => {
   const product = await prisma.product.findFirst({
     where: { id, isDeleted: false },
-    select: { id: true, sellerId: true, status: true }
+    select: { id: true, sellerId: true, status: true, quantity: true }
   });
   if (!product) {
     throw new AppError(status7.NOT_FOUND, "Product not found");
@@ -2655,7 +2660,7 @@ var assertCanModifyProduct = async (id, user) => {
   return product;
 };
 var updateProduct = async (id, user, payload) => {
-  await assertCanModifyProduct(id, user);
+  const existing = await assertCanModifyProduct(id, user);
   const data = {};
   if (payload.productTitle !== undefined)
     data.productTitle = payload.productTitle;
@@ -2684,11 +2689,29 @@ var updateProduct = async (id, user, payload) => {
     data.listingType = payload.listingType;
   if (payload.deliveryDays !== undefined)
     data.deliveryDays = payload.deliveryDays;
+  let nextQuantity = payload.quantity !== undefined ? Math.max(0, Math.floor(payload.quantity)) : existing.quantity;
+  let nextStatus = payload.status ?? existing.status;
   if (payload.status !== undefined) {
     if (payload.status === ProductStatus2.BANNED && !isAdmin(user.role)) {
       throw new AppError(status7.FORBIDDEN, "Only admin can ban a product");
     }
-    data.status = payload.status;
+    if (payload.status === ProductStatus2.OUT_OF_STOCK && payload.quantity === undefined) {
+      nextQuantity = 0;
+    }
+    if (payload.status === ProductStatus2.ACTIVE && nextQuantity <= 0) {
+      nextQuantity = 1;
+    }
+  }
+  if (payload.quantity !== undefined) {
+    if (nextQuantity <= 0 && nextStatus !== ProductStatus2.UNAVAILABLE && nextStatus !== ProductStatus2.BANNED) {
+      nextStatus = ProductStatus2.OUT_OF_STOCK;
+    } else if (nextQuantity > 0 && nextStatus === ProductStatus2.OUT_OF_STOCK) {
+      nextStatus = ProductStatus2.ACTIVE;
+    }
+  }
+  if (payload.quantity !== undefined || payload.status !== undefined) {
+    data.quantity = nextQuantity;
+    data.status = nextStatus;
   }
   if (payload.isFeatured !== undefined && isAdmin(user.role)) {
     data.isFeatured = payload.isFeatured;
@@ -3134,6 +3157,7 @@ var createProductSchema = z.object({
     productCondition: z.nativeEnum(ProductCondition).optional(),
     listingType: z.nativeEnum(ListingType).optional(),
     deliveryDays: z.number().int().positive("Delivery days must be a positive number"),
+    quantity: z.number().int().min(0).max(1e5).optional(),
     status: z.nativeEnum(ProductStatus3).optional(),
     isFeatured: z.boolean().optional()
   })
@@ -3152,6 +3176,7 @@ var updateProductSchema = z.object({
     productCondition: z.nativeEnum(ProductCondition).optional(),
     listingType: z.nativeEnum(ListingType).optional(),
     deliveryDays: z.number().int().positive().optional(),
+    quantity: z.number().int().min(0).max(1e5).optional(),
     revisions: z.number().int().positive().optional(),
     status: z.nativeEnum(ProductStatus3).optional(),
     isFeatured: z.boolean().optional(),
@@ -4091,7 +4116,8 @@ var createOrder = async (buyerId, payload) => {
       throw new AppError(status12.NOT_FOUND, "One or more products not found");
     }
     for (const product of products) {
-      if (product.status !== ProductStatus4.ACTIVE) {
+      const wanted = payload.items.find((item) => item.productId === product.id)?.quantity ?? 1;
+      if (product.status !== ProductStatus4.ACTIVE || product.quantity < wanted) {
         throw new AppError(status12.CONFLICT, `"${product.productTitle}" is not available for order (status: ${product.status})`);
       }
       if (product.sellerId === buyerId) {
@@ -4125,12 +4151,22 @@ var createOrder = async (buyerId, payload) => {
       discountAmount = applied.discountAmount;
     }
     const totalAmount = subtotal.plus(shippingFee).minus(discountAmount).toDecimalPlaces(2);
-    const reserved = await tx.product.updateMany({
-      where: { id: { in: productIds }, status: ProductStatus4.ACTIVE },
-      data: { status: ProductStatus4.RESERVED }
-    });
-    if (reserved.count !== productIds.length) {
-      throw new AppError(status12.CONFLICT, "One or more products were just reserved by another buyer");
+    for (const item of items) {
+      const decremented = await tx.product.updateMany({
+        where: {
+          id: item.productId,
+          status: ProductStatus4.ACTIVE,
+          quantity: { gte: item.quantity }
+        },
+        data: { quantity: { decrement: item.quantity } }
+      });
+      if (decremented.count !== 1) {
+        throw new AppError(status12.CONFLICT, "One or more products just went out of stock");
+      }
+      await tx.product.updateMany({
+        where: { id: item.productId, quantity: { lte: 0 } },
+        data: { quantity: 0, status: ProductStatus4.OUT_OF_STOCK }
+      });
     }
     const buyerCurrency = buyerCurrencyForCountry(payload.buyerCountryCode) ?? currency;
     const paymentMethod = payload.paymentMethod === PaymentMethod.STRIPE ? PaymentMethod.STRIPE : payload.paymentMethod === PaymentMethod.BKASH ? PaymentMethod.BKASH : buyerCurrency === "BDT" ? PaymentMethod.BKASH : PaymentMethod.STRIPE;
@@ -4306,10 +4342,22 @@ var markOrderPaid = async (orderId, paymentInfo = {}) => {
         data: { orderId, status: OrderStatus2.PAID }
       });
     }
-    await tx.product.updateMany({
-      where: { id: { in: order.items.map((item) => item.productId) } },
-      data: { status: ProductStatus4.SOLD }
-    });
+    for (const item of order.items) {
+      const product = await tx.product.findUnique({
+        where: { id: item.productId },
+        select: { status: true, quantity: true }
+      });
+      if (product?.status === ProductStatus4.RESERVED) {
+        const remaining = Math.max(0, product.quantity - item.quantity);
+        await tx.product.update({
+          where: { id: item.productId },
+          data: {
+            quantity: remaining,
+            status: remaining <= 0 ? ProductStatus4.OUT_OF_STOCK : ProductStatus4.ACTIVE
+          }
+        });
+      }
+    }
     for (const item of order.items) {
       const existing = await tx.sellerEarning.findUnique({
         where: { orderItemId: item.id }
@@ -4386,13 +4434,31 @@ var updateOrderStatus = async (id, payload) => {
   }
   const updated = await prisma.$transaction(async (tx) => {
     if (payload.status === OrderStatus2.CANCELLED) {
-      await tx.product.updateMany({
-        where: {
-          id: { in: order.items.map((item) => item.productId) },
-          status: { in: [ProductStatus4.RESERVED, ProductStatus4.SOLD] }
-        },
-        data: { status: ProductStatus4.ACTIVE }
-      });
+      for (const item of order.items) {
+        const product = await tx.product.findUnique({
+          where: { id: item.productId },
+          select: { status: true, quantity: true }
+        });
+        if (!product)
+          continue;
+        if (product.status === ProductStatus4.RESERVED || product.status === ProductStatus4.SOLD) {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: {
+              quantity: Math.max(1, product.quantity),
+              status: ProductStatus4.ACTIVE
+            }
+          });
+        } else if (product.status === ProductStatus4.ACTIVE || product.status === ProductStatus4.OUT_OF_STOCK) {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: {
+              quantity: { increment: item.quantity },
+              status: ProductStatus4.ACTIVE
+            }
+          });
+        }
+      }
       await tx.sellerEarning.updateMany({
         where: { orderId: id, status: { not: SellerEarningStatus2.PAID } },
         data: { status: SellerEarningStatus2.CANCELLED }
@@ -5624,6 +5690,8 @@ var getCustomerDashboard = async (userId, query = {}) => {
       totalProducts: productCounts.reduce((sum, row) => sum + row._count._all, 0),
       activeProducts: countFor(ProductStatus6.ACTIVE),
       soldProducts: countFor(ProductStatus6.SOLD),
+      outOfStockProducts: countFor(ProductStatus6.OUT_OF_STOCK),
+      unavailableProducts: countFor(ProductStatus6.UNAVAILABLE),
       totalOrders,
       totalSales,
       earnings: {
@@ -5669,6 +5737,10 @@ var buildAdminDashboard = async () => {
     totalProducts,
     activeProducts,
     soldProducts,
+    outOfStockProducts,
+    unavailableProducts,
+    stockAgg,
+    soldQuantityAgg,
     totalOrders,
     ordersByStatus,
     revenueAgg,
@@ -5683,6 +5755,33 @@ var buildAdminDashboard = async () => {
     }),
     prisma.product.count({
       where: { isDeleted: false, status: ProductStatus6.SOLD }
+    }),
+    prisma.product.count({
+      where: { isDeleted: false, status: ProductStatus6.OUT_OF_STOCK }
+    }),
+    prisma.product.count({
+      where: { isDeleted: false, status: ProductStatus6.UNAVAILABLE }
+    }),
+    prisma.product.aggregate({
+      where: { isDeleted: false },
+      _sum: { quantity: true }
+    }),
+    prisma.orderItem.aggregate({
+      where: {
+        order: {
+          status: {
+            in: [
+              OrderStatus4.PAID,
+              OrderStatus4.PROCESSING,
+              OrderStatus4.SHIPPED,
+              OrderStatus4.OUT_FOR_DELIVERY,
+              OrderStatus4.DELIVERED,
+              OrderStatus4.COMPLETED
+            ]
+          }
+        }
+      },
+      _sum: { quantity: true }
     }),
     prisma.order.count(),
     prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
@@ -5732,6 +5831,11 @@ var buildAdminDashboard = async () => {
       totalProducts,
       activeProducts,
       soldProducts,
+      outOfStockProducts,
+      unavailableProducts,
+      totalStockQuantity: stockAgg._sum.quantity ?? 0,
+      totalSoldQuantity: soldQuantityAgg._sum.quantity ?? 0,
+      pendingOrders: orderStatusCounts[OrderStatus4.PENDING] ?? 0,
       totalOrders,
       ordersByStatus: orderStatusCounts,
       totalRevenue: decimalToNumber(revenueAgg._sum.amount),
@@ -5818,7 +5922,7 @@ var approveProduct = async (id, payload = {}) => {
   }
   const product = await prisma.product.findFirst({
     where: { id, isDeleted: false },
-    select: { id: true, status: true }
+    select: { id: true, status: true, quantity: true }
   });
   if (!product) {
     throw new AppError(status19.NOT_FOUND, "Product not found");
@@ -5828,7 +5932,10 @@ var approveProduct = async (id, payload = {}) => {
   }
   const updated = await prisma.product.update({
     where: { id },
-    data: { status: targetStatus },
+    data: {
+      status: targetStatus,
+      ...targetStatus === ProductStatus6.ACTIVE && product.quantity <= 0 ? { quantity: 1 } : {}
+    },
     include: {
       seller: { select: { id: true, name: true, email: true } },
       category: { select: { id: true, name: true } }

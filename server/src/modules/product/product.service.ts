@@ -73,6 +73,14 @@ const createProduct = async (sellerId: string, payload: ICreateProduct) => {
             productCondition: payload.productCondition,
             listingType: payload.listingType,
             deliveryDays: payload.deliveryDays,
+            quantity: payload.quantity ?? 1,
+            // Quantity 0 hole stock out; admin unavailable-o korte parbe
+            status:
+                payload.status === ProductStatus.UNAVAILABLE
+                    ? ProductStatus.UNAVAILABLE
+                    : (payload.quantity ?? 1) <= 0
+                      ? ProductStatus.OUT_OF_STOCK
+                      : ProductStatus.ACTIVE,
             sellerId,
         },
     });
@@ -122,7 +130,9 @@ const getAllProducts = async (query: Record<string, unknown> = {}) => {
     ) {
         where.status = query.status as ProductStatus;
     } else if (!where.sellerId) {
-        where.status = ProductStatus.ACTIVE;
+        where.status = {
+            in: [ProductStatus.ACTIVE, ProductStatus.OUT_OF_STOCK],
+        };
     }
     if (typeof query.listingType === "string" && query.listingType) {
         where.listingType = query.listingType as Prisma.ProductWhereInput["listingType"];
@@ -284,7 +294,7 @@ const searchProducts = async (query: Record<string, unknown>) => {
 
     const where: Prisma.ProductWhereInput = {
         isDeleted: false,
-        status: ProductStatus.ACTIVE,
+        status: { in: [ProductStatus.ACTIVE, ProductStatus.OUT_OF_STOCK] },
         ...(searchTerm
             ? {
                   OR: [
@@ -326,6 +336,7 @@ const searchProducts = async (query: Record<string, unknown>) => {
                 price: true,
                 currency: true,
                 status: true,
+                quantity: true,
             },
             take,
             skip,
@@ -374,7 +385,7 @@ const assertCanModifyProduct = async (
 ) => {
     const product = await prisma.product.findFirst({
         where: { id, isDeleted: false },
-        select: { id: true, sellerId: true, status: true },
+        select: { id: true, sellerId: true, status: true, quantity: true },
     });
     if (!product) {
         throw new AppError(status.NOT_FOUND, "Product not found");
@@ -391,9 +402,9 @@ const assertCanModifyProduct = async (
 const updateProduct = async (
     id: string,
     user: { id: string; role: Role },
-    payload: IUpdateProduct & { status?: ProductStatus; isFeatured?: boolean },
+    payload: IUpdateProduct & { isFeatured?: boolean },
 ) => {
-    await assertCanModifyProduct(id, user);
+    const existing = await assertCanModifyProduct(id, user);
 
     // Whitelist: sellerId/isDeleted/id body theke change kora jabe na
     const data: Prisma.ProductUpdateInput = {};
@@ -415,12 +426,37 @@ const updateProduct = async (
     }
     if (payload.listingType !== undefined) data.listingType = payload.listingType;
     if (payload.deliveryDays !== undefined) data.deliveryDays = payload.deliveryDays;
+    // Stock control: available (ACTIVE) / not available (UNAVAILABLE)
+    // / stock out (OUT_OF_STOCK) + quantity. Quantity 0 = stock out,
+    // stock out select korle quantity 0, available korle quantity
+    // 0 thakle 1 kore deya hoy jate kena jay.
+    let nextQuantity =
+        payload.quantity !== undefined
+            ? Math.max(0, Math.floor(payload.quantity))
+            : existing.quantity;
+    let nextStatus = payload.status ?? existing.status;
     if (payload.status !== undefined) {
         // BANNED sudhu admin korte parbe
         if (payload.status === ProductStatus.BANNED && !isAdmin(user.role)) {
             throw new AppError(status.FORBIDDEN, "Only admin can ban a product");
         }
-        data.status = payload.status;
+        if (payload.status === ProductStatus.OUT_OF_STOCK && payload.quantity === undefined) {
+            nextQuantity = 0;
+        }
+        if (payload.status === ProductStatus.ACTIVE && nextQuantity <= 0) {
+            nextQuantity = 1;
+        }
+    }
+    if (payload.quantity !== undefined) {
+        if (nextQuantity <= 0 && nextStatus !== ProductStatus.UNAVAILABLE && nextStatus !== ProductStatus.BANNED) {
+            nextStatus = ProductStatus.OUT_OF_STOCK;
+        } else if (nextQuantity > 0 && nextStatus === ProductStatus.OUT_OF_STOCK) {
+            nextStatus = ProductStatus.ACTIVE;
+        }
+    }
+    if (payload.quantity !== undefined || payload.status !== undefined) {
+        data.quantity = nextQuantity;
+        data.status = nextStatus;
     }
     if (payload.isFeatured !== undefined && isAdmin(user.role)) {
         data.isFeatured = payload.isFeatured;

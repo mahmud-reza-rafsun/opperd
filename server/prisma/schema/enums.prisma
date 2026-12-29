@@ -13,6 +13,8 @@ enum UserStatus {
 enum ProductStatus {
   DRAFT
   ACTIVE
+  UNAVAILABLE
+  OUT_OF_STOCK
   SOLD
   RESERVED
   EXPIRED

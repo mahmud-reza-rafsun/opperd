@@ -13,7 +13,11 @@ export interface ProductEditInput {
     location?: string;
     description?: string;
     productCondition?: string;
+    quantity?: number;
+    status?: string;
 }
+
+export type ProductAvailability = "ACTIVE" | "UNAVAILABLE" | "OUT_OF_STOCK";
 
 const CONDITIONS = ["NEW", "LIKE_NEW", "GOOD", "FAIR", "FOR_PARTS"];
 
@@ -48,6 +52,13 @@ export async function updateProductAction(id: string, input: ProductEditInput) {
     if (input.productCondition && CONDITIONS.includes(input.productCondition)) {
         body.productCondition = input.productCondition;
     }
+    if (input.quantity !== undefined) body.quantity = input.quantity;
+    if (
+        input.status &&
+        ["ACTIVE", "UNAVAILABLE", "OUT_OF_STOCK"].includes(input.status)
+    ) {
+        body.status = input.status;
+    }
 
     const res = await apiFetch(`/products/${encodeURIComponent(id)}`, {
         method: "PATCH",
@@ -67,6 +78,29 @@ export async function deleteProductAction(id: string) {
     });
     if (res.error) return { success: false, error: res.error };
 
+    revalidateProductPages();
+    return { success: true, error: null };
+}
+
+// Admin/CX stock control: available / not available / stock out + quantity.
+// Backend-i final status thik kore (quantity 0 = stock out).
+export async function updateProductStockAction(
+    id: string,
+    status: ProductAvailability,
+    quantity: number,
+) {
+    if (!id) return { success: false, error: "Product not found." };
+    if (!["ACTIVE", "UNAVAILABLE", "OUT_OF_STOCK"].includes(status)) {
+        return { success: false, error: "Invalid availability." };
+    }
+    if (!Number.isInteger(quantity) || quantity < 0 || quantity > 100000) {
+        return { success: false, error: "Quantity must be 0 or more." };
+    }
+    const res = await apiFetch(`/products/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: { status, quantity },
+    });
+    if (res.error) return { success: false, error: res.error };
     revalidateProductPages();
     return { success: true, error: null };
 }

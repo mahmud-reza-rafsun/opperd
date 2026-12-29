@@ -49,6 +49,13 @@ export default function ProductCard({ product }: { product: ProductItem }) {
     }, [user]);
 
     const href = `/products/${product.id}`;
+    const stockOut =
+        product.status === 'OUT_OF_STOCK' ||
+        (product.quantity !== undefined && product.quantity <= 0);
+    const unavailable =
+        stockOut ||
+        product.status === 'UNAVAILABLE' ||
+        Boolean(product.status && product.status !== 'ACTIVE');
     const image = parseProductImages(product.images, product.thumbnail)[0] || '/logo.png';
     const sellerName = product.seller?.name || 'Opperd Seller';
     const sellerImage = product.seller?.image || undefined;
@@ -191,6 +198,11 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                             sizes="(max-width: 640px) 100vw, (max-width: 1024px) 33vw, 25vw"
                             className="object-cover transition-transform duration-300 hover:scale-105"
                         />
+                        {stockOut && (
+                            <span className="absolute top-2 left-2 z-10 rounded-full bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white">
+                                Stock out
+                            </span>
+                        )}
                         {burstKey > 0 && (
                             <span
                                 key={burstKey}
@@ -268,6 +280,11 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                             {formatPrice(product.price, product.currency)}
                         </span>
                     </div>
+                    {product.quantity !== undefined && (
+                        <p className={`mt-0.5 text-[11px] font-medium sm:text-xs ${stockOut ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                            {stockOut ? 'Stock out' : `${product.quantity} in stock`}
+                        </p>
+                    )}
                     <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] font-medium text-muted-foreground sm:text-xs">
                         {product.location ? (
                             <>
@@ -284,14 +301,15 @@ export default function ProductCard({ product }: { product: ProductItem }) {
             <CardFooter className="flex-col items-stretch gap-1.5 px-2.5 pt-2 sm:px-3">
                 <Button
                     type="button"
-                    aria-label={`Buy now: ${product.productTitle}`}
+                    disabled={unavailable}
+                    aria-label={stockOut ? `Stock out: ${product.productTitle}` : `Buy now: ${product.productTitle}`}
                     onClick={() => {
                         if (addToCart()) router.push('/checkout');
                     }}
-                    className="h-9 w-full bg-blue-600 px-2 text-[13px] font-medium text-white hover:bg-blue-700 sm:text-sm"
+                    className="h-9 w-full bg-brand-gradient px-2 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50 sm:text-sm"
                 >
                     <Zap className="h-4 w-4 shrink-0" />
-                    {t('buyNow')}
+                    {stockOut ? 'Stock out' : t('buyNow')}
                 </Button>
                 <div className="grid grid-cols-2 gap-1.5">
                     <Button
@@ -304,6 +322,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
                     <Button
                         type="button"
                         variant="outline"
+                        disabled={unavailable}
                         aria-label={`Add to cart: ${product.productTitle}`}
                         onClick={() => {
                             if (!addToCart()) return;

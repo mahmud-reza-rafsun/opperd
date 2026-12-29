@@ -35,6 +35,8 @@ const STATUS_STYLES: Record<string, string> = {
     RESERVED: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300",
     EXPIRED: "bg-slate-200 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300",
     BANNED: "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300",
+    UNAVAILABLE: "bg-slate-200 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300",
+    OUT_OF_STOCK: "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300",
     // seller / KYC / payout
     SUSPENDED: "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300",
     REJECTED: "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300",

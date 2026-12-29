@@ -120,7 +120,7 @@ export default function CheckoutView() {
     // tokhon empty-cart er bodle order er error panel dekhano hoy
     if (!mounted) {
         return (
-            <div className="container mx-auto max-w-5xl px-4 py-6 sm:py-8" aria-busy="true">
+            <div className="container mx-auto max-w-7xl px-4 py-6 sm:py-8" aria-busy="true">
                 <Skeleton className="h-9 w-40" />
                 <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
                     <div className="flex flex-col gap-6 lg:col-span-2">
@@ -254,7 +254,7 @@ export default function CheckoutView() {
     };
 
     return (
-        <div className="container mx-auto max-w-5xl px-4 py-6 sm:py-8">
+        <div className="container mx-auto max-w-7xl px-4 py-6 sm:py-8">
             <h1 className="text-2xl font-bold sm:text-3xl"><T k="checkout" /></h1>
 
             {error ? (

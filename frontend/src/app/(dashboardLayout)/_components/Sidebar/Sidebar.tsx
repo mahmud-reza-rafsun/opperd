@@ -26,6 +26,7 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
+    SidebarRail,
 } from "@/components/ui/sidebar";
 import LogoMark from "@/components/Layout/Logo";
 
@@ -161,7 +162,7 @@ export default function DashboardSidebar({ userRole }: SidebarProps) {
         <ShadcnSidebar
             collapsible="icon"
             variant="sidebar"
-            className="border-r"
+            className="border-r transition-[width] duration-300 ease-in-out"
         >
             {/* Header */}
             <SidebarHeader className="border-b px-3 group-data-[collapsible=icon]:px-0">
@@ -206,7 +207,7 @@ export default function DashboardSidebar({ userRole }: SidebarProps) {
                                         >
                                             <Icon className="size-4.5 shrink-0" />
 
-                                            <span className="group-data-[collapsible=icon]:hidden">
+                                            <span className="truncate transition-opacity duration-200 group-data-[collapsible=icon]:hidden">
                                                 {link.title}
                                             </span>
                                         </Link>
@@ -244,6 +245,7 @@ export default function DashboardSidebar({ userRole }: SidebarProps) {
                     </SidebarMenuItem>
                 </SidebarMenu>
             </SidebarFooter>
+            <SidebarRail />
         </ShadcnSidebar>
     );
 }

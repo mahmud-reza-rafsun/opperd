@@ -59,6 +59,7 @@ export interface MyProduct {
     location?: string;
     condition?: string;
     currency?: string;
+    quantity?: number;
     likeCount?: number;
 }
 
@@ -358,6 +359,7 @@ export function normalizeProduct(raw: any): MyProduct {
         location: str(product.location) || undefined,
         condition: str(product.productCondition, product.condition) || undefined,
         currency: str(product.currency) || undefined,
+        quantity: product.quantity === undefined ? undefined : num(product.quantity),
         likeCount: num(product.likeCount),
     };
 }

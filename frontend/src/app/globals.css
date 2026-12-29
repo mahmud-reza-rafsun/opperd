@@ -106,6 +106,25 @@ body {
   font-family: var(--font-google-sans), sans-serif;
 }
 
+/* Layout wider: duipash-er faka jayga kom, content 1600px porjonto.
+   Mobile-e full width-i thake, tai responsive vange na. */
+@utility container {
+  width: 100%;
+  margin-inline: auto;
+  max-width: 100rem;
+}
+
+/* Brand gradient — festival theme-e brand variable bodle jay,
+   tai gradient-o theme-er sathe convert hoy. */
+@utility bg-brand-gradient {
+  background-image: linear-gradient(
+    135deg,
+    var(--brand-700),
+    var(--brand-500) 55%,
+    var(--brand-300)
+  );
+}
+
 :root {
   /* Brand scale — festival theme runtime-e bodlay, normal-e #0074E8 family */
   --brand-50: #E6F1FD;

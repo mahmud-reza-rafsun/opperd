@@ -22,7 +22,7 @@ export default async function Page() {
     const user = me?.data;
 
     return (
-        <main className="mx-auto w-full max-w-6xl px-3 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <main className="mx-auto w-full max-w-[100rem] px-3 py-6 sm:px-5 sm:py-8 lg:px-6">
             <h1 className="mb-1 text-xl font-semibold tracking-tight sm:text-2xl">Settings</h1>
             <p className="mb-4 text-sm text-muted-foreground sm:mb-6">
                 Marketplace appearance, coupons and your admin account.

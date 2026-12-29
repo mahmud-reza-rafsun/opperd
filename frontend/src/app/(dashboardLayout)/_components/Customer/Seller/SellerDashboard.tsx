@@ -113,7 +113,7 @@ export default async function SellerDashboard() {
                 );
             }
             return (
-                <div className="mx-auto w-full max-w-3xl space-y-4 px-3 py-5 sm:space-y-6 sm:px-6 sm:py-7 lg:px-8">
+                <div className="mx-auto w-full max-w-[100rem] space-y-4 px-3 py-5 sm:space-y-6 sm:px-5 sm:py-7 lg:px-6">
                     <Card>
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2 text-xl font-semibold tracking-tight sm:text-2xl">

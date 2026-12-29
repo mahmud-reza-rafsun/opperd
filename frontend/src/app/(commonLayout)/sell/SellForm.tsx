@@ -43,6 +43,7 @@ export default function SellForm({
     const [currency, setCurrency] = useState('EUR');
     const [location, setLocation] = useState('');
     const [deliveryDays, setDeliveryDays] = useState('3');
+    const [quantity, setQuantity] = useState('1');
     const [description, setDescription] = useState('');
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [formError, setFormError] = useState('');
@@ -128,6 +129,10 @@ export default function SellForm({
         if (!Number.isInteger(days) || days <= 0) {
             next.deliveryDays = 'Delivery days must be a positive number.';
         }
+        const qty = Number(quantity);
+        if (!Number.isInteger(qty) || qty < 0) {
+            next.quantity = 'Quantity must be 0 or more.';
+        }
         setErrors(next);
         return Object.keys(next).length === 0;
     };
@@ -170,6 +175,7 @@ export default function SellForm({
                 productCondition: condition,
                 location: location.trim(),
                 deliveryDays: Number(deliveryDays),
+                quantity: Number(quantity),
                 images: JSON.stringify(upload.urls),
                 thumbnail: upload.urls[0],
                 tags: [],
@@ -369,7 +375,22 @@ export default function SellForm({
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="grid min-w-0 gap-2">
+                    <Label htmlFor="quantity">Quantity</Label>
+                    <Input
+                        id="quantity"
+                        type="number"
+                        inputMode="numeric"
+                        min="0"
+                        step="1"
+                        value={quantity}
+                        onChange={(e) => setQuantity(e.target.value)}
+                        className="h-11 px-4"
+                        disabled={busy}
+                    />
+                    {fieldError('quantity')}
+                </div>
                 <div className="grid min-w-0 gap-2">
                     <Label htmlFor="location">Location</Label>
                     <Input

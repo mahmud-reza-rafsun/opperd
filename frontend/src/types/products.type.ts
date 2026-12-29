@@ -21,6 +21,7 @@ export type ProductItem = {
         image?: string | null;
     } | null;
     status?: string;
+    quantity?: number;
     likeCount?: number;
     viewCount?: number;
     ratingAvg?: number;

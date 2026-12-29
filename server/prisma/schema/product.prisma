@@ -14,6 +14,7 @@ model Product {
   listingType      ListingType      @default(SELL)
   deliveryDays     Int
   status           ProductStatus    @default(ACTIVE)
+  quantity         Int              @default(1)
   isFeatured       Boolean          @default(false)
   isDeleted        Boolean          @default(false)
   deletedAt        DateTime?
