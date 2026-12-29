@@ -13,6 +13,7 @@ export default function robots(): MetadataRoute.Robots {
                 "/settings",
                 "/manage-products",
                 "/manage-orders",
+                "/support",
                 "/users",
                 "/sellers",
                 "/orders",
