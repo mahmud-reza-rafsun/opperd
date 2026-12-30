@@ -7308,6 +7308,8 @@ var wordMatches = (word, keyWord) => {
   if (word === keyWord)
     return true;
   if (/[ঀ-৿]/.test(keyWord)) {
+    if (word.length < 3 || keyWord.length < 3)
+      return false;
     return word.includes(keyWord) || keyWord.includes(word);
   }
   if (keyWord.length >= 4 && word.startsWith(keyWord))
@@ -7626,7 +7628,7 @@ var RULES = [
   {
     keys: ["delivery", "shipping", "courier", "koto din lagbe", "delivery charge", "ডেলিভারি", "কত দিন লাগবে", "ডেলিভারি চার্জ"],
     answer: {
-      bn: "Delivery time seller আর আপনার location অনুযায়ী — প্রতিটা product page-এ estimated delivery days লেখা থাকে। Delivery charge থাকলে checkout-এ total-এর সাথে পরিষ্কার দেখাবে, লুকানো charge নেই। Orders page-এ প্রতিটা ধাপ track করতে পারবেন।",
+      bn: "Delivery-র সময় seller আর আপনার location অনুযায়ী — প্রতিটা product page-এ estimated delivery days লেখা থাকে। Delivery charge থাকলে checkout-এ total-এর সাথে পরিষ্কার দেখাবে, লুকানো charge নেই। Orders page-এ প্রতিটা ধাপ track করতে পারবেন।",
       banglish: "Delivery time seller ar apnar location onujayi — protita product page-e estimated delivery days lekha thake. Delivery charge thakle checkout-e total-er sathe porishkar dekhabe, lukano charge nai. Orders page-e protita dhap track korte parben.",
       en: "Delivery time depends on the seller and your location — each product page shows the estimated delivery days. Any delivery charge is shown clearly in the checkout total, nothing hidden. Track every step on the Orders page."
     }
