@@ -102,11 +102,10 @@ const RATES_TTL_MS = 12 * 60 * 60 * 1000;
 function loadDisplayCode(): string | null {
     if (typeof window === "undefined") return null;
     try {
-        // Manual location age, na thakle auto-detect kora location.
-        const raw =
-            window.localStorage.getItem(LOCATION_KEY) ??
-            window.localStorage.getItem("opperd-location-auto");
-        if (!raw) return null;
+        // Manual location thakle oitar currency, na thakle default
+        // Bangladesh — price ৳-te dekhabe.
+        const raw = window.localStorage.getItem(LOCATION_KEY);
+        if (!raw) return "BDT";
         const parsed = JSON.parse(raw);
         const country = String(parsed?.countryCode || "").toUpperCase();
         return COUNTRY_CURRENCY[country] ?? null;

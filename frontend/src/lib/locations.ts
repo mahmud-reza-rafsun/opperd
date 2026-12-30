@@ -81,6 +81,11 @@ export const LOCATIONS: SelectedLocation[] = [
     { country: "India", countryCode: "IN", city: "Kolkata" },
 ];
 
+// Default location — notun visitor-er jonno apatoto Bangladesh
+// (Pabna, currency ৳). Manual select korle seta-i thakbe,
+// IP auto-detect default-ke override korbe na.
+export const DEFAULT_LOCATION: SelectedLocation = LOCATIONS[0];
+
 // Auto-detect scope — language list-er deshgulo. Er baire visitor
 // hole auto location set hobe na (manual select ager motoi cholbe).
 export const AUTO_DETECT_COUNTRIES = new Set([

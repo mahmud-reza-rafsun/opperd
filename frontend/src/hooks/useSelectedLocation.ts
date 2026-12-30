@@ -1,13 +1,15 @@
 // hooks/useSelectedLocation.ts
 import { create } from "zustand";
 import { useDisplayCurrency } from "@/lib/currency";
-import type { SelectedLocation } from "@/lib/locations";
+import { DEFAULT_LOCATION, type SelectedLocation } from "@/lib/locations";
 
 export type { SelectedLocation };
 
-// Manual location localStorage-e save thake, porer bar-eo oita-i.
-// Manual na thakle IP diye auto-detect kora location (scoped desh
-// hole) — manual choice kokhono auto diye overwrite hobe na.
+// Default location Bangladesh (Pabna, ৳) — notun visitor-er jonno.
+// Manual select korle seta localStorage-e save thake, porer bareo
+// oita-i; manual choice kokhono auto/default diye overwrite hobe na.
+// IP auto-detect load-e chole na, shudhu "Use detected location"
+// click korlei detect hoye manual hisebe save hoy.
 const MANUAL_KEY = "opperd-location";
 const AUTO_KEY = "opperd-location-auto";
 
@@ -37,40 +39,45 @@ function save(key: string, location: SelectedLocation | null) {
 }
 
 interface SelectedLocationStore {
-    // Effective location — manual thakle manual, na hole auto.
-    selected: SelectedLocation | null;
+    // Effective location — manual thakle manual, na hole default Bangladesh.
+    selected: SelectedLocation;
     manual: SelectedLocation | null;
     auto: SelectedLocation | null;
     setSelected: (location: SelectedLocation | null) => void;
     setAuto: (location: SelectedLocation | null) => void;
 }
 
-function applyCurrency(location: SelectedLocation | null) {
+function applyCurrency(location: SelectedLocation) {
     // Location-er desh onujayi display currency — Bangladesh hole
     // ৳, onno desh hole oi desher currency.
-    useDisplayCurrency
-        .getState()
-        .setFromCountry(location?.countryCode ?? null);
+    useDisplayCurrency.getState().setFromCountry(location.countryCode);
 }
 
 const initialManual = loadSaved(MANUAL_KEY);
 const initialAuto = loadSaved(AUTO_KEY);
+const initialSelected = initialManual ?? DEFAULT_LOCATION;
 
 export const useSelectedLocation = create<SelectedLocationStore>()((set, get) => ({
-    selected: initialManual ?? initialAuto,
+    selected: initialSelected,
     manual: initialManual,
     auto: initialAuto,
     setSelected: (location) => {
         save(MANUAL_KEY, location);
-        const effective = location ?? get().auto;
+        const effective = location ?? DEFAULT_LOCATION;
         set({ manual: location, selected: effective });
         applyCurrency(effective);
     },
     setAuto: (location) => {
         save(AUTO_KEY, location);
         const { manual } = get();
-        const effective = manual ?? location;
+        const effective = manual ?? location ?? DEFAULT_LOCATION;
         set({ auto: location, selected: effective });
         applyCurrency(effective);
     },
 }));
+
+// Prothom load-ei effective location-er currency boshao — manual
+// na thakle default Bangladesh, tai price ৳-te dekhabe.
+if (typeof window !== "undefined") {
+    applyCurrency(initialSelected);
+}
