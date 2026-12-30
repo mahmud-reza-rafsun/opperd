@@ -7276,7 +7276,7 @@ var blockVisitor = async (visitorId, reason, minutes) => {
   });
   return blockedUntil;
 };
-var normalize = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+var normalize = (text) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
 var wordsOf = (text) => normalize(text).split(" ").filter(Boolean);
 var editDistance1 = (a, b) => {
   if (Math.abs(a.length - b.length) > 1)
@@ -7364,7 +7364,15 @@ var BANGLISH_WORDS = new Set([
   "khulbo",
   "ashe",
   "geche",
-  "dorkar"
+  "dorkar",
+  "korun",
+  "korte",
+  "pathao",
+  "bolun",
+  "diben",
+  "paben",
+  "lagbe",
+  "chaile"
 ]);
 var ENGLISH_WORDS = new Set([
   "how",
@@ -7422,7 +7430,7 @@ var scoreRule = (text, words, rule) => {
       if (text.includes(key))
         score += 10 + key.length / 4;
       else {
-        const keyWords = key.split(" ");
+        const keyWords = [...new Set(key.split(" "))];
         const hit = keyWords.filter((kw) => words.some((w) => wordMatches(w, kw))).length;
         if (hit === keyWords.length)
           score += 7;

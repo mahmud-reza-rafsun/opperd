@@ -51,7 +51,7 @@ const blockVisitor = async (visitorId: string, reason: string, minutes: number) 
 const normalize = (text: string) =>
   text
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -107,7 +107,7 @@ const BANGLISH_WORDS = new Set([
   "koto","taka","bhule","parbo","jabe","naki","kothay","keno","kokhon",
   "pabo","dibo","korle","hole","na","nai","hoy","hocche","parchi","chaiye",
   "bolen","bolun","janen","mane","somossa","bhalo","ekta","kono","sahajjo",
-  "dhonnobad","bikri","kinbo","bechte","khulbo","ashe","geche","dorkar",
+  "dhonnobad","bikri","kinbo","bechte","khulbo","ashe","geche","dorkar","korun","korte","pathao","bolun","diben","paben","lagbe","chaile",
 ]);
 const ENGLISH_WORDS = new Set([
   "how","what","where","when","why","can","could","please","the","is","are",
@@ -138,7 +138,7 @@ const scoreRule = (text: string, words: string[], rule: Rule): number => {
     if (key.includes(" ")) {
       if (text.includes(key)) score += 10 + key.length / 4;
       else {
-        const keyWords = key.split(" ");
+        const keyWords = [...new Set(key.split(" "))];
         const hit = keyWords.filter((kw) =>
           words.some((w) => wordMatches(w, kw)),
         ).length;
