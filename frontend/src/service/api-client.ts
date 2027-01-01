@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- generic API response, caller normalize kore */
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { env } from "@/lib/env";
 
 // Server-side API client: auth cookie httpOnly bole browser theke direct
@@ -13,10 +14,24 @@ export interface ApiResult<T = any> {
     status: number;
 }
 
+// GET dedupe: ek request-e layout+page eki endpoint chaile
+// backend-e ekbar-i jabe (React cache, per-request).
+const apiFetchGetCached = cache((path: string) => apiFetchInner(path, {}));
+
 export async function apiFetch<T = any>(
     path: string,
     init: { method?: string; body?: unknown } = {},
 ): Promise<ApiResult<T>> {
+    if (!init.method || init.method === "GET") {
+        return apiFetchGetCached(path) as Promise<ApiResult<T>>;
+    }
+    return apiFetchInner(path, init) as Promise<ApiResult<T>>;
+}
+
+async function apiFetchInner(
+    path: string,
+    init: { method?: string; body?: unknown } = {},
+): Promise<ApiResult> {
     try {
         const cookieStore = await cookies();
         const token = cookieStore.get("accessToken")?.value;

@@ -36,20 +36,18 @@ function StatCard({ icon, label, value, hint }: { icon: React.ReactNode; label: 
 }
 
 async function AdminOverview() {
-    const [overviewRes, usersRes, productsRes] = await Promise.all([
-        dashboardService.getAdminDashboard(),
-        dashboardService.getAdminUsers(),
-        dashboardService.getAdminProducts(),
-    ]);
+    // Ekta aggregated call: stats + recent orders + pending
+    // products sob /dashboard/admin-ei ashe. Age users/products
+    // limit=100 kore alada 2-ta call jeto, shudhu count-er jonno.
+    const overviewRes = await dashboardService.getAdminDashboard();
 
     const overview = unwrap(overviewRes.data) ?? {};
     const stats = overview.stats ?? overview.overview ?? overview.summary ?? overview;
 
-    const users = asList(usersRes.data, ["users"]).length;
-    const products = asList(productsRes.data, ["products"]).map(normalizeProduct);
+    const products = asList(overview, ["pendingProducts"]).map(normalizeProduct);
     const orders = asList(overview, ["orders", "recentOrders", "allOrders"]).map(normalizeOrder);
 
-    const totalUsers = pickNumber(stats.totalUsers, stats.usersCount, stats.users) || users;
+    const totalUsers = pickNumber(stats.totalUsers, stats.usersCount, stats.users);
     const totalProducts = pickNumber(stats.totalProducts, stats.productsCount, stats.products) || products.length;
     const totalOrders = pickNumber(stats.totalOrders, stats.ordersCount, stats.orders) || orders.length;
     const revenue = pickNumber(stats.totalRevenue, stats.revenue, stats.grossRevenue);
@@ -57,9 +55,7 @@ async function AdminOverview() {
         pickNumber(stats.totalCommission, stats.commission, stats.platformCommission, stats.commissionAmount) ||
         revenue * COMMISSION_RATE;
 
-    const pendingProducts = products.filter((product) =>
-        ["PENDING", "PENDING_REVIEW", "IN_REVIEW", "DRAFT"].includes(product.status),
-    );
+    const pendingProducts = products;
     const soldQuantity = pickNumber(stats.totalSoldQuantity, stats.soldQuantity);
     const stockQuantity = pickNumber(stats.totalStockQuantity, stats.stockQuantity);
     const outOfStock = pickNumber(stats.outOfStockProducts);
@@ -67,7 +63,7 @@ async function AdminOverview() {
     const pendingOrders = pickNumber(stats.pendingOrders);
     const needsLogin = overviewRes.status === 401;
 
-    if (overviewRes.error && usersRes.error && productsRes.error) {
+    if (overviewRes.error) {
         return (
             <Card>
                 <CardContent>
@@ -146,9 +142,7 @@ async function AdminOverview() {
                     </Button>
                 </CardHeader>
                 <CardContent>
-                    {productsRes.error ? (
-                        <ErrorState message={productsRes.error} showLogin={productsRes.status === 401} />
-                    ) : pendingProducts.length === 0 ? (
+                    {pendingProducts.length === 0 ? (
                         <EmptyState title="Nothing waiting" message="No products are waiting for approval right now." />
                     ) : (
                         <AdminProductsTable products={pendingProducts} />

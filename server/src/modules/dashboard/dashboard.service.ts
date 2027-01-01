@@ -40,6 +40,7 @@ const getCustomerDashboard = async (
     totalSales,
     earningByStatus,
     recentProducts,
+    profile,
     recentOrders,
     recentSales,
     recentEarnings,
@@ -65,8 +66,24 @@ const getCustomerDashboard = async (
     }),
     prisma.product.findMany({
       where: { sellerId: userId, isDeleted: false },
+      select: {
+        id: true, productTitle: true, price: true, thumbnail: true,
+        images: true, status: true, createdAt: true, sellerId: true,
+        description: true, location: true, productCondition: true,
+        currency: true, quantity: true, likeCount: true,
+      },
       orderBy: { createdAt: "desc" },
       take: limit,
+    }),
+    // Profile header-er data ekhanei: frontend-er alada /auth/me +
+    // /account/settings call lagbe na, dashboard ek call-ei hobe.
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true, name: true, username: true, bio: true, image: true,
+        email: true, role: true, createdAt: true, city: true,
+        countryName: true,
+      },
     }),
     prisma.order.findMany({
       where: { buyerId: userId },
@@ -141,6 +158,7 @@ const getCustomerDashboard = async (
         ),
       },
     },
+    profile,
     products: recentProducts,
     orders: recentOrders,
     sales: recentSales.map((sale) => ({
@@ -166,46 +184,32 @@ const getCustomerDashboard = async (
 // Admin overview: user/product/order/revenue/commission
 // Full-table count/aggregate: 30s cache, admin refresh-e DB chap na.
 const getAdminDashboard = async () => {
-  const cached = await cacheGet<Record<string, unknown>>("admin-dashboard:v1");
+  const cached = await cacheGet<Record<string, unknown>>("admin-dashboard:v2");
   if (cached) return cached;
   const result = await buildAdminDashboard();
-  await cacheSet("admin-dashboard:v1", result, 30);
+  await cacheSet("admin-dashboard:v2", result, 30);
   return result;
 };
 
 const buildAdminDashboard = async () => {
+  // Age 14-ta parallel query pool(5)-e queue hoto. Ekhon product
+  // status groupBy ekta, order count groupBy theke — mot 8 query.
   const [
     totalUsers,
-    totalProducts,
-    activeProducts,
-    soldProducts,
-    outOfStockProducts,
-    unavailableProducts,
-    stockAgg,
+    productByStatus,
     soldQuantityAgg,
-    totalOrders,
     ordersByStatus,
     revenueAgg,
     commissionAgg,
     recentOrders,
     recentUsers,
+    pendingProducts,
   ] = await Promise.all([
     prisma.user.count({ where: { isDeleted: false } }),
-    prisma.product.count({ where: { isDeleted: false } }),
-    prisma.product.count({
-      where: { isDeleted: false, status: ProductStatus.ACTIVE },
-    }),
-    prisma.product.count({
-      where: { isDeleted: false, status: ProductStatus.SOLD },
-    }),
-    prisma.product.count({
-      where: { isDeleted: false, status: ProductStatus.OUT_OF_STOCK },
-    }),
-    prisma.product.count({
-      where: { isDeleted: false, status: ProductStatus.UNAVAILABLE },
-    }),
-    prisma.product.aggregate({
+    prisma.product.groupBy({
+      by: ["status"],
       where: { isDeleted: false },
+      _count: { _all: true },
       _sum: { quantity: true },
     }),
     prisma.orderItem.aggregate({
@@ -225,7 +229,6 @@ const buildAdminDashboard = async () => {
       },
       _sum: { quantity: true },
     }),
-    prisma.order.count(),
     prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
     prisma.payment.aggregate({
       where: { status: PaymentStatus.COMPLETED },
@@ -262,8 +265,24 @@ const buildAdminDashboard = async () => {
       orderBy: { createdAt: "desc" },
       take: 10,
     }),
+    // Approval waiting list ekhanei: frontend-er alada
+    // /admin/products?limit=100 + /admin/users?limit=100 lagbe na.
+    prisma.product.findMany({
+      where: { isDeleted: false, status: ProductStatus.DRAFT },
+      select: {
+        id: true, productTitle: true, price: true, thumbnail: true,
+        images: true, status: true, createdAt: true, sellerId: true,
+        description: true, location: true, productCondition: true,
+        currency: true, quantity: true, likeCount: true,
+        seller: { select: { id: true, name: true, email: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+    }),
   ]);
 
+  const productCountFor = (status: ProductStatus) =>
+    productByStatus.find((row) => row.status === status)?._count._all ?? 0;
   const orderStatusCounts = Object.fromEntries(
     Object.values(OrderStatus).map((orderStatus) => [
       orderStatus,
@@ -274,15 +293,18 @@ const buildAdminDashboard = async () => {
   return {
     summary: {
       totalUsers,
-      totalProducts,
-      activeProducts,
-      soldProducts,
-      outOfStockProducts,
-      unavailableProducts,
-      totalStockQuantity: stockAgg._sum.quantity ?? 0,
+      totalProducts: productByStatus.reduce((sum, row) => sum + row._count._all, 0),
+      activeProducts: productCountFor(ProductStatus.ACTIVE),
+      soldProducts: productCountFor(ProductStatus.SOLD),
+      outOfStockProducts: productCountFor(ProductStatus.OUT_OF_STOCK),
+      unavailableProducts: productCountFor(ProductStatus.UNAVAILABLE),
+      totalStockQuantity: productByStatus.reduce(
+        (sum, row) => sum + (row._sum.quantity ?? 0),
+        0,
+      ),
       totalSoldQuantity: soldQuantityAgg._sum.quantity ?? 0,
       pendingOrders: orderStatusCounts[OrderStatus.PENDING] ?? 0,
-      totalOrders,
+      totalOrders: ordersByStatus.reduce((sum, row) => sum + row._count._all, 0),
       ordersByStatus: orderStatusCounts,
       totalRevenue: decimalToNumber(revenueAgg._sum.amount),
       totalGrossSales: decimalToNumber(commissionAgg._sum.grossAmount),
@@ -291,6 +313,7 @@ const buildAdminDashboard = async () => {
     },
     recentOrders,
     recentUsers,
+    pendingProducts,
   };
 };
 

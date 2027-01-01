@@ -1,3 +1,36 @@
+var __esm = (fn, res, err) => () => {
+  if (fn)
+    try {
+      res = fn(fn = 0);
+    } catch (e) {
+      err = [e];
+    }
+  if (err)
+    throw err[0];
+  return res;
+};
+
+// src/database/prisma.ts
+import"dotenv/config";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+var globalForPrisma, connectionString, poolMax, adapter, prisma;
+var init_prisma = __esm(() => {
+  globalForPrisma = globalThis;
+  connectionString = `${process.env.DATABASE_URL}`;
+  poolMax = parseInt(process.env.DATABASE_POOL_MAX || "5", 10);
+  adapter = new PrismaPg({
+    connectionString,
+    max: Number.isFinite(poolMax) && poolMax > 0 ? poolMax : 5,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 5000,
+    keepAlive: true
+  });
+  prisma = new PrismaClient({ adapter });
+  if (true)
+    globalForPrisma.prisma = prisma;
+});
+
 // src/app.ts
 import cookieParser from "cookie-parser";
 import express2 from "express";
@@ -248,24 +281,7 @@ var tokenUtils = {
 
 // src/modules/auth/auth.service.ts
 import status4 from "http-status";
-
-// src/database/prisma.ts
-import"dotenv/config";
-import { PrismaClient } from "@prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
-var globalForPrisma = globalThis;
-var connectionString = `${process.env.DATABASE_URL}`;
-var poolMax = parseInt(process.env.DATABASE_POOL_MAX || "5", 10);
-var adapter = new PrismaPg({
-  connectionString,
-  max: Number.isFinite(poolMax) && poolMax > 0 ? poolMax : 5,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000,
-  keepAlive: true
-});
-var prisma = new PrismaClient({ adapter });
-if (true)
-  globalForPrisma.prisma = prisma;
+init_prisma();
 
 // src/lib/auth.ts
 import { betterAuth } from "better-auth";
@@ -334,6 +350,7 @@ var sendEmail = async ({
 };
 
 // src/lib/auth.ts
+init_prisma();
 import { prismaAdapter } from "better-auth/adapters/prisma";
 var auth = betterAuth({
   database: prismaAdapter(prisma, {
@@ -516,6 +533,7 @@ var googleClient = new OAuth2Client({
 });
 
 // src/modules/notification/notification.service.ts
+init_prisma();
 import { Role as Role2 } from "@prisma/client";
 var createNotifications = async (client, inputs) => {
   const unique = [...new Map(inputs.map((item) => [item.dedupeKey, item])).values()];
@@ -640,6 +658,7 @@ var notifyAllUsers = async (input, options = {}) => {
 };
 
 // src/modules/seller/seller.service.ts
+init_prisma();
 import status3 from "http-status";
 import {
   OrderStatus,
@@ -2023,6 +2042,7 @@ var authController = {
 
 // src/shared/middlewares/checkAuth.ts
 import status6 from "http-status";
+init_prisma();
 import { UserStatus as UserStatus3 } from "@prisma/client";
 var checkAuth = (...authRoles) => async (req, res, next) => {
   try {
@@ -2249,6 +2269,7 @@ import { Router as Router2 } from "express";
 import { status as status8 } from "http-status";
 
 // src/modules/product/product.service.ts
+init_prisma();
 import status7 from "http-status";
 import { ProductStatus as ProductStatus2, Role as Role6, SellerStatus as SellerStatus2 } from "@prisma/client";
 
@@ -3218,6 +3239,7 @@ import { Router as Router3 } from "express";
 import { status as status9 } from "http-status";
 
 // src/modules/category/category.service.ts
+init_prisma();
 var CATEGORY_CACHE_NAMESPACE = "categories";
 var createCategory = async (payload) => {
   const { name, slug, image, parentId } = payload;
@@ -3474,11 +3496,13 @@ var logPaymentInfo = (context, meta = {}) => {
 };
 
 // src/modules/payment/payment.service.ts
+init_prisma();
 import { randomBytes } from "crypto";
 import status13 from "http-status";
 import { PaymentMethod as PaymentMethod2 } from "@prisma/client";
 
 // src/modules/order/order.service.ts
+init_prisma();
 import status12 from "http-status";
 import {
   OrderStatus as OrderStatus2,
@@ -3491,6 +3515,7 @@ import {
 } from "@prisma/client";
 
 // src/modules/coupon/coupon.service.ts
+init_prisma();
 import status11 from "http-status";
 import { CouponType, Prisma as Prisma3 } from "@prisma/client";
 var normalizeCode = (code) => code.trim().toUpperCase();
@@ -3611,6 +3636,7 @@ var couponService = {
 };
 
 // src/modules/site-setting/site-setting.service.ts
+init_prisma();
 import { FestivalTheme, Prisma as Prisma4 } from "@prisma/client";
 var SETTINGS_CACHE_KEY = "site-settings:v1";
 var THEME_CACHE_KEY = "site-theme:v1";
@@ -5787,6 +5813,7 @@ var dashboardValidation = {
 import status20 from "http-status";
 
 // src/modules/dashboard/dashboard.service.ts
+init_prisma();
 import status19 from "http-status";
 import {
   OrderStatus as OrderStatus4,
@@ -5809,6 +5836,7 @@ var getCustomerDashboard = async (userId, query = {}) => {
     totalSales,
     earningByStatus,
     recentProducts,
+    profile,
     recentOrders,
     recentSales,
     recentEarnings
@@ -5832,8 +5860,39 @@ var getCustomerDashboard = async (userId, query = {}) => {
     }),
     prisma.product.findMany({
       where: { sellerId: userId, isDeleted: false },
+      select: {
+        id: true,
+        productTitle: true,
+        price: true,
+        thumbnail: true,
+        images: true,
+        status: true,
+        createdAt: true,
+        sellerId: true,
+        description: true,
+        location: true,
+        productCondition: true,
+        currency: true,
+        quantity: true,
+        likeCount: true
+      },
       orderBy: { createdAt: "desc" },
       take: limit
+    }),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        name: true,
+        username: true,
+        bio: true,
+        image: true,
+        email: true,
+        role: true,
+        createdAt: true,
+        city: true,
+        countryName: true
+      }
     }),
     prisma.order.findMany({
       where: { buyerId: userId },
@@ -5889,6 +5948,7 @@ var getCustomerDashboard = async (userId, query = {}) => {
         availableEarning: decimalToNumber(earningFor(SellerEarningStatus3.AVAILABLE)?._sum.sellerAmount)
       }
     },
+    profile,
     products: recentProducts,
     orders: recentOrders,
     sales: recentSales.map((sale) => ({
@@ -5911,46 +5971,30 @@ var getCustomerDashboard = async (userId, query = {}) => {
   return result;
 };
 var getAdminDashboard = async () => {
-  const cached = await cacheGet("admin-dashboard:v1");
+  const cached = await cacheGet("admin-dashboard:v2");
   if (cached)
     return cached;
   const result = await buildAdminDashboard();
-  await cacheSet("admin-dashboard:v1", result, 30);
+  await cacheSet("admin-dashboard:v2", result, 30);
   return result;
 };
 var buildAdminDashboard = async () => {
   const [
     totalUsers,
-    totalProducts,
-    activeProducts,
-    soldProducts,
-    outOfStockProducts,
-    unavailableProducts,
-    stockAgg,
+    productByStatus,
     soldQuantityAgg,
-    totalOrders,
     ordersByStatus,
     revenueAgg,
     commissionAgg,
     recentOrders,
-    recentUsers
+    recentUsers,
+    pendingProducts
   ] = await Promise.all([
     prisma.user.count({ where: { isDeleted: false } }),
-    prisma.product.count({ where: { isDeleted: false } }),
-    prisma.product.count({
-      where: { isDeleted: false, status: ProductStatus6.ACTIVE }
-    }),
-    prisma.product.count({
-      where: { isDeleted: false, status: ProductStatus6.SOLD }
-    }),
-    prisma.product.count({
-      where: { isDeleted: false, status: ProductStatus6.OUT_OF_STOCK }
-    }),
-    prisma.product.count({
-      where: { isDeleted: false, status: ProductStatus6.UNAVAILABLE }
-    }),
-    prisma.product.aggregate({
+    prisma.product.groupBy({
+      by: ["status"],
       where: { isDeleted: false },
+      _count: { _all: true },
       _sum: { quantity: true }
     }),
     prisma.orderItem.aggregate({
@@ -5970,7 +6014,6 @@ var buildAdminDashboard = async () => {
       },
       _sum: { quantity: true }
     }),
-    prisma.order.count(),
     prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
     prisma.payment.aggregate({
       where: { status: PaymentStatus2.COMPLETED },
@@ -6006,8 +6049,31 @@ var buildAdminDashboard = async () => {
       },
       orderBy: { createdAt: "desc" },
       take: 10
+    }),
+    prisma.product.findMany({
+      where: { isDeleted: false, status: ProductStatus6.DRAFT },
+      select: {
+        id: true,
+        productTitle: true,
+        price: true,
+        thumbnail: true,
+        images: true,
+        status: true,
+        createdAt: true,
+        sellerId: true,
+        description: true,
+        location: true,
+        productCondition: true,
+        currency: true,
+        quantity: true,
+        likeCount: true,
+        seller: { select: { id: true, name: true, email: true } }
+      },
+      orderBy: { createdAt: "desc" },
+      take: 10
     })
   ]);
+  const productCountFor = (status) => productByStatus.find((row) => row.status === status)?._count._all ?? 0;
   const orderStatusCounts = Object.fromEntries(Object.values(OrderStatus4).map((orderStatus) => [
     orderStatus,
     ordersByStatus.find((row) => row.status === orderStatus)?._count._all ?? 0
@@ -6015,15 +6081,15 @@ var buildAdminDashboard = async () => {
   return {
     summary: {
       totalUsers,
-      totalProducts,
-      activeProducts,
-      soldProducts,
-      outOfStockProducts,
-      unavailableProducts,
-      totalStockQuantity: stockAgg._sum.quantity ?? 0,
+      totalProducts: productByStatus.reduce((sum, row) => sum + row._count._all, 0),
+      activeProducts: productCountFor(ProductStatus6.ACTIVE),
+      soldProducts: productCountFor(ProductStatus6.SOLD),
+      outOfStockProducts: productCountFor(ProductStatus6.OUT_OF_STOCK),
+      unavailableProducts: productCountFor(ProductStatus6.UNAVAILABLE),
+      totalStockQuantity: productByStatus.reduce((sum, row) => sum + (row._sum.quantity ?? 0), 0),
       totalSoldQuantity: soldQuantityAgg._sum.quantity ?? 0,
       pendingOrders: orderStatusCounts[OrderStatus4.PENDING] ?? 0,
-      totalOrders,
+      totalOrders: ordersByStatus.reduce((sum, row) => sum + row._count._all, 0),
       ordersByStatus: orderStatusCounts,
       totalRevenue: decimalToNumber(revenueAgg._sum.amount),
       totalGrossSales: decimalToNumber(commissionAgg._sum.grossAmount),
@@ -6031,7 +6097,8 @@ var buildAdminDashboard = async () => {
       totalSellerEarnings: decimalToNumber(commissionAgg._sum.sellerAmount)
     },
     recentOrders,
-    recentUsers
+    recentUsers,
+    pendingProducts
   };
 };
 var getAdminUsers = async (query = {}) => {
@@ -6510,6 +6577,7 @@ var accountValidation = {
 import status24 from "http-status";
 
 // src/modules/account/account.service.ts
+init_prisma();
 import status23 from "http-status";
 import {
   Prisma as Prisma7,
@@ -6925,6 +6993,7 @@ var analyticsValidation = {
 import status25 from "http-status";
 
 // src/modules/analytics/analytics.service.ts
+init_prisma();
 var trackVisit = async (input) => {
   await prisma.pageVisit.create({
     data: {
@@ -7237,6 +7306,7 @@ import { Router as Router14 } from "express";
 import { status as status28 } from "http-status";
 
 // src/modules/translate/translate.service.ts
+init_prisma();
 import { createHash as createHash2 } from "crypto";
 var ALLOWED = new Set([
   "en",
@@ -7415,6 +7485,7 @@ import { Role as Role22 } from "@prisma/client";
 import status30 from "http-status";
 
 // src/modules/support/support.service.ts
+init_prisma();
 import status29 from "http-status";
 import { ProductStatus as ProductStatus8 } from "@prisma/client";
 var AI_KEY = process.env.AI_CHAT_API_KEY;
@@ -8712,7 +8783,15 @@ app.get("/", (_req, res) => {
     docs: "https://github.com/mahmud-reza-rafsun/opperd"
   });
 });
-app.get("/health", (_req, res) => {
+app.get("/health", async (req, res) => {
+  if (req.query.db === "1") {
+    try {
+      await Promise.resolve().then(() => init_prisma());
+      await prisma.$queryRaw`SELECT 1`;
+    } catch {
+      return res.status(503).json({ success: false, message: "Database unreachable" });
+    }
+  }
   const missingCritical = criticalEnvVars.filter((name) => missingEnvVars.includes(name));
   res.status(missingCritical.length ? 503 : 200).json({
     success: missingCritical.length === 0,

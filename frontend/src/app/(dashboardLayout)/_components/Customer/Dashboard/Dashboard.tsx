@@ -13,9 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, ErrorState, StatusBadge } from "@/components/orders/order-ui";
 import { OrdersTable } from "@/components/orders/orders-table";
-import { accountService } from "@/service/account.service";
 import { dashboardService } from "@/service/dashboard.service";
-import { userService } from "@/service/user.service";
 import {
     asList,
     COMMISSION_RATE,
@@ -61,11 +59,9 @@ export default async function CustomerDashboard() {
     // header ager me/dashboard data diyei cholbe, page bhangbe na.
     // Orders dashboard payload-ei ache — alada /orders/my call bad,
     // ekta backend round-trip kom. getMe layout-er sathe dedupe hoy.
-    const [dashboardRes, meRes, settingsRes] = await Promise.all([
-        dashboardService.getCustomerDashboard(),
-        userService.getMe(),
-        accountService.getSettings(),
-    ]);
+    // Ekta call: profile header-er data dashboard payload-ei
+    // ashe, alada /auth/me + /account/settings lagbe na.
+    const dashboardRes = await dashboardService.getCustomerDashboard();
 
     const dashboard = unwrap(dashboardRes.data) ?? {};
     const stats = dashboard.stats ?? dashboard.overview ?? dashboard.summary ?? {};
@@ -99,8 +95,8 @@ export default async function CustomerDashboard() {
         pickNumber(earnings.totalEarning, earnings.sellerAmount, earnings.netEarnings) ||
         grossSales - commission;
 
-    const profile = unwrap(meRes.data) ?? dashboard.profile ?? dashboard.user ?? null;
-    const account = settingsRes.data;
+    const profile = dashboard.profile ?? dashboard.user ?? null;
+    const account = profile;
     const profileName = pickString(account?.name, profile?.name);
     const profileEmail = pickString(account?.email, profile?.email);
     const profileImage = pickString(account?.image, profile?.image, profile?.avatarUrl, profile?.avatar);

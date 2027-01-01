@@ -49,7 +49,18 @@ app.get("/", (_req: Request, res: Response) => {
   });
 });
 
-app.get("/health", (_req: Request, res: Response) => {
+// Keep-warm: /health?db=1 dile DB connection-o warm hoy
+// (cold start-er boro ongsho DB connect). Cron theke majhe
+// majhe hit korlei dashboard prothom load-e fast hobe.
+app.get("/health", async (req: Request, res: Response) => {
+  if (req.query.db === "1") {
+    try {
+      const { prisma } = await import("./database/prisma");
+      await prisma.$queryRaw`SELECT 1`;
+    } catch {
+      return res.status(503).json({ success: false, message: "Database unreachable" });
+    }
+  }
   const missingCritical = criticalEnvVars.filter((name) =>
     missingEnvVars.includes(name),
   );
