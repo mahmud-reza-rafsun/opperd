@@ -22,7 +22,7 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
-import { approveProduct, refundOrder, updateOrderStatus } from "@/components/actions/order.action";
+import { approveProduct, blockPhoneAction, refundOrder, updateOrderStatus } from "@/components/actions/order.action";
 import { updateUserRoleAction } from "@/components/actions/user-role.action";
 import { Badge } from "@/components/ui/badge";
 import { useUser } from "@/hooks/useUser";
@@ -426,13 +426,76 @@ function RefundButton({ order }: { order: Order }) {
     );
 }
 
+function RiskBadge({ order }: { order: Order }) {
+    const level = (order.riskLevel || "LOW").toUpperCase();
+    const cls =
+        level === "HIGH"
+            ? "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300"
+            : level === "MEDIUM"
+              ? "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
+              : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300";
+    return (
+        <Badge variant="secondary" className={cls} title={(order.riskReasons || []).join("; ")}>
+            {level} risk{typeof order.riskScore === "number" ? ` · ${order.riskScore}` : ""}
+        </Badge>
+    );
+}
+
+function BlockPhoneButton({ order }: { order: Order }) {
+    const router = useRouter();
+    const [isPending, startTransition] = useTransition();
+    if (!order.shippingPhone) return null;
+    return (
+        <Button
+            variant="outline"
+            size="sm"
+            className="h-9 px-3 text-destructive sm:h-8"
+            disabled={isPending}
+            onClick={() => {
+                if (!window.confirm(`Block ${order.shippingPhone}? This number will not be able to place new orders.`)) return;
+                startTransition(async () => {
+                    const result = await blockPhoneAction(order.shippingPhone!);
+                    if (result.success) {
+                        toast.success("Phone number blocked");
+                        router.refresh();
+                    } else {
+                        toast.error(result.error || "Could not block the number.");
+                    }
+                });
+            }}>
+            {isPending ? <Skeleton className="h-3 w-10" /> : "Block number"}
+        </Button>
+    );
+}
+
 export function AdminOrdersTable({ orders }: { orders: Order[] }) {
     useCurrencyVersion();
+    const [riskFilter, setRiskFilter] = useState("ALL");
+    const filtered =
+        riskFilter === "ALL"
+            ? orders
+            : orders.filter((o) => (o.riskLevel || "LOW").toUpperCase() === riskFilter);
     const pageSize = 10;
-    const { page, setPage, totalPages, pageItems, total } = usePagination(orders, pageSize);
+    const { page, setPage, totalPages, pageItems, total } = usePagination(filtered, pageSize);
 
     return (
         <div>
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+                <span className="text-sm text-muted-foreground">Fake-order risk:</span>
+                {["ALL", "HIGH", "MEDIUM", "LOW"].map((level) => (
+                    <Button
+                        key={level}
+                        variant={riskFilter === level ? "default" : "outline"}
+                        size="sm"
+                        className="h-8 px-3"
+                        onClick={() => { setRiskFilter(level); setPage(1); }}>
+                        {level === "ALL" ? "All orders" : `${level} risk`}
+                    </Button>
+                ))}
+                <span className="text-xs text-muted-foreground">
+                    Real order = Paid + transaction ID. Unpaid orders are not counted as real.
+                </span>
+            </div>
             <div className="-mx-4 overflow-x-auto overscroll-x-contain px-4 sm:mx-0 sm:px-0">
                 <Table className="min-w-[560px] sm:min-w-[820px]">
                     <TableHeader>
@@ -457,11 +520,20 @@ export function AdminOrdersTable({ orders }: { orders: Order[] }) {
                                     {order.customerEmail ? (
                                         <span className="block break-all text-xs text-muted-foreground">{order.customerEmail}</span>
                                     ) : null}
+                                    {order.shippingPhone ? (
+                                        <span className="block text-xs text-muted-foreground">{order.shippingPhone}</span>
+                                    ) : null}
+                                    <span className="mt-1 block"><RiskBadge order={order} /></span>
                                 </TableCell>
                                 <TableCell className="hidden whitespace-nowrap md:table-cell">{formatDate(order.createdAt)}</TableCell>
                                 <TableCell className="whitespace-nowrap font-medium">{formatMoney(order.total)}</TableCell>
                                 <TableCell className="hidden sm:table-cell">
                                     <StatusBadge status={order.paymentStatus} />
+                                    <span className="mt-1 block text-xs text-muted-foreground">
+                                        {order.isRealOrder
+                                            ? `Real order · Txn ${order.transactionId || ""}`
+                                            : "Not real yet — unpaid / no transaction ID"}
+                                    </span>
                                 </TableCell>
                                 <TableCell>
                                     <div className="flex flex-col items-start gap-1.5">
@@ -480,7 +552,8 @@ export function AdminOrdersTable({ orders }: { orders: Order[] }) {
                                     </div>
                                 </TableCell>
                                 <TableCell className="text-right">
-                                    <div className="flex justify-end gap-2">
+                                    <div className="flex flex-wrap justify-end gap-2">
+                                        <BlockPhoneButton order={order} />
                                         <RefundButton order={order} />
                                         <Button asChild variant="outline" size="sm" className="h-9 px-3 sm:h-8">
                                             <Link href={`/orders/${order.id}`}>Track</Link>

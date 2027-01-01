@@ -141,3 +141,11 @@ export async function refundOrder(orderId: string) {
     revalidatePath(`/orders/${orderId}`);
     return { success: true };
 }
+
+/** Admin/CX: fake number blacklist — ei number diye ar order hobe na */
+export async function blockPhoneAction(phone: string) {
+    const res = await orderService.blockPhone(phone, "Blocked from admin orders");
+    if (res.error) return { success: false, error: res.error };
+    revalidatePath("/manage-orders");
+    return { success: true };
+}

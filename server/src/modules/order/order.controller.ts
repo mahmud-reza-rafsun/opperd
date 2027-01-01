@@ -3,6 +3,7 @@ import status from "http-status";
 import { catchAsync } from "../../shared/utils/catchAsync";
 import { sendResponse } from "../../shared/utils/sendResponse";
 import { orderService } from "./order.service";
+import { deviceFingerprint } from "./order-risk";
 
 const createOrder = catchAsync(async (req: Request, res: Response) => {
   const body = req.body;
@@ -21,7 +22,17 @@ const createOrder = catchAsync(async (req: Request, res: Response) => {
     buyerCountryCode: body.buyerCountryCode,
   };
 
-  const data = await orderService.createOrder(req.user.id, payload);
+  const forwarded = req.headers["x-forwarded-for"];
+  const ip =
+    (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim() ||
+    req.ip;
+  const data = await orderService.createOrder(req.user.id, payload, {
+    ip,
+    deviceFingerprint: deviceFingerprint(
+      req.headers["user-agent"],
+      req.headers["accept-language"],
+    ),
+  });
 
   sendResponse(res, {
     status: status.CREATED,
@@ -77,7 +88,23 @@ const updateOrderStatus = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const blockPhone = catchAsync(async (req: Request, res: Response) => {
+  const data = await orderService.blockPhone(req.user.id, req.body.phone, req.body.reason);
+  sendResponse(res, { status: status.OK, success: true, message: "Phone number blocked", data });
+});
+const unblockPhone = catchAsync(async (req: Request, res: Response) => {
+  const data = await orderService.unblockPhone(req.params.phone as string);
+  sendResponse(res, { status: status.OK, success: true, message: "Phone number unblocked", data });
+});
+const listBlockedPhones = catchAsync(async (_req: Request, res: Response) => {
+  const data = await orderService.listBlockedPhones();
+  sendResponse(res, { status: status.OK, success: true, message: "Blocked phones fetched", data });
+});
+
 export const orderController = {
+  blockPhone,
+  unblockPhone,
+  listBlockedPhones,
   createOrder,
   getMyOrders,
   getAllOrders,

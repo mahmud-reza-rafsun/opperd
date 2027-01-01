@@ -4016,6 +4016,50 @@ var convertChargeTo = async (total, fromCurrency, targetCurrency) => {
   return { amount, currency, rate };
 };
 
+// src/modules/order/order-risk.ts
+import { createHash } from "crypto";
+var normalizePhone = (raw) => {
+  let digits = String(raw || "").replace(/[^\d+]/g, "");
+  if (digits.startsWith("+880"))
+    digits = "0" + digits.slice(4);
+  else if (digits.startsWith("880") && digits.length === 13)
+    digits = "0" + digits.slice(3);
+  else
+    digits = digits.replace(/^\+/, "");
+  return digits;
+};
+var isFakePattern = (digits) => {
+  const local = digits.startsWith("0") ? digits.slice(1) : digits;
+  if (/^(\d)\1+$/.test(local))
+    return true;
+  if ("0123456789".includes(local) || "9876543210".includes(local))
+    return true;
+  if (/^(\d{2,3})\1+$/.test(local))
+    return true;
+  if (/(\d{2})\1{3,}$/.test(local))
+    return true;
+  return false;
+};
+var validateOrderPhone = (raw, buyerCountryCode) => {
+  const digits = normalizePhone(raw);
+  const looksBd = buyerCountryCode?.toUpperCase() === "BD" || digits.startsWith("01") || String(raw).includes("+880");
+  if (looksBd) {
+    if (!/^01[3-9]\d{8}$/.test(digits))
+      return null;
+  } else if (!/^\d{7,15}$/.test(digits)) {
+    return null;
+  }
+  if (isFakePattern(digits))
+    return null;
+  return digits;
+};
+var deviceFingerprint = (userAgent, acceptLanguage) => {
+  if (!userAgent)
+    return null;
+  return createHash("sha256").update(`${userAgent}|${acceptLanguage || ""}`).digest("hex").slice(0, 32);
+};
+var riskLevelForScore = (score) => score >= 60 ? "HIGH" : score >= 30 ? "MEDIUM" : "LOW";
+
 // src/modules/order/order.service.ts
 var isAdmin2 = (role) => role === Role9.SUPER_ADMIN || role === Role9.CX_ADMIN;
 var orderInclude = {
@@ -4048,6 +4092,8 @@ var orderInclude = {
 };
 var serializeOrder = (order) => ({
   ...order,
+  isRealOrder: order.payments.some((p) => p.status === PaymentStatus.COMPLETED && Boolean(p.transactionId)),
+  transactionId: order.payments.find((p) => p.status === PaymentStatus.COMPLETED && p.transactionId)?.transactionId ?? null,
   paymentStatus: order.payments.some((p) => p.status === PaymentStatus.REFUNDED) ? "REFUNDED" : order.status === OrderStatus2.CANCELLED ? "CANCELLED" : order.paidAt || order.payments.some((p) => p.status === PaymentStatus.COMPLETED) ? "PAID" : "PENDING"
 });
 var calculateCommission = (grossAmount, commissionPercent = envVars.PLATFORM_COMMISSION_PERCENT) => {
@@ -4107,8 +4153,18 @@ var orderNotifications = (order, event) => {
   }
   return inputs;
 };
-var createOrder = async (buyerId, payload) => {
+var createOrder = async (buyerId, payload, meta = {}) => {
   const productIds = payload.items.map((item) => item.productId);
+  const normalizedPhone = validateOrderPhone(payload.shippingPhone, payload.buyerCountryCode);
+  if (!normalizedPhone) {
+    throw new AppError(status12.BAD_REQUEST, "Please enter a valid mobile number (e.g. 01XXXXXXXXX).");
+  }
+  const blocked = await prisma.blockedPhone.findUnique({
+    where: { phone: normalizedPhone }
+  });
+  if (blocked) {
+    throw new AppError(status12.FORBIDDEN, "This phone number is blocked from placing orders. Please contact support.");
+  }
   const pricing = await getOrderPricing();
   await getRates();
   const order = await prisma.$transaction(async (tx) => {
@@ -4174,6 +4230,71 @@ var createOrder = async (buyerId, payload) => {
     const buyerCurrency = buyerCurrencyForCountry(payload.buyerCountryCode) ?? currency;
     const paymentMethod = payload.paymentMethod === PaymentMethod.STRIPE ? PaymentMethod.STRIPE : payload.paymentMethod === PaymentMethod.BKASH ? PaymentMethod.BKASH : buyerCurrency === "BDT" ? PaymentMethod.BKASH : PaymentMethod.STRIPE;
     const charge = await convertChargeTo(Number(totalAmount), currency, paymentMethod === PaymentMethod.BKASH ? "BDT" : stripeChargeCurrency(buyerCurrency));
+    const now = Date.now();
+    const hourAgo = new Date(now - 60 * 60 * 1000);
+    const dayAgo = new Date(now - 24 * 60 * 60 * 1000);
+    const monthAgo = new Date(now - 30 * 24 * 60 * 60 * 1000);
+    const [buyer, samePhoneHour, sameBuyerDay, sameIpHour, sameDeviceDay, badHistory] = await Promise.all([
+      tx.user.findUnique({
+        where: { id: buyerId },
+        select: { emailVerified: true, createdAt: true }
+      }),
+      tx.order.count({ where: { normalizedPhone, createdAt: { gte: hourAgo } } }),
+      tx.order.count({ where: { buyerId, createdAt: { gte: dayAgo } } }),
+      meta.ip ? tx.order.count({ where: { buyerIp: meta.ip, createdAt: { gte: hourAgo } } }) : Promise.resolve(0),
+      meta.deviceFingerprint ? tx.order.count({
+        where: { deviceFingerprint: meta.deviceFingerprint, createdAt: { gte: dayAgo } }
+      }) : Promise.resolve(0),
+      tx.order.count({
+        where: {
+          createdAt: { gte: monthAgo },
+          OR: [
+            { normalizedPhone },
+            { shippingAddress: payload.shippingAddress, shippingCity: payload.shippingCity }
+          ],
+          status: { in: [OrderStatus2.CANCELLED, OrderStatus2.PENDING] }
+        }
+      })
+    ]);
+    let riskScore = 0;
+    const riskReasons = [];
+    if (samePhoneHour >= 2) {
+      riskScore += 35;
+      riskReasons.push("Same phone placed multiple orders within 1 hour");
+    } else if (samePhoneHour === 1) {
+      riskScore += 15;
+      riskReasons.push("Same phone ordered again within 1 hour");
+    }
+    if (sameBuyerDay >= 3) {
+      riskScore += 25;
+      riskReasons.push("Same account placed many orders within 24 hours");
+    }
+    if (sameIpHour >= 3) {
+      riskScore += 25;
+      riskReasons.push("Many orders from the same IP within 1 hour");
+    }
+    if (sameDeviceDay >= 3) {
+      riskScore += 20;
+      riskReasons.push("Many orders from the same device within 24 hours");
+    }
+    if (badHistory >= 3) {
+      riskScore += 30;
+      riskReasons.push("Repeated cancelled/unpaid orders from this phone or address");
+    } else if (badHistory >= 1) {
+      riskScore += 10;
+      riskReasons.push("Previous cancelled/unpaid order from this phone or address");
+    }
+    if (buyer && !buyer.emailVerified) {
+      riskScore += 15;
+      riskReasons.push("Buyer email is not verified");
+    }
+    const accountAgeDays = buyer ? (now - buyer.createdAt.getTime()) / 86400000 : 999;
+    const chargedBdt = charge.currency === "BDT" ? charge.amount : Number(totalAmount);
+    if (accountAgeDays < 7 && chargedBdt >= 1e4) {
+      riskScore += 25;
+      riskReasons.push("New account with a large order amount");
+    }
+    riskScore = Math.min(riskScore, 100);
     return tx.order.create({
       data: {
         buyerId,
@@ -4196,6 +4317,12 @@ var createOrder = async (buyerId, payload) => {
         shippingCountry: payload.shippingCountry,
         shippingPostalCode: payload.shippingPostalCode,
         note: payload.note,
+        normalizedPhone,
+        buyerIp: meta.ip ?? null,
+        deviceFingerprint: meta.deviceFingerprint ?? null,
+        riskScore,
+        riskLevel: riskLevelForScore(riskScore),
+        riskReasons,
         items: { create: items },
         statusHistory: { create: { status: OrderStatus2.PENDING } }
       },
@@ -4242,6 +4369,14 @@ var getAllOrders = async (query = {}) => {
   if (typeof query.status === "string" && Object.values(OrderStatus2).includes(query.status)) {
     where.status = query.status;
   }
+  if (typeof query.riskLevel === "string" && ["LOW", "MEDIUM", "HIGH"].includes(query.riskLevel)) {
+    where.riskLevel = query.riskLevel;
+  }
+  if (query.realOnly === "true") {
+    where.payments = {
+      some: { status: PaymentStatus.COMPLETED, transactionId: { not: null } }
+    };
+  }
   const [orders, total] = await Promise.all([
     prisma.order.findMany({
       where,
@@ -4257,6 +4392,20 @@ var getAllOrders = async (query = {}) => {
     meta: buildPaginationMeta(total, page, limit)
   };
 };
+var blockPhone = async (adminId, phone, reason) => {
+  const normalized = validateOrderPhone(phone, "BD") ?? phone.replace(/[^\d]/g, "");
+  return prisma.blockedPhone.upsert({
+    where: { phone: normalized },
+    update: { reason, blockedById: adminId },
+    create: { phone: normalized, reason, blockedById: adminId }
+  });
+};
+var unblockPhone = async (phone) => {
+  const normalized = validateOrderPhone(phone, "BD") ?? phone.replace(/[^\d]/g, "");
+  await prisma.blockedPhone.deleteMany({ where: { phone: normalized } });
+  return { phone: normalized, blocked: false };
+};
+var listBlockedPhones = async () => prisma.blockedPhone.findMany({ orderBy: { createdAt: "desc" } });
 var getOrderById = async (id, user) => {
   const order = await prisma.order.findUnique({
     where: { id },
@@ -4508,6 +4657,9 @@ var updateOrderStatus = async (id, payload, actorRole) => {
 };
 var orderService = {
   createOrder,
+  blockPhone,
+  unblockPhone,
+  listBlockedPhones,
   getMyOrders,
   getAllOrders,
   getOrderById,
@@ -5521,7 +5673,12 @@ var createOrder2 = catchAsync(async (req, res) => {
     couponCode: body.couponCode,
     buyerCountryCode: body.buyerCountryCode
   };
-  const data = await orderService.createOrder(req.user.id, payload);
+  const forwarded = req.headers["x-forwarded-for"];
+  const ip = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim() || req.ip;
+  const data = await orderService.createOrder(req.user.id, payload, {
+    ip,
+    deviceFingerprint: deviceFingerprint(req.headers["user-agent"], req.headers["accept-language"])
+  });
   sendResponse(res, {
     status: status18.CREATED,
     success: true,
@@ -5567,7 +5724,22 @@ var updateOrderStatus2 = catchAsync(async (req, res) => {
     data
   });
 });
+var blockPhone2 = catchAsync(async (req, res) => {
+  const data = await orderService.blockPhone(req.user.id, req.body.phone, req.body.reason);
+  sendResponse(res, { status: status18.OK, success: true, message: "Phone number blocked", data });
+});
+var unblockPhone2 = catchAsync(async (req, res) => {
+  const data = await orderService.unblockPhone(req.params.phone);
+  sendResponse(res, { status: status18.OK, success: true, message: "Phone number unblocked", data });
+});
+var listBlockedPhones2 = catchAsync(async (_req, res) => {
+  const data = await orderService.listBlockedPhones();
+  sendResponse(res, { status: status18.OK, success: true, message: "Blocked phones fetched", data });
+});
 var orderController = {
+  blockPhone: blockPhone2,
+  unblockPhone: unblockPhone2,
+  listBlockedPhones: listBlockedPhones2,
   createOrder: createOrder2,
   getMyOrders: getMyOrders2,
   getAllOrders: getAllOrders2,
@@ -5581,6 +5753,9 @@ var allRoles2 = [Role12.SUPER_ADMIN, Role12.CX_ADMIN, Role12.CUSTOMER];
 var adminRoles2 = [Role12.SUPER_ADMIN, Role12.CX_ADMIN];
 router6.post("/", checkAuth(...allRoles2), paymentLimiter, validateRequest(orderValidation.createOrderSchema), orderController.createOrder);
 router6.get("/my", checkAuth(...allRoles2), orderController.getMyOrders);
+router6.get("/blocked-phones", checkAuth(...adminRoles2), orderController.listBlockedPhones);
+router6.post("/blocked-phones", checkAuth(...adminRoles2), orderController.blockPhone);
+router6.delete("/blocked-phones/:phone", checkAuth(...adminRoles2), orderController.unblockPhone);
 router6.get("/", checkAuth(...adminRoles2), orderController.getAllOrders);
 router6.get("/:id", checkAuth(...allRoles2), orderController.getOrderById);
 router6.patch("/:id/status", checkAuth(...adminRoles2), validateRequest(orderValidation.updateOrderStatusSchema), orderController.updateOrderStatus);
@@ -7062,7 +7237,7 @@ import { Router as Router14 } from "express";
 import { status as status28 } from "http-status";
 
 // src/modules/translate/translate.service.ts
-import { createHash } from "crypto";
+import { createHash as createHash2 } from "crypto";
 var ALLOWED = new Set([
   "en",
   "bn",
@@ -7119,7 +7294,7 @@ var GOOGLE_CODE = {
   ga: "ga",
   cy: "cy"
 };
-var hashOf = (text) => createHash("sha256").update(text).digest("hex");
+var hashOf = (text) => createHash2("sha256").update(text).digest("hex");
 async function googleTranslate(text, target) {
   try {
     const body = new URLSearchParams({

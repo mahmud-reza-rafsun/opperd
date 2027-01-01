@@ -36,6 +36,15 @@ model Order {
   note           String?
   paidAt         DateTime?
 
+  // Fake-order tracking: normalized phone, IP/device, risk score.
+  // Paid + transaction ID chara order real count hobe na (serialize-e).
+  normalizedPhone   String?
+  buyerIp           String?
+  deviceFingerprint String?
+  riskScore         Int            @default(0)
+  riskLevel         OrderRiskLevel @default(LOW)
+  riskReasons       Json?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -48,6 +57,9 @@ model Order {
   @@index([buyerId, createdAt])
   @@index([status, createdAt])
   @@index([createdAt])
+  @@index([normalizedPhone, createdAt])
+  @@index([buyerIp, createdAt])
+  @@index([riskLevel, createdAt])
   @@map("order")
 }
 
@@ -119,4 +131,15 @@ model OrderStatusHistory {
 
   @@index([orderId, createdAt])
   @@map("order_status_history")
+}
+
+// Admin/CX blacklist: ei number diye notun order hobe na.
+model BlockedPhone {
+  id          String   @id @default(uuid())
+  phone       String   @unique
+  reason      String?
+  blockedById String?
+  createdAt   DateTime @default(now())
+
+  @@map("blocked_phone")
 }

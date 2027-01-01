@@ -43,6 +43,11 @@ export interface Order {
     shippingCity?: string;
     customerName?: string;
     customerEmail?: string;
+    riskScore?: number;
+    riskLevel?: string;
+    riskReasons?: string[];
+    isRealOrder?: boolean;
+    transactionId?: string;
 }
 
 export interface MyProduct {
@@ -335,6 +340,11 @@ export function normalizeOrder(raw: any): Order {
         shippingCity: str(order.shippingCity, shipping.city) || undefined,
         customerName: str(order.customer?.name, order.user?.name, order.buyer?.name) || undefined,
         customerEmail: str(order.customer?.email, order.user?.email, order.buyer?.email) || undefined,
+        riskScore: num(order.riskScore) || 0,
+        riskLevel: str(order.riskLevel, "LOW").toUpperCase(),
+        riskReasons: Array.isArray(order.riskReasons) ? order.riskReasons.map(String) : [],
+        isRealOrder: order.isRealOrder === true,
+        transactionId: str(order.transactionId) || undefined,
     };
 }
 

@@ -19,6 +19,9 @@ router.post(
   orderController.createOrder,
 );
 router.get("/my", checkAuth(...allRoles), orderController.getMyOrders);
+router.get("/blocked-phones", checkAuth(...adminRoles), orderController.listBlockedPhones);
+router.post("/blocked-phones", checkAuth(...adminRoles), orderController.blockPhone);
+router.delete("/blocked-phones/:phone", checkAuth(...adminRoles), orderController.unblockPhone);
 router.get("/", checkAuth(...adminRoles), orderController.getAllOrders);
 router.get("/:id", checkAuth(...allRoles), orderController.getOrderById);
 router.patch(

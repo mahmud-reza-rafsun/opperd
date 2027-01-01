@@ -83,6 +83,12 @@ enum PaymentMethod {
   CASH_ON_DELIVERY
 }
 
+enum OrderRiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
 enum OrderStatus {
   PENDING
   PAID

@@ -45,6 +45,9 @@ export const orderService = {
         }),
 
     // Admin refund: order er completed payment gateway diye ferot
+    blockPhone: (phone: string, reason?: string) =>
+        apiFetch("/orders/blocked-phones", { method: "POST", body: { phone, reason } }),
+
     refundOrder: (orderId: string, reason?: string) =>
         apiFetch("/payments/refund", {
             method: "POST",
